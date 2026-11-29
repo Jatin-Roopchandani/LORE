@@ -155,9 +155,13 @@ _NAMING = re.compile(
 # Eyeless, Shadowmen, Lurk, and Fade"; "the Tinkers and as the Traveling People").
 _LIST_GAP = re.compile(r"\s*(?:,|;)?\s*(?:and\s+|or\s+)?(?:as\s+)?(?:the\s+)?", re.IGNORECASE)
 _NAMES_BEFORE = 4
-_SEE = re.compile(r"^\s*(?:,\s*[a-z][a-z ]*)?\s*(?:\([^)]{0,60}\))?\s*:\s*see\s+(?:also\s+)?",
-                  re.IGNORECASE)
-_ENTRY_HEAD = re.compile(r"^\s*(?:,\s*[a-z][a-z ]*)?\s*(?:\([^)]{0,60}\))?\s*:\s+")
+_SEE = re.compile(
+    r"^\s*(?:,\s*[^\W\d_][^\W\d_ ]*)?\s*(?:\([^)]{0,60}\))?\s*:\s*"
+    r"(?:see(?:\s+also)?|voir(?:\s+aussi)?|véase(?:\s+también)?|ver(?:\s+también)?|"
+    r"siehe(?:\s+auch)?|vedi(?:\s+anche)?|zie(?:\s+ook)?)\s+",
+    re.IGNORECASE,
+)
+_ENTRY_HEAD = re.compile(r"^\s*(?:,\s*[^\W\d_][^\W\d_ ]*)?\s*(?:\([^)]{0,60}\))?\s*:\s+")
 _APPOSITIVE = re.compile(r"\s*,\s*the\s+")
 _LISTED = re.compile(r"\s+(?:and|or|nor)\s+(?:the\s+|a\s+|an\s+)?", re.IGNORECASE)
 _LISTED_LAST = re.compile(r"\s*,\s*(?:and|or|nor)\s+(?:the\s+|a\s+|an\s+)?", re.IGNORECASE)
@@ -730,7 +734,7 @@ _ARROW = re.compile(r"\s*(?:->|→|=>)\s*")
 
 
 def _squash(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "", text.casefold())
+    return re.sub(r"[\W_]+", "", text.casefold())
 
 
 def _strip_kinds(text: str, q: SynonymQuestion) -> str:

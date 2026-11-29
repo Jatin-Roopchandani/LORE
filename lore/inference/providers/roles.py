@@ -185,3 +185,57 @@ def suggest_openai_model(ids: list[str]) -> str | None:
 
     best = min(rank(i) for i in chat)
     return max((i for i in chat if rank(i) == best), key=natural)
+
+
+# --- Mistral ---------------------------------------------------------------------
+
+# Not general literary chat models: embeddings, OCR, moderation, audio/speech
+# and code/math-only specialists. Matched anywhere in the id.
+_MISTRAL_EXCLUDE = ("embed", "ocr", "moderation", "voxtral", "audio",
+                    "transcribe", "codestral", "devstral", "mathstral",
+                    "leanstral", "tiny-2312")
+_MISTRAL_CHAT = re.compile(
+    r"^(mistral-|ministral-|magistral-|open-mistral-|open-mixtral-|pixtral-)")
+_MISTRAL_DATED = re.compile(r"-\d{4}(?:-\d{2})?$")
+
+
+def mistral_chat_models(ids: list[str]) -> list[str]:
+    """The Mistral ids that look like general chat models, sorted."""
+    return sorted(i for i in set(ids)
+                  if _MISTRAL_CHAT.match(i)
+                  and not any(x in i for x in _MISTRAL_EXCLUDE))
+
+
+def suggest_mistral_model(ids: list[str]) -> str | None:
+    """Suggest a cost-effective, strong general Mistral chat model by name.
+
+    Prefers `mistral-small` (fast, strong multilingual/structured output),
+    then `ministral`, then `mistral-medium`, then `mistral-large`, then any
+    other chat model; within a tier, prefers `-latest` over undated over dated
+    snapshots, then newest by natural sort.
+    """
+    chat = mistral_chat_models(ids)
+    if not chat:
+        return None
+
+    def natural(text: str):
+        return [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", text)]
+
+    def rank(model_id: str):
+        if model_id.startswith("mistral-small"):
+            tier = 0
+        elif model_id.startswith("ministral"):
+            tier = 1
+        elif model_id.startswith("mistral-medium"):
+            tier = 2
+        elif model_id.startswith("mistral-large"):
+            tier = 3
+        else:
+            tier = 4
+        # Prefer -latest (0) before undated (1) before dated snapshots (2).
+        freshness = 0 if model_id.endswith("-latest") else (
+            2 if _MISTRAL_DATED.search(model_id) else 1)
+        return (tier, freshness)
+
+    best = min(rank(i) for i in chat)
+    return max((i for i in chat if rank(i) == best), key=natural)

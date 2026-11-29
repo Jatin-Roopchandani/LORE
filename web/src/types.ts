@@ -196,7 +196,7 @@ export interface KeyStatus { provider?: ProviderId | "openai_compatible"; presen
   last_error: "rejected" | "unchecked" | null }
 export interface KeySaved extends KeyStatus { check: "ok" | "unavailable"; warning?: string; models?: string[]; active?: ProviderId }
 // The model providers a user can connect (GET /api/me/providers). Keys are never sent back, only their last four.
-export type ProviderId = "gemini" | "anthropic" | "openai";
+export type ProviderId = "gemini" | "anthropic" | "openai" | "mistral";
 export interface ProviderInfo { provider: ProviderId; connected: boolean; active: boolean; last4: string | null;
   added_at: string | null; last_ok_at: string | null; last_error: "rejected" | "unchecked" | null;
   model: string | null; fast_model: string | null; models: string[]; paid_tier?: boolean }

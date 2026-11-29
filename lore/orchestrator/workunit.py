@@ -10,6 +10,7 @@ from pathlib import Path
 import pyarrow.parquet as pq
 
 from lore.db.lance_store import EMBED_DIM
+from lore.extract.embed import embed_dim
 from lore.ingest.models import Chunk
 
 _ARTIFACTS = (
@@ -79,12 +80,13 @@ def validate_output(unit: WorkUnit, out_dir: Path) -> OutputSummary:
     embeddings = pq.read_table(
         out_dir / "embeddings.parquet", columns=["chunk_id", "vector"]
     )
+    expected_dim = embed_dim(manifest.get("embed_model")) if manifest.get("embed_model") else EMBED_DIM
     embedding_ids = embeddings.column("chunk_id").to_pylist()
     for vector in embeddings.column("vector").to_pylist():
-        if len(vector) != EMBED_DIM:
+        if len(vector) != expected_dim:
             raise OutputError(
                 f"unit {unit.unit_id}: embeddings.parquet has a vector of "
-                f"dimension {len(vector)}, expected {EMBED_DIM}"
+                f"dimension {len(vector)}, expected {expected_dim}"
             )
     embedding_id_set = set(embedding_ids)
     missing_embeddings = expected - embedding_id_set

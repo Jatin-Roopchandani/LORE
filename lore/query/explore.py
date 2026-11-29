@@ -224,8 +224,10 @@ def _cached_or_fallback(config: LoreConfig, entity_id: str, world_id: int,
             conn = None
         if conn is not None:
             try:
+                from lore.ingest.registry import world_language
+                lang = world_language(conn, world_id)
                 hit = intro_module.cached(conn, entity_id, world_id,
-                                          intro_module.scope_hash(inp))
+                                          intro_module.scope_hash(inp), language=lang)
             finally:
                 conn.close()
             if hit:
@@ -376,8 +378,10 @@ def intro(config: LoreConfig, entity_id: str, world: int | str | None = None,
         entries = entries_for(stores.conn, [canonical])
         statements = (_shown_statements(stores, scope, entries[0], row[1] or "", name)
                       if entries else [])
+        from lore.ingest.registry import world_language
         inp = _intro_input(stores, scope, name, row[2] or "", statements, beats)
         world_id = scope.world_id or 0
+        lang = world_language(stores.conn, world_id)
     text, source = _cached_or_fallback(config, canonical, world_id, inp)
     if source != "fallback" or not intro_module.INTRO:
         return {"intro": text, "source": source}
@@ -391,7 +395,7 @@ def intro(config: LoreConfig, entity_id: str, world: int | str | None = None,
 
     async def run() -> str | None:
         try:
-            return await intro_module.generate(inp, generate_json)
+            return await intro_module.generate(inp, generate_json, language=lang)
         finally:
             try:
                 await aclose()
@@ -407,7 +411,7 @@ def intro(config: LoreConfig, entity_id: str, world: int | str | None = None,
         conn = open_db(config.sqlite_path)
         try:
             intro_module.save(conn, canonical, world_id, intro_module.scope_hash(inp),
-                              written, model_name())
+                              written, model_name(), language=lang)
         finally:
             conn.close()
     except Exception:  # noqa: BLE001 -- an unsaved intro is still shown

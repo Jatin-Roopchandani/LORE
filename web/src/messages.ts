@@ -1,22 +1,25 @@
 import type { ApiError, Depth, StepName } from "./types";
+import { formatAspect, formatBeatKind, formatPredicate, localized } from "./i18n/catalog";
+import { formatList, formatNumber, getLocale } from "./i18n/locale";
+import "./i18n/register";
 
 // `settings`: a Settings tab that fixes it (a link to `#settings/<tab>` is shown under the message).
 export interface Msg { text: string; retry?: boolean; command?: string; settings?: "providers" | "usage" }
 export const OLLAMA_START = "CUDA_VISIBLE_DEVICES=-1 OLLAMA_VULKAN=0 ~/.local/ollama/bin/ollama serve";
 
-export const STEP_LABEL: Record<StepName, string> = {
+export const STEP_LABEL: Record<StepName, string> = localized("STEP_LABEL", {
   split: "Splitting the question", seeds: "Finding starting entities", search: "Searching the graph",
   rank: "Ranking passages", write: "Writing the answer", compose: "Writing the answer in prose", check: "Checking claims against passages",
-};
+});
 
-export const STAGE_LABEL: Record<string, string> = {
+export const STAGE_LABEL: Record<string, string> = localized("STAGE_LABEL", {
   chunk: "Splitting into passages", extract: "Reading passages", load: "Building the graph",
   remove: "Taking it out of the graph", reassign: "Changing its world",
   disambiguate: "Merging duplicate entities", beats: "Finding story beats", codex: "Writing entity profiles", ready: "Finishing up",
-};
+});
 
 // Deep answers: the Deep dive toggle, the sectioned answer and its steps.
-export const DEEP = {
+export const DEEP = localized("DEEP", {
   toggleLabel: "Deep dive",
   options: { auto: "Auto", deep: "On", focused: "Off" } as Record<Depth, string>,
   toggleHint: {
@@ -37,9 +40,9 @@ export const DEEP = {
     stopped: "Not written: you stopped the answer." },
   requests: "Requests used",
   requestCount: (n: number) => `${n} ${n === 1 ? "request" : "requests"}`,
-};
+});
 
-export const STEPS_DEEP = {
+export const STEPS_DEEP = localized("STEPS_DEEP", {
   plan: "Planning the sections",
   // A recap: the story's span gathered in order (its chapters and story beats) before its sections are written.
   recap: "Gathering the story so far, in order",
@@ -59,25 +62,27 @@ export const STEPS_DEEP = {
   lensDetail: (entities: number, relationships: number) =>
     `${entities} ${entities === 1 ? "entity" : "entities"} \u00b7 ${relationships} relationships`,
   partsLabel: "Parts of the question",
-};
+});
 
-// "A, B and C".
+// "A, B and C" in English (no Oxford comma, matching existing tests), locale-aware Intl.ListFormat otherwise.
 const listOf = (items: string[]) =>
-  items.length <= 2 ? items.join(" and ") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+  getLocale() === "en"
+    ? (items.length <= 2 ? items.join(" and ") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`)
+    : formatList(items);
 
 // The reading progress: the header control, its list of books, the line under it and the note an answer carries.
 // Books still being processed: not searchable until processing reaches the load stage. The ask box warns before a
 // question (from the Library's book status), and an answer that found nothing says which book, how far it got and
 // when it continues, from the answer's `processing` list (lore/query/processing.py).
-export const PROCESSING = {
+export const PROCESSING = localized("PROCESSING", {
   // The server's empty answer in a scope that also has ready books starts with `readyEmptyServer` (READY_EMPTY in
   // lore/query/processing.py, character for character); the chat then leads with `readyEmpty`.
   readyEmptyServer: "The books that are ready don't contain enough to answer that.",
   readyEmpty: "The books that are ready don\u2019t contain enough to answer that.",
   // "(969 of 1,051 parts read)": the reading stage; any other stage is named with its count.
-  partsRead: (done: number, total: number) => `${done.toLocaleString("en")} of ${total.toLocaleString("en")} parts read`,
+  partsRead: (done: number, total: number) => `${formatNumber(done)} of ${formatNumber(total)} parts read`,
   stageCount: (label: string, done: number, total: number) =>
-    `${label}, ${done.toLocaleString("en")} of ${total.toLocaleString("en")}`,
+    `${label}, ${formatNumber(done)} of ${formatNumber(total)}`,
   stillBeing: (progress: string | null) =>
     `is still being processed${progress ? ` (${progress})` : ""}, so it can\u2019t be searched yet.`,
   notStarted: "hasn\u2019t been processed yet, so it can\u2019t be searched.",
@@ -98,10 +103,10 @@ export const PROCESSING = {
     `is still being processed, so questions about it will work once it\u2019s ready${progress ? ` (${progress})` : ""}.`,
   askOneNotStarted: "hasn\u2019t been processed yet, so questions about it will work once it is.",
   askMany: (n: number) => `${n} books are still being processed, so questions about them will work once they\u2019re ready:`,
-  askCount: (done: number, total: number) => `${done.toLocaleString("en")}/${total.toLocaleString("en")}`,
-};
+  askCount: (done: number, total: number) => `${formatNumber(done)}/${formatNumber(total)}`,
+});
 
-export const POSITION = {
+export const POSITION = localized("POSITION", {
   label: "Reading progress",
   heading: (world: string) => `Your progress \u00b7 ${world}`,
   allWorlds: "All worlds",
@@ -142,9 +147,9 @@ export const POSITION = {
   failed: "Your progress could not be saved.",
   loadFailed: "Your progress could not be loaded.",
   noBooks: "This world has no books yet.",
-};
+});
 
-export const WORLDS = {
+export const WORLDS = localized("WORLDS", {
   selectLabel: "World", all: "All worlds",
   legendLabel: "Worlds",
   nodeLabel: (name: string, world: string) => `${name} \u00b7 ${world}`,
@@ -171,7 +176,7 @@ export const WORLDS = {
   deleteConfirm: (name: string) => `Delete the empty world \u201c${name}\u201d?`,
   deleteConfirmButton: "Delete world", deleteFailed: "Couldn't delete the world.",
   changeFailed: "That change didn't go through.",
-};
+});
 
 // A step's time estimate, rounded on purpose ("~5 min", "~1 h"). null: nothing measured yet, so no invented precision.
 function duration(seconds: number | null): string {
@@ -184,14 +189,14 @@ function duration(seconds: number | null): string {
   return `~${h % 1 ? h.toFixed(1) : h.toFixed(0)} h`;
 }
 
-export const LIBRARY = {
+export const LIBRARY = localized("LIBRARY", {
   open: "Books", manage: "Manage library\u2026", title: "Library", close: "Close", loading: "Loading the library…", empty: "No books yet.",
   unreachable: "LORE isn't reachable. Check that `lore ui` is still running.",
   ready: "Ready", paused: "Paused", failed: "Failed", unprocessed: "Not processed yet",
   stage: (stage: string) => STAGE_LABEL[stage] ?? stage,
   // A running job's stage and the provider it runs on: "Reading passages · Claude".
   stageOn: (stage: string, provider: string) => `${STAGE_LABEL[stage] ?? stage} · ${provider}`,
-  progress: (done: number, total: number) => `${done.toLocaleString("en")} / ${total.toLocaleString("en")}`,
+  progress: (done: number, total: number) => `${formatNumber(done)} / ${formatNumber(total)}`,
   // A step that can't count its work yet (moving a book out of the graph, a load before it knows its mentions).
   slowStep: "This step can take a while on CPU.",
   // The step list under a running book: "Step 4 of 6 · Writing entity profiles · ~50 min left".
@@ -200,7 +205,7 @@ export const LIBRARY = {
   stepsLabel: "All steps",
   stepDone: "done",
   stepSkipped: "skipped",
-  stepCount: (done: number, total: number) => `${done.toLocaleString("en")} / ${total.toLocaleString("en")}`,
+  stepCount: (done: number, total: number) => `${formatNumber(done)} / ${formatNumber(total)}`,
   duration,
   // The whole: the known part, and "plus a few minutes" when some step has no estimate. null: nothing known.
   left: (seconds: number | null, unknown: boolean) =>
@@ -217,7 +222,7 @@ export const LIBRARY = {
   // out about 600 parts in, so it should finish tomorrow around 10:00 (your time). LORE continues automatically."
   freeTier: (work: string | null, runsOutAt: number | null, finish: string) =>
     `${work ? `About ${work.replace(/^~/, "")} of work. ` : ""}Gemini\u2019s free daily limit runs out `
-    + `${runsOutAt !== null ? `about ${runsOutAt.toLocaleString("en")} parts in` : "before it\u2019s done"}, `
+    + `${runsOutAt !== null ? `about ${formatNumber(runsOutAt)} parts in` : "before it\u2019s done"}, `
     + `so it should finish ${finish}. LORE continues automatically.`,
   finishTomorrowAt: (time: string) => `tomorrow around ${time} (your time)`,
   finishTomorrow: (part: "morning" | "afternoon" | "evening") => `tomorrow ${part}`,
@@ -256,20 +261,20 @@ export const LIBRARY = {
   // Claude, OpenAI or a paid Gemini plan: tokens instead of the free tier's requests. `tokens` null: not counted (local).
   metered: (provider: string, tokens: number | null, usd: number | null, cap: number | null) =>
     tokens == null ? `${provider} \u00b7 billed to your own account`
-      : `${provider} \u00b7 today: ${tokens.toLocaleString("en")} tokens`
+      : `${provider} \u00b7 today: ${formatNumber(tokens)} tokens`
         + (usd != null ? ` (about $${usd > 0 && usd < 0.01 ? "0.01" : usd.toFixed(2)})` : "")
-        + (cap ? ` \u00b7 daily cap ${cap.toLocaleString("en")}` : ""),
-};
+        + (cap ? ` \u00b7 daily cap ${formatNumber(cap)}` : ""),
+});
 
 // A graph link's label (graphView.ts): each relationship with its count, the rest as "+k", and both directions.
-export const EDGE_LABEL = {
+export const EDGE_LABEL = localized("EDGE_LABEL", {
   one: (name: string, n: number) => (n > 1 ? `${name} ×${n}` : name),
   top: (named: string, rest: number) => named + (rest > 0 ? ` +${rest}` : ""),
   mutual: (name: string, there: number, back: number) => `${name} ×${there} · ×${back}`,
   ways: (there: string, back: string) => `${there} / ${back}`,
-};
+});
 
-export const UI = {
+export const UI = localized("UI", {
   askPlaceholder: "Ask about your books…",
   ask: "Ask",
   // While an answer streams the Ask button is Stop (Esc in the ask box does the same).
@@ -309,11 +314,11 @@ export const UI = {
   mcpNotRunning: "HTTP server not running",
   mcpRunning: "HTTP server running",
   wrongFileType: (name: string) => `${name} is not an EPUB or PDF. Choose a .epub or .pdf file.`,
-};
+});
 
 // Adding a book in the browser (AddBookDialog, web/src/upload.ts).
 // How to get a Gemini key: a collapsed guide wherever a Gemini key is asked for (onboarding, Settings, self-host admin).
-export const GEMINI_GUIDE = {
+export const GEMINI_GUIDE = localized("GEMINI_GUIDE", {
   toggle: "How do I get a free Gemini key?",
   url: "https://aistudio.google.com/apikey",
   stepsLabel: "Getting a Gemini key",
@@ -328,13 +333,13 @@ export const GEMINI_GUIDE = {
     + " and continues on its own.",
   // A pasted value that doesn't look like one; a hint only, never a block.
   notAGeminiKey: "That doesn\u2019t look like a Gemini key: they start with \u201cAIza\u201d. Check you copied the whole key.",
-};
+});
 
 /** The hint for a pasted value that doesn't look like a Gemini key, or null. */
 export const geminiKeyHint = (value: string): string | null =>
   value.trim() !== "" && !value.trim().startsWith("AIza") ? GEMINI_GUIDE.notAGeminiKey : null;
 
-export const UPLOAD = {
+export const UPLOAD = localized("UPLOAD", {
   title: "Add a book",
   drop: "Drop an EPUB or PDF here", dropOr: "or click to choose a file",
   limits: "EPUB or PDF, up to 50 MB. Add only books you own.",
@@ -355,16 +360,16 @@ export const UPLOAD = {
   },
   // A book today's free Gemini requests won't cover: its size, and when it should be ready.
   bigBook: (parts: number, when: string, sample: boolean) =>
-    `This is a big book (about ${parts.toLocaleString("en")} parts). On Gemini\u2019s free tier it should be ready ${when};`
+    `This is a big book (about ${formatNumber(parts)} parts). On Gemini\u2019s free tier it should be ready ${when};`
     + ` LORE keeps going on its own${sample ? ", and you can explore the sample book meanwhile" : ""}.`,
   addedTo: (title: string, world: string | null) => world ? `\u201c${title}\u201d is in the world \u201c${world}\u201d.` : `\u201c${title}\u201d is in your library.`,
   openLibrary: "Open it in the Library",
   startFailed: "Processing couldn't start. Press Continue on the book in the Library.",
   terminal: "Or add it from the terminal",
   tooBig: (name: string) => `${name} is larger than 50 MB.`,
-};
+});
 
-const UPLOAD_ERRORS: Record<string, string> = {
+const UPLOAD_ERRORS: Record<string, string> = localized("UPLOAD_ERRORS", {
   too_large: "That file is larger than 50 MB.",
   not_a_book: "That file isn't a readable EPUB or PDF. A scanned PDF with no text can't be read either.",
   unsafe_file: "That file's structure looks unsafe, so it was refused. Try a fresh copy of the book.",
@@ -385,10 +390,11 @@ const UPLOAD_ERRORS: Record<string, string> = {
   forbidden: "This page isn't allowed to upload. Reload it and try again.",
   unauthorized: "Your session has ended. Sign in again.",
   aborted: "The upload was cancelled.",
-};
+  fallback: "The upload didn't go through. Try again.",
+});
 
 export function uploadError(error: ApiError): string {
-  return UPLOAD_ERRORS[error.code] ?? "The upload didn't go through. Try again.";
+  return UPLOAD_ERRORS[error.code] ?? UPLOAD_ERRORS.fallback;
 }
 
 function formatSize(bytes: number): string {
@@ -397,17 +403,17 @@ function formatSize(bytes: number): string {
 }
 
 // Example questions for the empty chat, filled with the library's most-connected entities (see examples.ts).
-export const EXAMPLES = {
+export const EXAMPLES = localized("EXAMPLES", {
   connected: (a: string, b: string) => `How is ${a} connected to ${b}?`,
   about: (a: string) => `Tell me about ${a}`,
   place: (p: string) => `What happens in ${p}?`,
   group: (g: string) => `Who belongs to ${g}?`,
-};
+});
 
 // The graph explorer: the graph pane's modes, the entity and edge panels, search, paths and filters.
 const nth = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-const pretty = (p: string) => p.toLowerCase().replace(/_/g, " ");
-export const EXPLORE = {
+const pretty = (p: string) => formatPredicate(p);
+export const EXPLORE = localized("EXPLORE", {
   modeLabel: "Graph view", modeAnswer: "This answer", modeLibrary: "Library",
   panelLabel: "Entity", edgeLabel: "Relationship", close: "Close", back: "Back",
   expand: "Expand neighbours", expanding: "Expanding\u2026", expandFailed: "Couldn't load the neighbours.",
@@ -422,7 +428,7 @@ export const EXPLORE = {
   noFacts: "No facts found for this entity.",
   counts: (c: { beats: number; relations: number; chapters: number }) =>
     [nth(c.beats, "event", "events"), nth(c.relations, "connection", "connections"), nth(c.chapters, "chapter", "chapters")].join(" \u00b7 "),
-  aspect: (name: string) => name.charAt(0).toUpperCase() + name.slice(1).replace(/_/g, " "),
+  aspect: (name: string) => formatAspect(name),
   // Passages (quote chips)
   chip: (book: string, chapter: number) => `${book} ch.${chapter}`,
   chipLabel: (book: string, chapter: number) => `Open the passage from ${book}, chapter ${chapter}`,
@@ -431,7 +437,7 @@ export const EXPLORE = {
   // Timeline
   noBeats: "No story events recorded for this entity.",
   chapter: (n: number) => `Chapter ${n}`,
-  beatKind: (kind: string) => kind.charAt(0).toUpperCase() + kind.slice(1).replace(/_/g, " "),
+  beatKind: (kind: string) => formatBeatKind(kind),
   withOthers: "With",
   openEntity: (name: string) => `Open ${name}`,
   // Relationships
@@ -486,10 +492,10 @@ export const EXPLORE = {
   fullHint: "Showing everything the search found",
   // A section picked in the answer's contents (or scrolled to): its part of the graph stands out.
   sectionShown: (heading: string) => `Section: ${heading}`,
-};
+});
 
 // The history sidebar: earlier questions, grouped by when they were asked.
-export const HISTORY = {
+export const HISTORY = localized("HISTORY", {
   title: "History", open: "History", close: "Close history",
   toggleLabel: (open: boolean) => (open ? "Hide history" : "Show history"),
   newQuestion: "New chat", newQuestionHint: "Start a new conversation: clear the answer, show the library and focus the ask box.",
@@ -510,10 +516,10 @@ export const HISTORY = {
   importOffer: (n: number) => `Import your ${n} saved chat${n === 1 ? "" : "s"} from this browser`,
   importYes: "Import",
   importNo: "Not now",
-};
+});
 
 // A chat: its earlier questions and answers stacked above the latest, and follow-ups asked in it.
-export const CHAT = {
+export const CHAT = localized("CHAT", {
   followupPlaceholder: "Ask a follow-up\u2026",
   newChat: "New chat",
   newChatHint: "Start a fresh conversation: the next question won't follow up this one.",
@@ -523,78 +529,103 @@ export const CHAT = {
   collapse: (q: string) => `Hide the answer to: ${q}`,
   earlierLabel: "Earlier in this chat",
   noAnswer: "No answer was kept for this question.",
-};
+});
 
 // The Ctrl+K quick switcher: jump back to a past question, or ask a new one.
-export const QUICK = {
+export const QUICK = localized("QUICK", {
   title: "Quick switcher", search: "Search past questions or type a new one", placeholder: "Search or ask\u2026",
   list: "Matching questions", ask: (q: string) => `Ask: ${q}`, empty: "No past question matches.",
-};
+});
+
+const ERRORS = localized("ERRORS", {
+  until: (h: number, m: number) => ` (in about ${h}h ${m}m)`,
+  budgetExhausted: (internals: boolean, suffix: string) =>
+    `Today's ${internals ? "Gemini requests are" : "question allowance is"} used up. `
+    + `${internals ? "They reset" : "It resets"} at midnight Pacific${suffix}.`,
+  ollamaDown: (internals: boolean) =>
+    internals ? "LORE can't reach Ollama. Start it, then ask again." : "LORE's search service isn't running. Start it, then ask again.",
+  upstreamBusy: (internals: boolean) => `${internals ? "Gemini" : "The answer service"} is busy right now. Try again in a minute.`,
+  busy: "LORE is still answering the previous question.",
+  interrupted: "The connection dropped before the answer finished.",
+  unreachable: (internals: boolean) =>
+    internals ? "LORE isn't reachable. Check that `lore ui` is still running." : "LORE isn't reachable right now. Check your connection and try again.",
+  forbidden: (internals: boolean) =>
+    internals ? "This page isn't allowed to talk to LORE. Open it from the address lore ui printed." : "That isn't allowed. Reload the page and try again.",
+  rateLimited: "Too many requests. Please wait a moment and try again.",
+  noGraph: "There's no graph yet. Process a book first.",
+  badRequest: "That question couldn't be sent. Questions are 1 to 2,000 characters.",
+  keyRequired: "Connect your AI provider to ask questions.",
+  keyInvalid: "Your AI provider refused your API key. Replace it to carry on.",
+  modelRefused: "The AI model declined to answer this. Try asking it another way.",
+  tooLarge: "This answer was too large to keep in your history.",
+  chatNotFound: "This chat is no longer in your history. Start a new chat to ask again.",
+  generic: "Something went wrong.",
+  reference: (id: string) => ` Reference: ${id}`,
+});
 
 function until(resetsAt: string | undefined, now: Date): string {
   if (!resetsAt) return "";
   const mins = Math.max(0, Math.round((new Date(resetsAt).getTime() - now.getTime()) / 60000));
-  return ` (in about ${Math.floor(mins / 60)}h ${mins % 60}m)`;
+  return ERRORS.until(Math.floor(mins / 60), mins % 60);
 }
 
 export function errorMessage(error: ApiError, ctx: { showInternals: boolean; resetsAt?: string; now?: Date }): Msg {
   const i = ctx.showInternals;
   switch (error.code) {
     case "budget_exhausted":
-      return { text: `Today's ${i ? "Gemini requests are" : "question allowance is"} used up. `
-        + `${i ? "They reset" : "It resets"} at midnight Pacific${until(ctx.resetsAt, ctx.now ?? new Date())}.`, settings: "usage" };
+      return { text: ERRORS.budgetExhausted(i, until(ctx.resetsAt, ctx.now ?? new Date())), settings: "usage" };
     case "upstream_unavailable":
       // The backend has no separate Ollama code: an outage is upstream_unavailable naming Ollama.
       if (/ollama/i.test(error.message))
-        return i ? { text: "LORE can't reach Ollama. Start it, then ask again.", command: OLLAMA_START, retry: true }
-          : { text: "LORE's search service isn't running. Start it, then ask again.", retry: true };
-      return { text: `${i ? "Gemini" : "The answer service"} is busy right now. Try again in a minute.`, retry: true };
+        return i ? { text: ERRORS.ollamaDown(true), command: OLLAMA_START, retry: true }
+          : { text: ERRORS.ollamaDown(false), retry: true };
+      return { text: ERRORS.upstreamBusy(i), retry: true };
     case "busy":
-      return { text: "LORE is still answering the previous question." };
+      return { text: ERRORS.busy };
     case "interrupted":
-      return { text: "The connection dropped before the answer finished.", retry: true };
+      return { text: ERRORS.interrupted, retry: true };
     case "unreachable":
-      return { text: i ? "LORE isn't reachable. Check that `lore ui` is still running." : "LORE isn't reachable right now. Check your connection and try again.", retry: true };
+      return { text: ERRORS.unreachable(i), retry: true };
     case "forbidden":
-      return { text: i ? "This page isn't allowed to talk to LORE. Open it from the address lore ui printed." : "That isn't allowed. Reload the page and try again." };
+      return { text: ERRORS.forbidden(i) };
     case "rate_limited":
-      return { text: error.message || "Too many requests. Please wait a moment and try again.", retry: true };
+      return { text: error.message || ERRORS.rateLimited, retry: true };
     case "no_graph":
-      return { text: error.message || "There's no graph yet. Process a book first." };
+      return { text: error.message || ERRORS.noGraph };
     case "bad_request":
-      return { text: error.message || "That question couldn't be sent. Questions are 1 to 2,000 characters." };
+      return { text: error.message || ERRORS.badRequest };
     case "key_required":
-      return { text: "Connect your AI provider to ask questions.", settings: "providers" };
+      return { text: ERRORS.keyRequired, settings: "providers" };
     case "key_invalid":
-      return { text: "Your AI provider refused your API key. Replace it to carry on.", settings: "providers" };
+      return { text: ERRORS.keyInvalid, settings: "providers" };
     case "model_refused":
-      return { text: "The AI model declined to answer this. Try asking it another way." };
+      return { text: ERRORS.modelRefused };
     case "too_large":
-      return { text: "This answer was too large to keep in your history." };
+      return { text: ERRORS.tooLarge };
     case "chat_not_found":
-      return { text: "This chat is no longer in your history. Start a new chat to ask again." };
+      return { text: ERRORS.chatNotFound };
     default: {
       // A friendly server error quotes its reference already; otherwise add it when there is one.
-      const text = error.message || "Something went wrong.";
+      const text = error.message || ERRORS.generic;
       return { text: text.includes("Reference:") ? text : text + reference(error.request_id), retry: true };
     }
   }
 }
 
 // Theme picker (Settings, Appearance).
-export const THEME = {
+export const THEME = localized("THEME", {
   system: "System",
   systemHint: "Follows your device",
-};
+});
 
 // Sign-in, the waitlist and the public pages (multi-user mode).
 // "Did you mean …?" under email fields (emailSuggest.ts).
-export const EMAIL_SUGGEST = {
+export const EMAIL_SUGGEST = localized("EMAIL_SUGGEST", {
   didYouMean: "Did you mean",
   use: "Use it",
-};
+});
 
-export const AUTH = {
+export const AUTH = localized("AUTH", {
   brand: "LORE",
   brandTag: "Reader",
   homeLabel: "LORE home",
@@ -661,22 +692,23 @@ export const AUTH = {
   privacy: "Privacy",
   terms: "Terms",
   notFound: "There's nothing at this address.",
-};
+});
 
 // Connecting an AI provider (multi-user mode): the onboarding screen ("Connect your AI provider") and the provider and
 // usage panels the Settings popup shows. Prices are US dollars per million tokens, input / output.
-export const PROVIDERS = {
+export const PROVIDERS = localized("PROVIDERS", {
   connectTitle: "Connect your AI provider",
   replaceTitle: "Your AI provider needs a new key",
   rejected: "Your provider refused your saved key. It may have been deleted or expired. Paste a new one to carry on; your paused books continue once it works.",
-  names: { gemini: "Gemini", anthropic: "Claude", openai: "OpenAI", openai_compatible: "Local model" } as Record<string, string>,
-  makers: { gemini: "Google", anthropic: "Anthropic", openai: "OpenAI" } as Record<string, string>,
+  names: { gemini: "Gemini", anthropic: "Claude", openai: "OpenAI", mistral: "Mistral", openai_compatible: "Local model" } as Record<string, string>,
+  makers: { gemini: "Google", anthropic: "Anthropic", openai: "OpenAI", mistral: "Mistral AI" } as Record<string, string>,
   getKey: { gemini: "Get a free key from Google AI Studio", anthropic: "Get a key: console.anthropic.com → API Keys",
-    openai: "Get a key: platform.openai.com → API keys" } as Record<string, string>,
+    openai: "Get a key: platform.openai.com → API keys", mistral: "Get a key: console.mistral.ai → API Keys" } as Record<string, string>,
   getKeyUrl: { gemini: "https://aistudio.google.com/app/apikey", anthropic: "https://console.anthropic.com/settings/keys",
-    openai: "https://platform.openai.com/api-keys" } as Record<string, string>,
+    openai: "https://platform.openai.com/api-keys", mistral: "https://console.mistral.ai/api-keys" } as Record<string, string>,
   cost: { gemini: "Free tier: about 1,000 requests a day, resetting at midnight Pacific.",
-    anthropic: "Billed to your own account by the provider.", openai: "Billed to your own account by the provider." } as Record<string, string>,
+    anthropic: "Billed to your own account by the provider.", openai: "Billed to your own account by the provider.",
+    mistral: "Billed to your own account by the provider." } as Record<string, string>,
   fieldLabel: (name: string) => `${name} API key`,
   placeholder: "Paste your key here",
   save: "Check and save",
@@ -694,6 +726,7 @@ export const PROVIDERS = {
   fastModelSame: "Same as above",
   fastModelHint: "Searching, splitting questions and checking answers can run on a cheaper model.",
   openaiSuggested: "Suggested: the cheapest general model your key lists. You can pick another.",
+  mistralSuggested: "Suggested: a fast general Mistral model from your key's list. You can pick another.",
   claudeModels: [
     { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", price: "$2 in · $10 out per million tokens" },
     { id: "claude-opus-5-5", name: "Claude Opus 5.5", price: "$4 in · $20 out per million tokens" },
@@ -724,28 +757,29 @@ export const PROVIDERS = {
   geminiPaidCost: "Paid plan: Google bills your account for usage. No LORE daily limit.",
   geminiPaidHint: "Your key seems to be on a paid plan. Turn on 'I'm on a paid Gemini plan' to remove LORE's daily limit.",
   dismiss: "Dismiss",
-};
+});
 
 // The two-step onboarding screen (KeyOnboarding): choose a provider, then add its key. Titles, errors, the model
 // picker and the prices come from PROVIDERS above, so onboarding and Settings say the same things.
-export const ONBOARD = {
+export const ONBOARD = localized("ONBOARD", {
   progressLabel: "Progress",
   stepOf: (n: number, total: number) => `Step ${n} of ${total}`,
   steps: ["Choose a provider", "Add your key"],
   chooseLead: "LORE answers from your books with an AI model, using your own key. Pick one to start.",
   providersLabel: "AI provider",
-  marks: { gemini: "G", anthropic: "C", openai: "O" } as Record<string, string>,
+  marks: { gemini: "G", anthropic: "C", openai: "O", mistral: "M" } as Record<string, string>,
   pitch: { gemini: "Free tier, about 1,000 requests a day", anthropic: "Best answers · billed by Anthropic",
-    openai: "Use your OpenAI account" } as Record<string, string>,
+    openai: "Use your OpenAI account", mistral: "European AI · strong multilingual models" } as Record<string, string>,
   freeBadge: "Free to start",
   continue: "Continue",
   changeProvider: "Change provider",
   keyTitle: (name: string) => `Add your ${name} key`,
   keyLead: { gemini: "Create a free key in Google AI Studio, then paste it below.",
     anthropic: "Create a key in the Anthropic Console, then paste it below.",
-    openai: "Create a key on the OpenAI platform, then paste it below." } as Record<string, string>,
+    openai: "Create a key on the OpenAI platform, then paste it below.",
+    mistral: "Create a key in Mistral's La Plateforme, then paste it below." } as Record<string, string>,
   getKeyAt: { gemini: "Get a key at aistudio.google.com", anthropic: "Get a key at console.anthropic.com",
-    openai: "Get a key at platform.openai.com" } as Record<string, string>,
+    openai: "Get a key at platform.openai.com", mistral: "Get a key at console.mistral.ai" } as Record<string, string>,
   newTab: "(opens in a new tab)",
   showKey: "Show key", hideKey: "Hide key",
   check: "Check and continue",
@@ -755,15 +789,16 @@ export const ONBOARD = {
   seePrices: "See prices",
   geminiPrices: "Gemini's free tier allows about 1,000 requests a day, resetting at midnight Pacific. On a paid Google plan, Google bills your account for usage.",
   openaiPrices: "OpenAI bills your own account at its published prices for the model you pick. Searching and checking can run on a cheaper model.",
+  mistralPrices: "Mistral bills your own account at its published prices for the model you pick. Searching and checking can run on a cheaper model.",
   footer: "Your key is encrypted and only used for your requests. You can change provider anytime in Settings.",
-};
+});
 
 // Settings: what the user has used, and their own optional daily token cap (Claude and OpenAI).
-export const USAGE = {
+export const USAGE = localized("USAGE", {
   section: "Usage",
-  requestsToday: (used: number, limit: number) => `Gemini requests today: ${used.toLocaleString("en")} / about ${limit.toLocaleString("en")}`,
+  requestsToday: (used: number, limit: number) => `Gemini requests today: ${formatNumber(used)} / about ${formatNumber(limit)}`,
   resets: "The free tier resets at midnight Pacific.",
-  tokens: (label: string, tokens: number) => `${label}: ${tokens.toLocaleString("en")} tokens`,
+  tokens: (label: string, tokens: number) => `${label}: ${formatNumber(tokens)} tokens`,
   today: "Today", month: "This month",
   cost: (usd: number) => `about $${usd > 0 && usd < 0.01 ? "0.01" : usd.toFixed(2)} (estimate)`,
   capLabel: "Daily token cap",
@@ -773,17 +808,17 @@ export const USAGE = {
   capClear: "Turn off",
   capReached: "Today's token cap is reached.",
   capInvalid: "Enter a whole number of tokens, or turn the cap off.",
-};
+});
 
 // Before a book is processed on a paid provider (Claude, OpenAI).
-export const ESTIMATE = {
+export const ESTIMATE = localized("ESTIMATE", {
   text: (tokens: number, usd: number | null) =>
     `Processing this book should use about ${(tokens / 1e6).toFixed(1)} million tokens${usd != null ? `, roughly $${usd.toFixed(2)}` : ""}, billed to your own account. This is an estimate; nothing has started yet.`,
   confirm: "Process it",
-};
+});
 
 // The admin page.
-export const ADMIN = {
+export const ADMIN = localized("ADMIN", {
   title: "Admin",
   forbidden: "This page is for administrators.",
   loadFailed: "Couldn't load this. Reload the page to try again.",
@@ -823,17 +858,17 @@ export const ADMIN = {
   traceReply: "Reply",
   traceClose: "Close trace",
   hasKey: "Saved", noKey: "None",
-};
+});
 
 // The entity profile's introduction under a reading position (written only from what has been read).
-export const PROFILE = {
+export const PROFILE = localized("PROFILE", {
   introLabel: "Introduction so far",
   introHint: "Written only from what you have read so far.",
-};
+});
 
 
 // "Report this answer" under each answer (release step 4).
-export const REPORT = {
+export const REPORT = localized("REPORT", {
   link: "Report this answer",
   title: "Report this answer",
   lead: "Tell us what was wrong, if you like. The report includes this question's record, so we can see how the answer was made.",
@@ -843,20 +878,20 @@ export const REPORT = {
   cancel: "Cancel",
   thanks: "Thanks. Your report was sent.",
   failed: "The report couldn't be sent. Please try again.",
-};
+});
 
 // Release step 6: the mailed sign-in link opens this page; only its button spends the link (mail scanners open links too).
-export const SIGNIN_LINK = {
+export const SIGNIN_LINK = localized("SIGNIN_LINK", {
   title: "Continue signing in",
   lead: "Press the button to finish signing in to LORE. The link works once.",
   why: "We ask for this one click so that a mail scanner opening the link can't use it up before you do.",
   button: "Continue signing in",
   missing: "This sign-in link is incomplete. Ask for a new one.",
   again: "Ask for a new link",
-};
+});
 
 // The consent page an MCP client (claude.ai, Claude Desktop, Claude Code) sends the reader to (/oauth/consent).
-export const CONSENT = {
+export const CONSENT = localized("CONSENT", {
   title: (name: string) => `${name} wants to read your LORE library`,
   titleUnnamed: "An app wants to read your LORE library",
   lead: "If you allow it, it can:",
@@ -873,10 +908,10 @@ export const CONSENT = {
   loading: "Loading the request…",
   expired: "This connection request has expired or isn't valid. Start connecting again from your app.",
   failed: "That didn't work. Try again.",
-};
+});
 
 // Release step 6: deleting one's own account (account menu) and the admin's user controls.
-export const ACCOUNT_DELETE = {
+export const ACCOUNT_DELETE = localized("ACCOUNT_DELETE", {
   open: "Delete my account",
   title: "Delete your account",
   lead: "This deletes your library (books, graph and history), your saved AI provider keys and your sign-ins. It can't be undone.",
@@ -885,11 +920,11 @@ export const ACCOUNT_DELETE = {
   deleting: "Deleting…",
   cancel: "Cancel",
   failed: "The account couldn't be deleted. Please try again.",
-};
+});
 
 // The Settings popup: one dialog over the app (never a page), opened from the ⚙ button, the account menu, or a
 // `#settings/<tab>` link. Every string the popup and its tabs show, except the provider and usage panels' own.
-export const SETTINGS = {
+export const SETTINGS = localized("SETTINGS", {
   title: "Settings",
   open: "Settings",
   close: "Close settings",
@@ -934,9 +969,9 @@ export const SETTINGS = {
   revokeFailed: "That device couldn't be signed out. Try again.",
   signOutHere: "Sign out of this device",
   // Usage (local mode: the Gemini daily budget)
-  geminiToday: (left: number, limit: number) => `Gemini requests left today: ${left.toLocaleString("en")} of ${limit.toLocaleString("en")}`,
-  requestsToday: (left: number, limit: number) => `Requests left today: ${left.toLocaleString("en")} of ${limit.toLocaleString("en")}`,
-  perModel: (model: string, count: number, limit: number) => `${model}: ${count.toLocaleString("en")} of ${limit.toLocaleString("en")} used`,
+  geminiToday: (left: number, limit: number) => `Gemini requests left today: ${formatNumber(left)} of ${formatNumber(limit)}`,
+  requestsToday: (left: number, limit: number) => `Requests left today: ${formatNumber(left)} of ${formatNumber(limit)}`,
+  perModel: (model: string, count: number, limit: number) => `${model}: ${formatNumber(count)} of ${formatNumber(limit)} used`,
   resets: (time: string) => `Resets at midnight Pacific (${time} here).`,
   localModels: "This library uses local models: there is no daily budget.",
   billed: (provider: string) => `This library runs on ${provider}, billed to your own account: LORE keeps no daily request limit.`,
@@ -944,6 +979,9 @@ export const SETTINGS = {
   noneYet: "No requests yet today.",
   usageUnavailable: "Usage isn't available right now.",
   // Appearance
+  language: "Language",
+  languageSystem: "Follow my browser",
+  languageHint: "Used for the interface and for LORE's answers. Book profiles and story beats stay in each book's own language.",
   theme: "Theme",
   themeBasics: "System, light and dark",
   themeGroups: { dark: "Dark themes", light: "Light themes" } as Record<string, string>,
@@ -1044,13 +1082,13 @@ export const SETTINGS = {
   adminLink: "Open the admin page",
   openTab: (tab: string) => `Open ${tab} in Settings`,
   adminHint: "Opens in this tab.",
-};
+});
 
 // A friendly server error carries a reference the user can quote.
-export const reference = (id?: string) => (id ? ` Reference: ${id}` : "");
+export const reference = (id?: string) => (id ? ERRORS.reference(id) : "");
 
 // Release step 6: the admin page's user controls and its log of admin actions.
-export const ADMIN_USERS = {
+export const ADMIN_USERS = localized("ADMIN_USERS", {
   disable: "Disable", enable: "Enable", revoke: "Sign out everywhere", remove: "Delete",
   confirmRemove: (email: string) => `Delete ${email} and all their data? This can't be undone.`,
   yes: "Yes, delete", cancel: "Cancel",
@@ -1060,14 +1098,14 @@ export const ADMIN_USERS = {
   removed: (email: string) => `${email} was deleted.`,
   events: "Admin log", noEvents: "No admin actions yet.",
   eventColumns: { when: "When", admin: "Admin", action: "Action", target: "User" },
-};
+});
 
 // The public homepage (release step 7): every string from docs/design/homepage.html, word for word. A segment list
 // is a run of text with inline marks: a string is plain text; {cite} a citation chip; {mark} a highlighted quote;
 // {b}, {i}, {em} bold, the glow-coloured relation and an emphasised title.
 export type Seg = string | { cite: string } | { mark: string } | { b: string } | { i: string } | { em: string };
 
-export const HOME = {
+export const HOME = localized("HOME", {
   title: "LORE · Ask your books",
   brand: "LORE",
   brandTag: "Reader",
@@ -1184,10 +1222,10 @@ export const HOME = {
   copyright: "© 2026 LORE",
   privacy: "Privacy",
   terms: "Terms",
-};
+});
 
 // The blog and FAQ (web/content): pre-rendered written pages in the homepage's style.
-export const BLOG = {
+export const BLOG = localized("BLOG", {
   title: "Blog",
   docTitle: "Blog · LORE",
   lede: "Notes on reading with LORE: asking about books without spoilers, using your library from Claude, and how it works.",
@@ -1197,12 +1235,12 @@ export const BLOG = {
   notFound: "Post not found",
   footerBlog: "Blog",
   footerFaq: "FAQ",
-};
+});
 
 // Privacy and terms (release step 7): short, plain and accurate to how LORE works. A section is a heading and its
 // paragraphs; a paragraph given as a list of strings is a bulleted list.
 export interface LegalSection { h: string; body: (string | string[])[] }
-export const LEGAL = {
+export const LEGAL = localized("LEGAL", {
   updatedLabel: "Last updated",
   updated: "5 November 2026",
   // TODO(user): confirm this address exists and is read before the beta opens.
@@ -1271,15 +1309,15 @@ export const LEGAL = {
       ] },
     ] as LegalSection[],
   },
-};
+});
 
 // Settings → AI providers in local mode: a self-hosted model on an OpenAI-compatible server (lore/web/local_model.py).
-export const LOCAL_MODEL = {
+export const LOCAL_MODEL = localized("LOCAL_MODEL", {
   nowUsing: "Now using",
   source: { saved: "chosen here", "lore.toml": "from lore.toml" } as Record<string, string>,
   activeLine: (name: string, model: string | null, where: string | null) =>
     [name, model, where ? `at ${where}` : null].filter(Boolean).join(" · "),
-  cloudTitle: "Gemini, Claude or OpenAI",
+  cloudTitle: "Gemini, Claude, OpenAI or Mistral",
   cloudHint: "Cloud providers are set in lore.toml ([lore.llm] provider), with the key in an environment variable or ~/.config/lore. See docs/guide.md.",
   title: "Local model",
   lead: "A model on your own computer or network, served by llama-server, vLLM, LM Studio or Ollama (its /v1 address). Nothing leaves your machine.",
@@ -1292,7 +1330,7 @@ export const LOCAL_MODEL = {
   clearKey: "Forget the saved key",
   test: "Test connection",
   testing: "Testing… (a first request may load the model)",
-  testOk: (model: string, seconds: number) => `Connected: ${model} answered in ${seconds.toLocaleString("en")} s.`,
+  testOk: (model: string, seconds: number) => `Connected: ${model} answered in ${formatNumber(seconds)} s.`,
   testFailed: "Couldn't connect.",
   save: "Use this model",
   saving: "Saving…",
@@ -1306,10 +1344,10 @@ export const LOCAL_MODEL = {
     unreachable: "LORE isn't reachable right now. Try again.",
   } as Record<string, string>,
   saveFailed: "That couldn't be saved. Please try again.",
-};
+});
 
 // Self-host mode (LORE_SELFHOST): first-run setup, password sign-in, people and the AI provider for everyone.
-export const SELFHOST = {
+export const SELFHOST = localized("SELFHOST", {
   setupTitle: "Create your admin account",
   setupLead: "This is a new LORE server. The account you create now runs it: you can add people and choose the AI model everyone uses.",
   codeLabel: "Setup code",
@@ -1373,12 +1411,12 @@ export const SELFHOST = {
   providerLead: "The model that answers questions and processes books for everyone who hasn't added a key of their own.",
   providerNone: "Not set yet: each person needs their own key until you choose one.",
   providerNow: (label: string, model: string | null) => `Now: ${label}${model ? ` (${model})` : ""}`,
-  choices: { gemini: "Gemini", anthropic: "Claude", openai: "OpenAI", openai_compatible: "Local model" } as Record<string, string>,
+  choices: { gemini: "Gemini", anthropic: "Claude", openai: "OpenAI", mistral: "Mistral", openai_compatible: "Local model" } as Record<string, string>,
   providerLabel: "Provider",
   keyLabel: "API key",
   keyKept: (last4: string) => `Saved key ending ${last4}. Leave empty to keep it.`,
   modelLabel: "Model",
-  modelHintCloud: "Optional for Gemini; for Claude or OpenAI, the model id (leave empty for LORE's suggestion).",
+  modelHintCloud: "Optional for Gemini; for Claude, OpenAI or Mistral, the model id (leave empty for LORE's suggestion).",
   addressLabel: "Server address",
   addressHint: "An OpenAI-compatible server, for example llama.cpp's llama-server. From inside Docker, a server on this computer is http://host.docker.internal:<its port>/v1 (llama-server must listen on 0.0.0.0).",
   localModelHint: "The model name as the server knows it (llama-server: any name works).",
@@ -1395,4 +1433,4 @@ export const SELFHOST = {
   onboardAdmin: "You run this server: choose the AI model for everyone on the admin page.",
   onboardAdminLink: "Open the admin page",
   onboardUser: "Or ask the person who runs this server to set a model for everyone.",
-};
+});

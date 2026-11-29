@@ -25,6 +25,8 @@ class ParsedBook:
     # Story position from the file's metadata, when it has any (EPUB only).
     series: str | None = None
     series_index: float | None = None
+    # ISO 639-1 language code from metadata (EPUB dc:language) or text detection.
+    language: str | None = None
 
 
 def chunk_seq(chunk_id: str) -> int:

@@ -52,7 +52,7 @@ KEY_UNREADABLE = {"code": "key_invalid",
 
 # Where each provider's keys are made, for the error text.
 KEY_PAGES = {"gemini": "Google AI Studio", "anthropic": "the Claude Console",
-             "openai": "the OpenAI dashboard"}
+             "openai": "the OpenAI dashboard", "mistral": "Mistral's La Plateforme"}
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
@@ -101,7 +101,7 @@ def build_key_router(ctx: AuthContext, keys: K.KeyService) -> APIRouter:
         body = body_of(await request.body())
         provider = body.get("provider") or GEMINI
         if provider not in PROVIDERS:
-            return _error(400, "bad_request", "Choose Gemini, Claude or OpenAI.")
+            return _error(400, "bad_request", "Choose Gemini, Claude, OpenAI or Mistral.")
         name = LABELS[provider]
         try:
             outcome = keys.save(uid, body.get("key"), provider)
@@ -152,7 +152,7 @@ def build_key_router(ctx: AuthContext, keys: K.KeyService) -> APIRouter:
     @router.delete("/api/me/key")
     def delete_key(request: Request, provider: str | None = None):
         if provider is not None and provider not in PROVIDERS:
-            return _error(400, "bad_request", "Choose Gemini, Claude or OpenAI.")
+            return _error(400, "bad_request", "Choose Gemini, Claude, OpenAI or Mistral.")
         return JSONResponse({"deleted": keys.remove(user_id(request), provider)},
                             headers={"Cache-Control": "no-store"})
 

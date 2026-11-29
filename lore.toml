@@ -15,6 +15,9 @@ host = "http://localhost:11434"
 model = "qwen2.5:3b-instruct-q4_K_M"
 
 [lore.extraction]
+# Local Ollama embedding model. Use "nomic-embed-text" for English-only
+# libraries, or a multilingual model such as "nomic-embed-text-v2-moe" (768-dim)
+# or "bge-m3" (1024-dim) for non-English / multilingual European libraries.
 embed_model_ollama = "nomic-embed-text"
 # 10: a unit stopped by the daily quota re-embeds on --resume, and each chunk's
 # extraction is saved as it returns, so a resume asks only the missing chunks.

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, authApi, isError } from "../api";
 import { SETTINGS } from "../messages";
+import { useLocale } from "../i18n/locale";
 import { isMulti } from "../routing";
 import {
   closeSettings, lastTab, openSettings, parseHash, rememberTab, SETTINGS_EVENT, type SettingsTab,
@@ -48,6 +49,7 @@ export interface SettingsDialogProps {
 // inside while it is open, and focus goes back to whatever opened it.
 export function SettingsDialog({ worlds = [], world = "all", onWorldChange = () => {}, depth = "auto", onDepth = () => {},
   showInternals = false, onShowInternals = () => {} }: SettingsDialogProps) {
+  useLocale();
   const route = useSettingsRoute();
   const open = route !== null;
   const multi = isMulti();

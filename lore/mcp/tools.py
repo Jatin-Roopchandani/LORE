@@ -1098,7 +1098,7 @@ async def lore_search(config: LoreConfig, query: str,
                       models: QueryModels | None = None, on_event=None,
                       world: int | str | None = None,
                       depth: str | None = None, spoilers: bool = False,
-                      history=None) -> dict:
+                      history=None, language: str | None = None) -> dict:
     """The full query agent: spends Gemini requests, so it is guarded.
 
     `history` (the conversation's last turns, each {question, answer}: the
@@ -1165,6 +1165,8 @@ async def lore_search(config: LoreConfig, query: str,
                 scope["spoilers"] = True
             if history:
                 scope["history"] = history
+            if language:
+                scope["language"] = language
             answer = await answer_question(stores.conn, stores.kuzu,
                                            stores.lance, query, models,
                                            on_event=on_event, **scope)

@@ -14,6 +14,7 @@ import ebooklib
 from ebooklib import epub
 
 from lore.ingest.models import IngestError, ParsedBook, ParsedChapter
+from lore.languages import CHAPTER_DESIGNATION_WORDS, detect_language
 
 _BLOCK_TAGS = {
     "p", "div", "section", "article", "blockquote", "li", "tr",
@@ -401,8 +402,8 @@ def _drop_first_paragraph(text: str) -> str:
 
 
 _BARE_DESIGNATION = re.compile(
-    r"^(?:chapter|chap\.|part|book|section|letter|canto|volume|stave|act)\s+"
-    r"(?:\d+|[ivxlcdm]+|[a-z]+(?:[-\s][a-z]+)?)\.?$", re.IGNORECASE)
+    r"^(?:" + "|".join(re.escape(w) for w in CHAPTER_DESIGNATION_WORDS) + r")\s+"
+    r"(?:\d+|[ivxlcdm]+|[^\W\d_]+(?:[-\s][^\W\d_]+)?)\.?$", re.IGNORECASE)
 
 
 def _tidy_toc_chapters(chapters: list[tuple[str | None, str]]) -> list[tuple[str | None, str]]:
@@ -444,7 +445,7 @@ def _tidy_toc_chapters(chapters: list[tuple[str | None, str]]) -> list[tuple[str
             if (_BARE_DESIGNATION.match(title.strip()) and len(paras) > 1
                     and len(paras[0]) <= 80 and len(paras[0].split()) <= 8
                     and "\n" not in paras[0].strip()
-                    and not re.search(r"[.!?\"”’]$", paras[0].strip())):
+                    and not re.search(r"[.!?\"”’»]$", paras[0].strip())):
                 title = f"{title.strip()}: {' '.join(paras[0].split())}"
                 text = _drop_first_paragraph(text)
         out.append((title, text))
@@ -542,10 +543,13 @@ def parse_epub(path: Path) -> ParsedBook:
     if not chapters:
         raise IngestError(f"EPUB {path.name} contains no readable chapters")
     series, series_index = _series(path)
+    sample_text = "\n\n".join(c.text for c in chapters[:5])
+    language = detect_language(sample_text, hint=_metadata(book, "language"))
     return ParsedBook(
         title=_metadata(book, "title") or path.stem,
         author=_metadata(book, "creator"),
         chapters=chapters,
         series=series,
         series_index=series_index,
+        language=language,
     )

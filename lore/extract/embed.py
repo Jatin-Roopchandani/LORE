@@ -23,6 +23,47 @@ from lore.extract.runner import ExtractionResult
 DOCUMENT_PREFIX = "search_document: "
 QUERY_PREFIX = "search_query: "
 
+# Per-model embedding metadata for multilingual and English Ollama embedders.
+# Matching uses the base model name (before any `:tag`).
+_EMBED_SPECS: dict[str, tuple[int, str, str]] = {
+    # (dim, document_prefix, query_prefix)
+    "nomic-embed-text": (768, "search_document: ", "search_query: "),
+    "nomic-embed-text-v2-moe": (768, "search_document: ", "search_query: "),
+    "bge-m3": (1024, "", ""),
+    "snowflake-arctic-embed2": (1024, "", "query: "),
+    "multilingual-e5-large": (1024, "passage: ", "query: "),
+    "mxbai-embed-large": (1024, "", "Represent this sentence for searching relevant passages: "),
+    "paraphrase-multilingual": (768, "", ""),
+}
+
+
+def _model_base(model: str | None) -> str:
+    return (model or "nomic-embed-text").strip().lower().split(":", 1)[0]
+
+
+def document_prefix(model: str | None = None) -> str:
+    """Task prefix prepended to passages before embedding with `model`."""
+    if model is None:
+        return DOCUMENT_PREFIX
+    spec = _EMBED_SPECS.get(_model_base(model))
+    return spec[1] if spec is not None else ""
+
+
+def query_prefix(model: str | None = None) -> str:
+    """Task prefix prepended to queries before embedding with `model`."""
+    if model is None:
+        return QUERY_PREFIX
+    spec = _EMBED_SPECS.get(_model_base(model))
+    return spec[2] if spec is not None else ""
+
+
+def embed_dim(model: str | None = None) -> int:
+    """Expected vector dimension for `model` (default 768)."""
+    if model is None:
+        return 768
+    spec = _EMBED_SPECS.get(_model_base(model))
+    return spec[0] if spec is not None else 768
+
 
 def write_unit_outputs(
     dest: Path,

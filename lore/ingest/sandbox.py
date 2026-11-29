@@ -86,6 +86,7 @@ class Parsed:
     series_index: float | None
     chunks: list[Chunk]
     sections: list[Classified]
+    language: str | None = None
 
 
 TOO_COMPLEX = Refused("too_complex", "this book is too large or complex to read safely")
@@ -192,7 +193,8 @@ def _rebuild(answer) -> Parsed:
                                reason=_str(s["reason"]), heading=_opt_str(s["heading"]))
                     for s in answer["sections"]]
         return Parsed(_str(book["title"]), _opt_str(book.get("author")),
-                      _opt_str(book.get("series")), index, chunks, sections)
+                      _opt_str(book.get("series")), index, chunks, sections,
+                      _opt_str(book.get("language")))
     except (KeyError, TypeError, AttributeError):
         raise UNREADABLE from None
 
@@ -242,7 +244,7 @@ def _child() -> dict:
         return {"ok": False, "code": "not_a_book", "message": str(exc).replace(str(path), path.name)}
     return {"ok": True,
             "book": {"title": parsed.title, "author": parsed.author, "series": parsed.series,
-                     "series_index": parsed.series_index},
+                     "series_index": parsed.series_index, "language": parsed.language},
             "chunks": [asdict(c) for c in chunks],
             "sections": [asdict(s) for s in sections]}
 

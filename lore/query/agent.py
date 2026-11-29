@@ -12,7 +12,8 @@ from typing import Awaitable, Callable, Collection
 from pydantic import BaseModel
 
 from lore.config import LoreConfig
-from lore.extract.embed import QUERY_PREFIX
+from lore.extract.embed import QUERY_PREFIX, query_prefix
+from lore.languages import answer_language_scope, answer_string, current_answer_language
 from lore.inference.gemini import GeminiClient
 from lore.inference.providers import factory as providers
 from lore.inference.ollama import OllamaProvider
@@ -228,8 +229,16 @@ def make_query_embedder(
         config.ollama, timeout=OLLAMA_TIMEOUT_S
     )
 
+    model_name = config.extraction.embed_model_ollama
+    target_prefix = query_prefix(model_name)
+
     async def embed(texts: list[str]) -> list[list[float]]:
-        return await local.embed(texts, model=config.extraction.embed_model_ollama)
+        if target_prefix != QUERY_PREFIX:
+            texts = [
+                (target_prefix + t[len(QUERY_PREFIX):]) if t.startswith(QUERY_PREFIX) else t
+                for t in texts
+            ]
+        return await local.embed(texts, model=model_name)
 
     return QueryEmbedder(embed, local.aclose, local)
 
@@ -691,6 +700,7 @@ async def answer_question(
     depth: str = "auto",
     spoilers: bool = False,
     history=None,
+    language: str | None = None,
 ) -> Answer:
     """Answer `question` from the library.
 
@@ -724,23 +734,27 @@ async def answer_question(
     """
     if depth not in ("auto", *DEPTHS):
         raise ValueError(f"depth must be auto, deep or focused, not {depth!r}")
-    scopes = resolve_scopes(conn, world, spoilers=spoilers)
-    rewrites: list[str] = []  # the standalone rewrite, when _answer made one
-    answer = await _answer(conn, kuzu, lance, question, models, scopes=scopes,
-                           baseline=baseline, on_event=on_event, depth=depth,
-                           history=history, rewrites=rewrites)
-    if rewrites:
-        answer = replace(answer, standalone=rewrites[-1])
-    note = visible_module.position_note([s.position for s in scopes if s.position])
-    if note:
-        answer = replace(answer, position_note=note)
-        if (AHEAD_CHECK and answer.mode == "empty" and not answer.claims
-                and await _ahead(lance, answer.standalone or question, models,
-                                 scopes, resolve_scopes(conn, world, spoilers=True))):
-            answer = replace(answer, text=AHEAD, ahead=True)
-    if PROCESSING_CHECK:
-        answer = _processing(conn, lance, answer, world)
-    return answer
+    with answer_language_scope(language) as active_lang:
+        scopes = resolve_scopes(conn, world, spoilers=spoilers)
+        rewrites: list[str] = []  # the standalone rewrite, when _answer made one
+        answer = await _answer(conn, kuzu, lance, question, models, scopes=scopes,
+                               baseline=baseline, on_event=on_event, depth=depth,
+                               history=history, rewrites=rewrites)
+        if rewrites:
+            answer = replace(answer, standalone=rewrites[-1])
+        note = visible_module.position_note([s.position for s in scopes if s.position])
+        if note:
+            answer = replace(answer, position_note=note)
+            if (AHEAD_CHECK and answer.mode == "empty" and not answer.claims
+                    and await _ahead(lance, answer.standalone or question, models,
+                                     scopes, resolve_scopes(conn, world, spoilers=True))):
+                ahead_text = AHEAD if active_lang == "en" else answer_string("ahead", active_lang)
+                answer = replace(answer, text=ahead_text, ahead=True)
+        if PROCESSING_CHECK:
+            answer = _processing(conn, lance, answer, world)
+        if active_lang != "en" and answer.text == REFUSAL and not answer.processing:
+            answer = replace(answer, text=answer_string("refusal", active_lang))
+        return answer
 
 
 # Books in the question's scope that are still being processed cannot be

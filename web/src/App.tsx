@@ -7,6 +7,7 @@ import { HistorySidebar } from "./components/HistorySidebar";
 import { QuickSwitcher } from "./components/QuickSwitcher";
 import { TopBar } from "./components/TopBar";
 import { HISTORY } from "./messages";
+import { useLocale } from "./i18n/locale";
 import { isMulti } from "./routing";
 import { applyMotion, loadInternals, loadMotion, saveInternals } from "./settings";
 import { applyTheme, loadTheme } from "./theme";
@@ -20,6 +21,7 @@ import { loadWorld, resolveWorld, saveWorld } from "./worlds";
 type KeyState = "checking" | "ok" | "missing" | "invalid";
 
 export default function App() {
+  useLocale();
   const [keyState, setKeyState] = useState<KeyState>(() => (isMulti() ? "checking" : "ok"));
   // Multi-user: ask who we are once, so a lost or stale CSRF cookie is re-issued before the first POST (saving a key too).
   // The answer also names the account menu's owner.

@@ -20,6 +20,7 @@ from typing import Iterator
 from lore.config import LoreConfig
 from lore.db.kuzu_store import KuzuStore
 from lore.db.lance_store import LanceStore
+from lore.extract.embed import embed_dim
 from lore.mcp.guards import TIMEOUT_MS
 
 
@@ -111,14 +112,15 @@ def open_stores(config: LoreConfig, *, kuzu: bool = True,
     # (Kuzu fine, LanceDB raises) or inside the caller's body still releases
     # every handle that was acquired, and one close() raising cannot skip
     # the next.
+    dim = embed_dim(config.extraction.embed_model_ollama)
     conn = sqlite3.connect(f"file:{config.sqlite_path}?mode=ro", uri=True)
     try:
         if not kuzu:
             yield Stores(conn=conn, kuzu=None,
-                         lance=LanceStore(config.lancedb_dir) if lance else None)
+                         lance=LanceStore(config.lancedb_dir, dim=dim) if lance else None)
             return
         with open_graph(config) as graph:
             yield Stores(conn=conn, kuzu=graph,
-                         lance=LanceStore(config.lancedb_dir) if lance else None)
+                         lance=LanceStore(config.lancedb_dir, dim=dim) if lance else None)
     finally:
         conn.close()

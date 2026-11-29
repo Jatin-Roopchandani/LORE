@@ -33,6 +33,7 @@ import re
 from dataclasses import dataclass, replace
 from typing import Sequence
 
+from lore.languages import answer_string, current_answer_language
 from lore.query import decompose
 from lore.query.models import ProseSentence
 
@@ -413,8 +414,13 @@ def short_answer(shape: Shape, readings: dict[int, ProseSentence] | None = None,
         elif summaries.get(part):
             mine = [replace(s, kind="fact", short=True) for s in summaries[part][:MAX_SUMMARIES_PER_PART]]
         else:  # every part has its line
-            mine = [_limit(NO_VERDICT_LINE if shape.stance(part) == "verdict" else NO_ANALYSIS_LINE,
-                           True, True)]
+            lang = current_answer_language()
+            line = (
+                (NO_VERDICT_LINE if lang == "en" else answer_string("no_verdict", lang))
+                if shape.stance(part) == "verdict"
+                else (NO_ANALYSIS_LINE if lang == "en" else answer_string("no_analysis", lang))
+            )
+            mine = [_limit(line, True, True)]
         label = part_label(shape, part) if several else ""
         out += [replace(s, new_paragraph=i == 0, label=label if i == 0 else "")
                 for i, s in enumerate(mine)]
@@ -457,7 +463,8 @@ def close_answer(prose: Sequence[ProseSentence], shape: Shape, gaps: Sequence[st
     out += [replace(s, new_paragraph=i == 0) for i, s in enumerate(counters)]
     lines: list[str] = []
     if placed and not counters:
-        lines.append(NO_COUNTER_LINE)
+        lang = current_answer_language()
+        lines.append(NO_COUNTER_LINE if lang == "en" else answer_string("no_counter", lang))
     lines += limit_text(shape, gaps)
     out += [_limit(line, i == 0) for i, line in enumerate(lines)]
     return (*short_answer(shape, placed, summaries), *out)
@@ -470,5 +477,7 @@ def limit_text(shape: Shape, gaps: Sequence[str] = ()) -> list[str]:
     items = [i.strip().rstrip(".!;:,") for i in items if i.strip()]
     if not items:
         return []
-    line = f"{LIMITS_LEAD} " + "; ".join(items)
+    lang = current_answer_language()
+    lead = LIMITS_LEAD if lang == "en" else answer_string("limits_lead", lang)
+    line = f"{lead} " + "; ".join(items)
     return [line if line.endswith("?") else line + "."]

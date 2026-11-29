@@ -152,6 +152,7 @@ function Prices({ provider }: { provider: ProviderId }) {
         {provider === "anthropic" && (<><ClaudePrices /><p className="hint">{PROVIDERS.novelEstimate}</p></>)}
         {provider === "gemini" && <p className="hint">{ONBOARD.geminiPrices}</p>}
         {provider === "openai" && <p className="hint">{ONBOARD.openaiPrices}</p>}
+        {provider === "mistral" && <p className="hint">{ONBOARD.mistralPrices}</p>}
       </div>
     </details>
   );

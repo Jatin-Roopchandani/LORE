@@ -27,11 +27,18 @@ answers anyway. Whoever builds `generate` for synthesis must pass a
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Awaitable, Callable, Iterable, Sequence
 
 from pydantic import BaseModel, ConfigDict, create_model
 
+from lore.languages import (
+    ALL_STOPWORDS,
+    answer_language_instruction,
+    answer_string,
+    current_answer_language,
+)
 from lore.query import interpret
 from lore.query import write as write_module
 from lore.query.models import (
@@ -231,14 +238,17 @@ lead came from.
 
 # Light normalisation only: what a faithful copy may legitimately differ in.
 # No fuzzy matching and no dropped punctuation -- a near-miss is a miss.
-_CHARS = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"',
-                        "–": "-", "—": "-"})
+_CHARS = str.maketrans({
+    "‘": "'", "’": "'", "‚": "'", "‹": "'", "›": "'",
+    "“": '"', "”": '"', "„": '"', "‟": '"', "«": '"', "»": '"',
+    "–": "-", "—": "-", "\u00a0": " ", "\u202f": " ",
+})
 # Quotation marks are the one exception (Task 10e). In dialogue a copied
 # line often starts or stops inside a speech, and Q5's only claim -- a
 # correct one -- was dropped for leaving out one closing mark. They are
 # removed from both sides before matching: every `"`, and every `'` (already
 # folded from ‘ ’) that is not between two letters. An apostrophe inside a
-# word ("Hope's", "don't") is spelling, not quotation, and stays.
+# word ("Hope's", "don't", "l'homme") is spelling, not quotation, and stays.
 _QUOTE_MARKS = re.compile(r"\"|(?<![^\W\d_])'|'(?![^\W\d_])")
 _SPACE = re.compile(r"\s+")
 _WORD = re.compile(r"\w")
@@ -251,7 +261,8 @@ class Synthesis(BaseModel):
 
 
 def _normalise(text: str) -> str:
-    unquoted = _QUOTE_MARKS.sub("", text.lower().translate(_CHARS))
+    nfc = unicodedata.normalize("NFC", text)
+    unquoted = _QUOTE_MARKS.sub("", nfc.lower().translate(_CHARS))
     return _SPACE.sub(" ", unquoted).strip()
 
 
@@ -335,12 +346,7 @@ def _capped(synthesis: Synthesis, limit: int | None = None) -> Synthesis:
 # letters (the "s" of "Holmes's"). A number is kept at any length.
 NEAR_DUPLICATE_OVERLAP = 0.6
 _TOKEN = re.compile(r"[^\W_]+")
-_FUNCTION_WORDS = frozenset("""
-a an the and or but nor of to in on at by for from with as into onto upon about
-is are was were be been being am has have had having do does did this that these
-those it its he him his she her they them their i me my we us our you your
-not no so than then there here which who whom whose what when where why how
-""".split())
+_FUNCTION_WORDS = ALL_STOPWORDS
 
 
 def _content_words(text: str) -> frozenset[str]:
@@ -765,24 +771,25 @@ def _build_prompt(
                    if section.focus else _SECTION_CONTEXT.format(part_of=section.part_of))
         if section.subject:
             context += SUBJECT_RULE.format(subject=" and ".join(section.subject))
-    return _PROMPT.format(min_words=MIN_QUOTE_WORDS, min_segment=MIN_SEGMENT_WORDS,
-                          facts_rule=(_FULL_FACTS_RULE if FULL_ANSWERS else _FACTS_RULE)
-                          + (_NO_RESTATE_RULE if NO_RESTATE else "")
-                          + (_ATTRIBUTE_SPEECH_RULE if ATTRIBUTE_SPEECH else "")
-                          + (_STRICT_LINKS_RULE if STRICT_LINKS else "")
-                          + (_ATTRIBUTION_CLAIMS_RULE if attribution_on() else "")
-                          + (_ROLE_COVERAGE_RULE if ROLE_COVERAGE else "")
-                          + (_CHANGE_RULE if write_module.STORY_ORDER else "")
-                          + (_ACTIONS_RULE if write_module.readings_on() else ""),
-                          max_claims=section.max_claims if section is not None else MAX_CLAIMS,
-                          question=question, context=context, checklist=covers,
-                          relations=(relations + _timeline_block(
-                              evidence, book_titles, books,
-                              _RECAP_TIMELINE_BLOCK if section is not None
-                              and section.length == "recap" else _TIMELINE_BLOCK)
-                                     + _codex_block(evidence, book_titles, books)),
-                          passages=passages,
-                          truncation=truncation)
+    prompt = _PROMPT.format(min_words=MIN_QUOTE_WORDS, min_segment=MIN_SEGMENT_WORDS,
+                            facts_rule=(_FULL_FACTS_RULE if FULL_ANSWERS else _FACTS_RULE)
+                            + (_NO_RESTATE_RULE if NO_RESTATE else "")
+                            + (_ATTRIBUTE_SPEECH_RULE if ATTRIBUTE_SPEECH else "")
+                            + (_STRICT_LINKS_RULE if STRICT_LINKS else "")
+                            + (_ATTRIBUTION_CLAIMS_RULE if attribution_on() else "")
+                            + (_ROLE_COVERAGE_RULE if ROLE_COVERAGE else "")
+                            + (_CHANGE_RULE if write_module.STORY_ORDER else "")
+                            + (_ACTIONS_RULE if write_module.readings_on() else ""),
+                            max_claims=section.max_claims if section is not None else MAX_CLAIMS,
+                            question=question, context=context, checklist=covers,
+                            relations=(relations + _timeline_block(
+                                evidence, book_titles, books,
+                                _RECAP_TIMELINE_BLOCK if section is not None
+                                and section.length == "recap" else _TIMELINE_BLOCK)
+                                       + _codex_block(evidence, book_titles, books)),
+                            passages=passages,
+                            truncation=truncation)
+    return prompt + answer_language_instruction(current_answer_language(), quote_verbatim=True)
 
 
 # --- Task 12: the faithfulness check ---------------------------------------

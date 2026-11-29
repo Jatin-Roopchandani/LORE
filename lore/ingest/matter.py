@@ -44,6 +44,17 @@ import re
 from dataclasses import dataclass
 from typing import Iterable, Sequence
 
+from lore.languages import (
+    BACK_TITLES_MULTI,
+    CHAPTER_DESIGNATION_WORDS,
+    CHAPTER_LIKE_WORDS,
+    COPYRIGHT_MARKERS_MULTI,
+    FRONT_TITLES_MULTI,
+    NUMBER_WORDS_MULTI,
+    SMALL_TITLE_WORDS,
+    STANDALONE_DESIGNATION_WORDS,
+    TOC_TITLES_MULTI,
+)
 from lore.resolve.entityhood import is_gutenberg_boilerplate
 
 FRONT, STORY, BACK = "front", "story", "back"
@@ -58,61 +69,31 @@ _BOILERPLATE_SHARE = 0.5
 _MIN_TOC_REFS = 4
 _MAX_CHARS_PER_REF = 200
 
-_COPYRIGHT_MARKERS = (
-    "all rights reserved",
-    "isbn",
-    "copyright ©",
-    "copyright (c)",
-    "this ebook is for the use of anyone anywhere",
-    "no part of this publication may be reproduced",
-    "no part of this book may be reproduced",
-)
+_COPYRIGHT_MARKERS = COPYRIGHT_MARKERS_MULTI
 
-_NUMBER_WORDS = (
-    "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|"
-    "fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|"
-    "fifty|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|final"
-)
+_NUMBER_WORDS = "|".join(re.escape(w) for w in NUMBER_WORDS_MULTI)
 _NUMERAL = rf"(?:\d+|[ivxlcdm]+|(?:{_NUMBER_WORDS})(?:[-\s](?:{_NUMBER_WORDS}))?)"
-_DESIGNATION_WORDS = r"chapter|chap\.|part|book|section|letter|canto|volume|vol\.|stave|act"
-# "CHAPTER III. THE LAURISTON ...", "CHAPTERXXVII.", "Part 2: The River".
+_DESIGNATION_WORDS = "|".join(re.escape(w) for w in CHAPTER_DESIGNATION_WORDS)
+# "CHAPTER III. THE LAURISTON ...", "CHAPTERXXVII.", "Chapitre 2 : Le Départ".
 _DESIGNATION = re.compile(
     rf"^\s*({_DESIGNATION_WORDS})\s*({_NUMERAL})\b\s*[.:\-—–]?\s*(.*)$", re.IGNORECASE)
-_STANDALONE = re.compile(r"^\s*(prologue|epilogue|interlude)\b\s*[.:\-—–]?\s*(.*)$",
-                         re.IGNORECASE)
+_STANDALONE = re.compile(
+    r"^\s*(" + "|".join(re.escape(w) for w in STANDALONE_DESIGNATION_WORDS) + r")\b\s*[.:\-—–]?\s*(.*)$",
+    re.IGNORECASE,
+)
 # The same designations anywhere in running text, for contents density.
 _DESIGNATION_REF = re.compile(
     rf"\b(?:{_DESIGNATION_WORDS})\s*(?:\d+|[ivxlcdm]+)\b", re.IGNORECASE)
 # A heading whose shortness never makes it front matter.
-_CHAPTER_WORDS = {"chapter", "chap.", "letter", "stave", "canto", "prologue"}
+_CHAPTER_WORDS = CHAPTER_LIKE_WORDS
 
-_FRONT_TITLES = {
-    "contents", "table of contents", "list of illustrations", "illustrations",
-    "list of plates", "list of figures", "list of maps", "copyright",
-    "copyright page", "dedication", "title page", "half title", "frontispiece",
-    "preface", "foreword", "introduction", "prefatory note", "authors note",
-    "author s note", "note on the text", "a note on the text", "translators note",
-    "translator s note", "translators preface", "translator s preface",
-    "editors note", "editor s note", "editors preface", "editor s preface",
-    "transcribers note", "transcriber s note", "transcribers notes",
-    "transcriber s notes", "acknowledgments", "acknowledgements", "also by",
-    "by the same author", "praise", "about this ebook", "about the book",
-}
-_BACK_TITLES = {
-    "index", "glossary", "notes", "endnotes", "footnotes", "bibliography",
-    "references", "further reading", "afterword", "acknowledgments",
-    "acknowledgements", "about the author", "about the authors", "also by",
-    "by the same author", "colophon", "copyright", "transcribers note",
-    "transcriber s note", "transcribers notes", "transcriber s notes",
-    "reading group guide", "discussion questions", "credits", "permissions",
-}
-_TOC_TITLES = {"contents", "table of contents", "list of illustrations",
-               "illustrations", "list of plates", "list of figures", "list of maps"}
+_FRONT_TITLES = FRONT_TITLES_MULTI
+_BACK_TITLES = BACK_TITLES_MULTI
+_TOC_TITLES = TOC_TITLES_MULTI
 
 _ROMAN = re.compile(r"m{0,4}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})")
 
-_SMALL_WORDS = {"a", "an", "and", "as", "at", "but", "by", "for", "from", "in",
-                "into", "nor", "of", "on", "or", "the", "to", "upon", "with"}
+_SMALL_WORDS = SMALL_TITLE_WORDS
 
 
 @dataclass(frozen=True)
@@ -139,10 +120,13 @@ def _lines(title: str | None) -> list[str]:
     return [" ".join(l.split()) for l in (title or "").splitlines() if l.strip()]
 
 
+_KEY_LEADING = frozenset({"the", "la", "le", "les", "el", "los", "las", "der", "die", "das", "il", "lo", "o", "os", "as", "de", "het"})
+
+
 def _key(title: str | None) -> str:
-    """A title as a lookup key: letters only, lower-case, no leading "the"."""
-    words = re.findall(r"[a-z]+", " ".join(_lines(title)).casefold())
-    if words and words[0] == "the":
+    """A title as a lookup key: Unicode letters only, lower-case, no leading article."""
+    words = re.findall(r"[^\W\d_]+", " ".join(_lines(title)).casefold())
+    if len(words) > 1 and words[0] in _KEY_LEADING:
         words = words[1:]
     return " ".join(words)
 
@@ -205,9 +189,9 @@ def heading_label(title: str | None, seq: int | None = None) -> str | None:
     if found is None:
         return _tidy(joined) or None
     word, numeral, rest = found
-    if word.casefold() in ("chapter", "chap."):
+    if word.casefold() in ("chapter", "chap.", "chapitre", "chap", "capítulo", "capitulo", "kapitel", "kap.", "capitolo", "cap.", "hoofdstuk"):
         return _tidy(rest) or None
-    if word.casefold() in ("prologue", "epilogue", "interlude"):
+    if word.casefold() in STANDALONE_DESIGNATION_WORDS:
         return _tidy(f"{word} {rest}" if rest else word)
     head = _tidy(f"{word} {numeral}")
     return f"{head}: {_tidy(rest)}" if _tidy(rest) else head

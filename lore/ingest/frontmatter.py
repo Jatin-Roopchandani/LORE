@@ -16,8 +16,19 @@ _MARKERS = (
     "end of the project gutenberg ebook",
     "distributed proofreading",
     "public domain",
+    "domaine public",
+    "dominio público",
+    "dominio publico",
+    "gemeinfrei",
     "creative commons",
     "all rights reserved",
+    "tous droits réservés",
+    "tous droits reserves",
+    "todos los derechos reservados",
+    "alle rechte vorbehalten",
+    "tutti i diritti riservati",
+    "todos os direitos reservados",
+    "alle rechten voorbehouden",
 )
 
 

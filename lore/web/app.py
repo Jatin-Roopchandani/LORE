@@ -159,6 +159,8 @@ class AskBody(BaseModel):
     # The chat to append this question and its answer to, and whose last turns
     # make it a follow-up; none starts a new one. Not the user's: 404.
     chat_id: str | None = Field(None, max_length=64)
+    # UI language (ISO 639-1 / BCP-47) so answers match the reader's interface.
+    language: str | None = Field(None, max_length=16)
 
     @field_validator("question")
     @classmethod
@@ -1528,12 +1530,17 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
             if running_asks.get(rid) is running:
                 del running_asks[rid]
 
+        from lore.languages import parse_language_tag
+        req_lang = parse_language_tag(body.language) or parse_language_tag(
+            (request.headers.get("accept-language") or "").split(",", 1)[0].split(";", 1)[0]
+        )
+        lang_kw = {"language": req_lang} if req_lang and req_lang != "en" else {}
         return StreamingResponse(
             _Releasing(ask_events(cfg, body.question, lock, search=search,
                        world=body.world, depth=body.depth, on_finish=save, history=history,
                        request_id=rid, stop=stop,
                        public=friendly.public_event if multi else None,
-                       **_bypass(spoilers)), grant, on_done=forget),
+                       **lang_kw, **_bypass(spoilers)), grant, on_done=forget),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 

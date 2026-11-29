@@ -50,6 +50,7 @@ from lore.beats.store import beats_for_entities
 from lore.codex import store as codex_store
 from lore.extract.embed import QUERY_PREFIX
 from lore.inference.gemini import GeminiOutputError
+from lore.languages import answer_language_instruction, current_answer_language
 from lore.query import codexslice, hubselect, interpret
 from lore.query import timeline as timeline_module
 from lore.query import write as write_module
@@ -432,8 +433,11 @@ def planner_prompt(question: str, candidates: Sequence[Candidate],
             continue
         lines.append(f"{kind}:")
         lines += [f"- {c.id} | {c.name}" + (f" | {c.summary}" if c.summary else "") for c in mine]
-    return PLANNER_PROMPT.format(question=question, candidates="\n".join(lines),
-                                 min_sections=MIN_SECTIONS, max_sections=max_sections)
+    return (
+        PLANNER_PROMPT.format(question=question, candidates="\n".join(lines),
+                              min_sections=MIN_SECTIONS, max_sections=max_sections)
+        + answer_language_instruction(current_answer_language(), quote_verbatim=False)
+    )
 
 
 def validate_plan(raw, candidates: Sequence[Candidate],
@@ -1298,7 +1302,10 @@ async def answer_lenses(question: str, plan, retrieval, evidence: Evidence, mode
             # "No clear verdict" is an honest answer to a yes/no question: it stays,
             # and the openings follow it. "Not enough for a clear analysis" is not
             # true when the sections hold checked prose: the openings replace it.
-            kept = [x for x in short if x.text == interpret.NO_VERDICT_LINE]
+            from lore.languages import answer_string
+            verdict_line = (interpret.NO_VERDICT_LINE if current_answer_language() == "en"
+                            else answer_string("no_verdict", current_answer_language()))
+            kept = [x for x in short if x.text in (interpret.NO_VERDICT_LINE, verdict_line)]
             short = tuple(replace(x, new_paragraph=i == 0, short=True, label="")
                           for i, x in enumerate([*kept, *opening]))
             emit(on_event, "short_answer", prose=list(short), text=compose_text(short),

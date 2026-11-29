@@ -34,6 +34,7 @@ import pysbd
 
 from lore.ingest.frontmatter import is_front_matter
 from lore.ingest.models import Chunk, ParsedBook
+from lore.languages import PYSBD_LANGUAGE_FALLBACK, normalize_language
 
 # A scene marker is a line of ***, ---, ### (3+, spaces allowed between).
 # It is the only hard scene boundary: see the module docstring for why a
@@ -48,6 +49,22 @@ _SCENE_MARKER = re.compile(
 _PARAGRAPH_BREAK = re.compile(r"(?:[ \t\r]*\n){2,}")
 
 _SEGMENTER = pysbd.Segmenter(language="en", clean=False)
+_SEGMENTERS: dict[str, pysbd.Segmenter] = {"en": _SEGMENTER}
+
+
+def _segmenter_for(language: str | None) -> pysbd.Segmenter:
+    """Return a cached pysbd Segmenter for `language`, falling back cleanly."""
+    code = normalize_language(language)
+    pysbd_code = PYSBD_LANGUAGE_FALLBACK.get(code, code)
+    seg = _SEGMENTERS.get(pysbd_code)
+    if seg is not None:
+        return seg
+    try:
+        seg = pysbd.Segmenter(language=pysbd_code, clean=False)
+    except ValueError:
+        seg = _SEGMENTER
+    _SEGMENTERS[pysbd_code] = seg
+    return seg
 
 
 def _split_scenes(text: str) -> list[str]:
@@ -65,7 +82,7 @@ def _split_scenes(text: str) -> list[str]:
     return [s.strip() for s in parts if s.strip()]
 
 
-def _sentences(scene_text: str) -> list[str]:
+def _sentences(scene_text: str, language: str | None = None) -> list[str]:
     """Segment scene text into sentences, paragraph by paragraph.
 
     A paragraph break is not a scene break — packing crosses it — but it
@@ -85,19 +102,20 @@ def _sentences(scene_text: str) -> list[str]:
     Whitespace inside a paragraph (including single newlines from hard
     line wrapping) still collapses to a single space.
     """
+    segmenter = _segmenter_for(language)
     sentences: list[str] = []
     for paragraph in _PARAGRAPH_BREAK.split(scene_text):
         flat = re.sub(r"\s+", " ", paragraph).strip()
         if not flat:
             continue
-        sentences.extend(s.strip() for s in _SEGMENTER.segment(flat) if s.strip())
+        sentences.extend(s.strip() for s in segmenter.segment(flat) if s.strip())
     return sentences
 
 
-# A closing-quote-then-space boundary: a straight or curly closing quote
-# immediately followed by whitespace — the natural place to cut a run of
+# A closing-quote-then-space boundary: a straight, curly, or European closing
+# quote immediately followed by whitespace — the natural place to cut a run of
 # quoted dialogue turns that pysbd failed to split into separate sentences.
-_QUOTE_SPACE_BOUNDARY = re.compile(r'["”’]\s')
+_QUOTE_SPACE_BOUNDARY = re.compile(r'["”’»„]\s')
 
 
 def _split_oversized(sentence: str, budget_chars: int) -> list[str]:
@@ -207,7 +225,7 @@ def chunk_book(
     for chapter in book.chapters:
         seq = 0
         for scene_seq, scene in enumerate(_split_scenes(chapter.text)):
-            sentences = _sentences(scene)
+            sentences = _sentences(scene, language=book.language)
             # Filter at sentence granularity, before packing: a front-matter
             # sentence sitting beside narrative in the same pack must only
             # remove itself, not the surrounding narrative it happens to

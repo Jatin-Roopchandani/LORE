@@ -3,6 +3,7 @@ import type { useAsk } from "../useAsk";
 import { foldEvents, type AskState } from "../askReducer";
 import type { ThreadEntry } from "../history";
 import { CHAT, errorMessage, POSITION, PROCESSING, SETTINGS, UI } from "../messages";
+import { useLocale } from "../i18n/locale";
 import { processingLine } from "../bookStatus";
 import { hrefFor } from "../settings";
 import { Claims } from "./Claims";
@@ -130,6 +131,7 @@ function preview(events: AskEvent[], showInternals: boolean): string {
 // expanded it draws the answer as it was shown (citations included), without the live parts (steps, retry).
 const EarlierTurn = memo(function EarlierTurn({ entry, showInternals, onHoverChunks }:
   { entry: ThreadEntry; showInternals: boolean; onHoverChunks: Hover }) {
+  useLocale();
   const [open, setOpen] = useState(false);
   const state = useMemo(() => (open ? foldEvents(entry.question, entry.events) : null), [open, entry]);
   return (

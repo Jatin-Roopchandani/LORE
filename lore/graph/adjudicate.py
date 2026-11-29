@@ -19,7 +19,7 @@ from pathlib import Path
 from pydantic import TypeAdapter, ValidationError
 
 from lore.config import LoreConfig
-from lore.extract.embed import DOCUMENT_PREFIX
+from lore.extract.embed import DOCUMENT_PREFIX, document_prefix
 from lore.inference.gemini import (
     GeminiClient,
     GeminiOutputError,
@@ -76,9 +76,11 @@ def parse_verdict(answer: str) -> bool:
 
 
 def _embedder(config: LoreConfig, provider):
+    prefix = document_prefix(config.extraction.embed_model_ollama)
+
     async def embed(texts: list[str]) -> list[list[float]]:
         return await provider.embed(
-            [DOCUMENT_PREFIX + text for text in texts],
+            [prefix + text for text in texts],
             model=config.extraction.embed_model_ollama,
         )
 

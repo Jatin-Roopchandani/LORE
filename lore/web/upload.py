@@ -319,7 +319,7 @@ def _register(cfg: LoreConfig, part: Path, display: str, kind: str, book_id: str
                 conn, book_id=book_id, title=parsed.title, author=parsed.author,
                 source="upload", file_path=str(stored), chunks=chunks,
                 series=parsed.series, series_index=parsed.series_index,
-                world_id=world_id, sections=sections)
+                world_id=world_id, sections=sections, language=parsed.language)
             if not fresh:  # another upload or `lore ingest` won the race
                 raise _Duplicate(book_id)
             created = None  # in use now

@@ -29,13 +29,14 @@ from lore.inference.gemini import (
 GEMINI = "gemini"
 ANTHROPIC = "anthropic"
 OPENAI = "openai"
+MISTRAL = "mistral"
 # What a user may choose (multi mode's Account settings, the central keys).
-PROVIDERS = (GEMINI, ANTHROPIC, OPENAI)
+PROVIDERS = (GEMINI, ANTHROPIC, OPENAI, MISTRAL)
 # Local mode only, never in PROVIDERS: a self-hosted server that speaks
 # OpenAI's chat completions (providers/openai_compatible.py).
 OPENAI_COMPATIBLE = "openai_compatible"
 LABELS = {GEMINI: "Gemini", ANTHROPIC: "Claude", OPENAI: "OpenAI",
-          OPENAI_COMPATIBLE: "Local model"}
+          MISTRAL: "Mistral", OPENAI_COMPATIBLE: "Local model"}
 
 Model = TypeVar("Model", bound=BaseModel)
 

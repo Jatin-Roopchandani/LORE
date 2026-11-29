@@ -22,7 +22,7 @@ from pathlib import Path
 
 from lore import fs
 from lore.config import LoreConfig
-from lore.extract.embed import DOCUMENT_PREFIX, write_unit_outputs
+from lore.extract.embed import DOCUMENT_PREFIX, document_prefix, write_unit_outputs
 from lore.extract.runner import (
     ChunkInput,
     ChunkResult,
@@ -165,8 +165,9 @@ async def run_unit_local(
     try:
         inputs = [ChunkInput(chunk.id, chunk.text) for chunk in unit.chunks]
         result = await extract_chunks(inputs, active)
+        prefix = document_prefix(config.extraction.embed_model_ollama)
         vectors = await active.embed(
-            [DOCUMENT_PREFIX + chunk.text for chunk in unit.chunks],
+            [prefix + chunk.text for chunk in unit.chunks],
             model=config.extraction.embed_model_ollama,
         )
     finally:
@@ -240,9 +241,10 @@ class GeminiExtractionProvider:
 
 async def embed_unit(config: LoreConfig, unit: WorkUnit, embedder) -> list[list[float]]:
     """The unit's chunk vectors in ONE local embed request, or ExtractionHalted."""
+    prefix = document_prefix(config.extraction.embed_model_ollama)
     try:
         return await embedder.embed(
-            [DOCUMENT_PREFIX + chunk.text for chunk in unit.chunks],
+            [prefix + chunk.text for chunk in unit.chunks],
             model=config.extraction.embed_model_ollama,
         )
     except Exception as exc:

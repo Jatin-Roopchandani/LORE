@@ -47,12 +47,28 @@ VARIETY_POOL = 3
 
 _EXCEPT = re.compile(
     r"\b(?:except(?:\s+for)?|excluding|other\s+than|apart\s+from|aside\s+from|besides|"
-    r"not\s+counting|leaving\s+out|without\s+counting|but\s+not)\s+(?P<tail>[^?.;:!]+)", re.I)
+    r"not\s+counting|leaving\s+out|without\s+counting|but\s+not|"
+    r"sauf|hormis|excepté|à\s+part|en\s+dehors\s+de|"
+    r"excepto|salvo|aparte\s+de|sin\s+contar|"
+    r"außer|ausser|abgesehen\s+von|ohne|"
+    r"eccetto|tranne|a\s+parte|"
+    r"exceto|além\s+de|fora|"
+    r"behalve|afgezien\s+van)\s+(?P<tail>[^?.;:!]+)",
+    re.I,
+)
 # Where the list of names stops and the rest of the question resumes.
 _TAIL_END = re.compile(
     r"\s+(?:in|from|among|across|within|for|when|because|as|who|which|that|if|since|during|"
-    r"throughout|and\s+(?:why|how|what|who|which))\b", re.I)
-_SPLIT = re.compile(r"\s*(?:,|;|&|\band\b|\bor\b|\bnor\b)\s*", re.I)
+    r"throughout|and\s+(?:why|how|what|who|which)|"
+    r"dans|parmi|pour|quand|qui|que|et\s+(?:pourquoi|comment|quoi|qui)|"
+    r"en|entre|para|cuando|quien|que|y\s+(?:por\s+qué|cómo|qué|quién)|"
+    r"im|unter|für|wenn|wer|die|der|und\s+(?:warum|wie|was|wer)|"
+    r"tra|per|quando|chi|e\s+(?:perché|come|cosa|chi)|"
+    r"em|entre|para|quando|quem|e\s+(?:por\s+que|como|o\s+que|quem)|"
+    r"onder|voor|wanneer|wie|en\s+(?:waarom|hoe|wat|wie))\b",
+    re.I,
+)
+_SPLIT = re.compile(r"\s*(?:,|;|&|\band\b|\bor\b|\bnor\b|\bet\b|\bou\b|\by\b|\bo\b|\bund\b|\boder\b|\be\b|\ben\b|\bof\b)\s*", re.I)
 
 
 def exclusions(text: str) -> list[str]:

@@ -9,6 +9,7 @@ import { Setup } from "./pages/Setup";
 import { SignIn } from "./pages/SignIn";
 import { Waitlist } from "./pages/Waitlist";
 import { AUTH } from "./messages";
+import { useLocale } from "./i18n/locale";
 import { isMulti, isSelfhost, pageFor } from "./routing";
 
 // The reading app (and its graph library) is loaded only for /app, so the sign-in and public pages stay small.
@@ -21,6 +22,7 @@ const Blog = lazy(() => import("./pages/blog/Blog"));
 
 export default function Router({ pathname = window.location.pathname, multi = isMulti(), selfhost = isSelfhost() }:
   { pathname?: string; multi?: boolean; selfhost?: boolean }) {
+  useLocale();
   switch (pageFor(pathname, multi)) {
     case "app": return <Suspense fallback={null}><App /></Suspense>;
     case "home": return <Suspense fallback={null}><Home /></Suspense>;

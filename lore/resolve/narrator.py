@@ -44,6 +44,7 @@ from pathlib import Path
 from pydantic import BaseModel, ValidationError
 
 from lore.ingest.models import Chunk
+from lore.languages import ALL_NARRATOR_REFERENCES, narrator_references_for
 from lore.resolve.disambiguation import _atomic_write
 from lore.resolve.entityhood import (
     is_generic_name,
@@ -57,11 +58,7 @@ from lore.resolve.entityhood import (
 # did), so hanging that relationship on the speaker is right rather than a
 # guess. The possessive "my"/"our" appears as a whole endpoint only when the
 # extractor cut a phrase short, and then it still means the speaker.
-_REFERENCES = frozenset({
-    "i", "me", "my", "myself",
-    "we", "us", "our", "ourselves",
-    "narrator", "the narrator",
-})
+_REFERENCES = ALL_NARRATOR_REFERENCES
 
 # About 3,000 tokens of opening story text for the book-level hint. Measured
 # on the two Holmes novels: the narrator's own name is first written 629
@@ -74,13 +71,14 @@ OPENING_BUDGET_CHARS = 12_000
 _UNKNOWN = "unknown"
 
 
-def is_narrator_reference(name: str) -> bool:
+def is_narrator_reference(name: str, *, language: str | None = None) -> bool:
     """True when the WHOLE name is a first-person pronoun or "the narrator".
 
     Never a substring test: "Irene Adler", "I. Watson" and "the narrator's
     friend" are names or descriptions of someone, not a first-person voice.
     """
-    return " ".join(str(name).split()).casefold() in _REFERENCES
+    refs = narrator_references_for(language) if language else _REFERENCES
+    return " ".join(str(name).split()).casefold() in refs
 
 
 def _squash(text: str) -> str:
@@ -173,8 +171,8 @@ def validated_narrator(answer: NarratorAnswer, supplied_text: str) -> str | None
     # Lite was measured answering "John Watson" for a book whose opening says
     # "John H. Watson, M.D." and "Watson": a correct answer that exact matching
     # rejected. A word the text never contains ("John Smith") still rejects.
-    words = set(re.findall(r"[a-z0-9]+", text.casefold()))
-    name_words = [w for w in re.findall(r"[a-z0-9]+", name.casefold()) if len(w) >= 2]
+    words = set(re.findall(r"[^\W_]+", text.casefold()))
+    name_words = [w for w in re.findall(r"[^\W_]+", name.casefold()) if len(w) >= 2]
     if name_words and all(w in words for w in name_words):
         return name
     return None
