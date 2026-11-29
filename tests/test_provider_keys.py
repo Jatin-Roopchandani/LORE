@@ -42,7 +42,9 @@ def service(sessions, now=NOW, **checkers):
                                 K.CHECK_OK, ["claude-sonnet-5-5", "claude-opus-5-5",
                                              "claude-haiku-5-5"])),
                             "openai": Checker(K.CheckResult(
-                                K.CHECK_OK, ["gpt-9", "gpt-9-mini", "gpt-9-nano"]))})
+                                K.CHECK_OK, ["gpt-9", "gpt-9-mini", "gpt-9-nano"])),
+                            "mistral": Checker(K.CheckResult(
+                                K.CHECK_OK, ["mistral-large-latest", "mistral-small-latest"]))})
 
 
 @pytest.fixture
@@ -273,7 +275,8 @@ def client(tmp_path, monkeypatch):
 def test_providers_api_connect_switch_and_remove(client):
     r = client.get("/api/me/providers")
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
-    assert [p["provider"] for p in r.json()["providers"]] == ["gemini", "anthropic", "openai"]
+    assert [p["provider"] for p in r.json()["providers"]] == [
+        "gemini", "anthropic", "openai", "mistral"]
     assert not any(p["connected"] for p in r.json()["providers"])
 
     r = client.put("/api/me/key", json={"provider": "anthropic", "key": CLAUDE_KEY})
@@ -313,7 +316,7 @@ def test_key_errors_are_friendly_and_name_the_provider(client):
     r = client.put("/api/me/key", json={"provider": "anthropic", "key": bad})
     assert r.status_code == 400 and r.json()["error"]["code"] == "key_invalid"
     assert bad not in r.text
-    r = client.put("/api/me/key", json={"provider": "mistral", "key": CLAUDE_KEY})
+    r = client.put("/api/me/key", json={"provider": "nowhere", "key": CLAUDE_KEY})
     assert r.status_code == 400
 
 

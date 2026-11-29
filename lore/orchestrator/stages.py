@@ -456,8 +456,9 @@ def _open_graph(config):
 
 def _open_vectors(config):
     from lore.db.lance_store import LanceStore
+    from lore.extract.embed import embed_dim
 
-    return LanceStore(config.lancedb_dir)
+    return LanceStore(config.lancedb_dir, dim=embed_dim(config.extraction.embed_model_ollama))
 
 
 class BeatsStage:
@@ -543,10 +544,12 @@ class BeatsStage:
         if not ctx.config.beats.enabled:
             job_ctl.advance(0)
             return
+        from lore.ingest.registry import book_language
+        lang = book_language(ctx.conn, ctx.book_id)
         kuzu = self._kuzu_factory(ctx.config)
         try:
             plan = self._plan(ctx, kuzu)
-            cached = {p.label: beats_build.read_cached(self._cache(ctx, p), p.chunks)
+            cached = {p.label: beats_build.read_cached(self._cache(ctx, p), p.chunks, language=lang)
                       for p in plan}
             done = sum(a is not None for a in cached.values())
             job_ctl.advance(done)
@@ -556,7 +559,7 @@ class BeatsStage:
                 # No model: the parts already answered are still stored.
                 self.note = self._model_note(ctx.config)
             try:
-                asyncio.run(self._run(ctx, job_ctl, plan, cached, done))
+                asyncio.run(self._run(ctx, job_ctl, plan, cached, done, lang))
             except GeminiQuotaError as exc:
                 raise quota_stop_from(exc) from exc
         finally:
@@ -567,7 +570,7 @@ class BeatsStage:
                 if kuzu is not None:
                     kuzu.close()
 
-    async def _run(self, ctx, job_ctl, plan, cached, done: int) -> None:
+    async def _run(self, ctx, job_ctl, plan, cached, done: int, lang: str = "en") -> None:
         title = ctx.conn.execute("SELECT title FROM books WHERE id = ?",
                                  (ctx.book_id,)).fetchone()[0]
         client = embed = embed_close = lance = None
@@ -582,7 +585,7 @@ class BeatsStage:
                 client = self._client_factory(ctx.config)
             prompt = beats_build.render_prompt(
                 title, part.chapter, part.index, part.count,
-                part.entities, part.chunks)
+                part.entities, part.chunks, language=lang)
             try:
                 answer = await client.generate_json(
                     prompt, beats_build.BeatsAnswer,
@@ -590,7 +593,7 @@ class BeatsStage:
                                    " budget resets.")
             except GeminiOutputError as exc:
                 return exc
-            beats_build.write_cached(self._cache(ctx, part), part.chunks, answer)
+            beats_build.write_cached(self._cache(ctx, part), part.chunks, answer, language=lang)
             return answer
 
         to_ask = [] if self.note else [
@@ -756,10 +759,10 @@ class CodexStage:
         return len(self._plan_for(ctx))
 
     @staticmethod
-    def _saved_current(ctx: StageContext, item: _CodexItem) -> bool:
+    def _saved_current(ctx: StageContext, item: _CodexItem, language: str = "en") -> bool:
         saved = codex_store.summary_for(ctx.conn, item.entity.id)
         return (saved is not None
-                and saved.prompt_hash == codex_build.prompt_hash()
+                and saved.prompt_hash == codex_build.prompt_hash(language)
                 and saved.evidence_hash == item.evidence_hash
                 and saved.world_id == item.world_id)
 
@@ -782,12 +785,14 @@ class CodexStage:
         if not ctx.config.codex.enabled:
             job_ctl.advance(0)
             return
+        from lore.ingest.registry import world_language
         kuzu = self._kuzu_factory(ctx.config)
         try:
             plan = self._plan(ctx, kuzu)
+            world_langs = {w: world_language(ctx.conn, w) for w in {i.world_id for i in plan}}
             cached = {i.entity.id: codex_build.read_cached(
-                self._cache(ctx, i), i.evidence_hash) for i in plan}
-            current = {i.entity.id for i in plan if self._saved_current(ctx, i)}
+                self._cache(ctx, i), i.evidence_hash, language=world_langs.get(i.world_id, "en")) for i in plan}
+            current = {i.entity.id for i in plan if self._saved_current(ctx, i, world_langs.get(i.world_id, "en"))}
             done = sum(cached[i.entity.id] is not None or i.entity.id in current
                        for i in plan)
             job_ctl.advance(done)
@@ -797,7 +802,7 @@ class CodexStage:
                 # No model: the entries already answered are still stored.
                 self.note = self._model_note(ctx.config)
             try:
-                asyncio.run(self._run(ctx, job_ctl, plan, cached, current, done))
+                asyncio.run(self._run(ctx, job_ctl, plan, cached, current, done, world_langs))
             except GeminiQuotaError as exc:
                 raise quota_stop_from(exc) from exc
         finally:
@@ -809,26 +814,29 @@ class CodexStage:
                 if kuzu is not None:
                     kuzu.close()
 
-    async def _run(self, ctx, job_ctl, plan, cached, current, done: int) -> None:
+    async def _run(self, ctx, job_ctl, plan, cached, current, done: int,
+                   world_langs: dict[int, str] | None = None) -> None:
         client = embed = embed_close = lance = None
+        world_langs = world_langs or {}
 
         async def ask(index: int):
             """One entity's answer, cached as it arrives. An unusable answer
             is returned, not raised: it skips that entity and stops nothing."""
             nonlocal client
             item = plan[index]
+            lang = world_langs.get(item.world_id, "en")
             job_ctl.spend_check()
             if client is None:
                 client = self._client_factory(ctx.config)
             try:
                 answer = await client.generate_json(
-                    codex_build.render_prompt(item.entity, item.evidence),
+                    codex_build.render_prompt(item.entity, item.evidence, language=lang),
                     codex_build.CodexAnswer,
                     exhausted_hint="Continue the job when a daily"
                                    " budget resets.")
             except GeminiOutputError as exc:
                 return exc
-            codex_build.write_cached(self._cache(ctx, item), item.evidence_hash, answer)
+            codex_build.write_cached(self._cache(ctx, item), item.evidence_hash, answer, language=lang)
             return answer
 
         to_ask = [] if self.note else [
@@ -841,6 +849,7 @@ class CodexStage:
                                      hold=True) as asked:
                 for index, item in enumerate(plan):
                     entity = item.entity
+                    lang = world_langs.get(item.world_id, "en")
                     if entity.id in current:
                         continue
                     answer = cached[entity.id]
@@ -857,23 +866,23 @@ class CodexStage:
                             # marked failed is cached (a new prompt or new evidence
                             # still invalidates it).
                             path = self._cache(ctx, item)
-                            tries = codex_build.read_attempts(path, item.evidence_hash) + 1
+                            tries = codex_build.read_attempts(path, item.evidence_hash, language=lang) + 1
                             if tries >= codex_build.MAX_ATTEMPTS:
                                 codex_build.write_cached(
                                     path, item.evidence_hash,
                                     codex_build.CodexAnswer(summary="", statements=[]),
-                                    failed=True)
+                                    failed=True, language=lang)
                                 self.skipped.append(
                                     f"{entity.name}: unusable answer, given up after"
                                     f" {tries} attempts")
                             else:
-                                codex_build.write_attempts(path, item.evidence_hash, tries)
+                                codex_build.write_attempts(path, item.evidence_hash, tries, language=lang)
                                 self.skipped.append(f"{entity.name}: unusable answer")
                             done += 1
                             job_ctl.advance(done)
                             continue
                     entry = codex_build.verify_entry(
-                        answer, entity, item.world_id, item.evidence, item.evidence_hash)
+                        answer, entity, item.world_id, item.evidence, item.evidence_hash, language=lang)
                     old = codex_store.statement_ids(ctx.conn, [entity.id])
                     if lance is None and (entry is not None or old):
                         lance = self._lance_factory(ctx.config)

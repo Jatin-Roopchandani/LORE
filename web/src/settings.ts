@@ -4,6 +4,7 @@
 // `#settings/<tab>`, so any part of the UI can open a tab with a plain link (`<a href="#settings/providers">`), and it
 // closes by dropping the hash. The last tab is remembered for the session.
 
+import { getLocale } from "./i18n/locale";
 import { SETTINGS } from "./messages";
 
 export const SETTINGS_TABS = ["account", "providers", "usage", "appearance", "reading", "mcp", "data", "admin"] as const;
@@ -72,15 +73,16 @@ export function saveInternals(on: boolean): void {
   try { local()?.setItem(INTERNALS_KEY, on ? "on" : "off"); } catch { /* lasts this visit */ }
 }
 
-/** "5 minutes ago", "yesterday", "3 days ago" (English, as every string here); a date after a month. */
+/** "5 minutes ago", "yesterday", "3 days ago" (in the active UI language); a date after a month. */
 export function ago(iso: string, now: Date = new Date()): string {
+  const locale = getLocale();
   const then = new Date(iso);
   const secs = Math.round((then.getTime() - now.getTime()) / 1000);
-  const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   const abs = Math.abs(secs);
   if (abs < 60) return SETTINGS.justNow;
   if (abs < 3600) return rtf.format(Math.round(secs / 60), "minute");
   if (abs < 86400) return rtf.format(Math.round(secs / 3600), "hour");
   if (abs < 30 * 86400) return rtf.format(Math.round(secs / 86400), "day");
-  return SETTINGS.onDate(then.toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" }));
+  return SETTINGS.onDate(then.toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" }));
 }

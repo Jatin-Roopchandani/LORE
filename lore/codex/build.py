@@ -39,6 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from lore import fs
 from lore.beats.store import Beat, beats_for_entities
 from lore.codex.store import ASPECTS, CodexEntry, Statement
+from lore.languages import book_language_instruction, normalize_language
 from lore.query.models import BookInfo, Claim, Passage
 from lore.query.position import order_passages
 from lore.query.synthesize import Synthesis, _normalise, _words, verify_claims
@@ -163,9 +164,10 @@ class _Kuzu(Protocol):
     def execute(self, cypher: str, params: dict | None = None): ...
 
 
-def prompt_hash() -> str:
-    """Identifies the prompt text; a cached answer is valid only for its own."""
-    return hashlib.sha256(CODEX_PROMPT.encode()).hexdigest()[:16]
+def prompt_hash(language: str | None = None) -> str:
+    """Identifies the prompt text (and book language); a cached answer is valid only for its own."""
+    extra = book_language_instruction(language, quote_verbatim=True)
+    return hashlib.sha256((CODEX_PROMPT + extra).encode()).hexdigest()[:16]
 
 
 def significant_entities(kuzu: _Kuzu, book_ids: Sequence[str], limit: int,
@@ -287,19 +289,21 @@ def evidence_hash(entity: CodexEntity, evidence: Evidence) -> str:
     return hashlib.sha256(payload.encode()).hexdigest()[:16]
 
 
-def render_prompt(entity: CodexEntity, evidence: Evidence) -> str:
+def render_prompt(entity: CodexEntity, evidence: Evidence, *, language: str | None = None) -> str:
     aliases = f"; also called: {', '.join(entity.aliases)}" if entity.aliases else ""
     moments = "\n".join(f"- {b.text}" for b in evidence.beats) or "(none)"
     passages = "\n\n".join(
         f"[{p.n}] {label}\n{p.text}"
         for p, label in zip(evidence.passages, evidence.labels))
-    return CODEX_PROMPT.format(kind=entity.kind, name=entity.name,
-                               aliases=aliases, moments=moments,
-                               passages=passages, cap=evidence.cap)
+    prompt = CODEX_PROMPT.format(kind=entity.kind, name=entity.name,
+                                 aliases=aliases, moments=moments,
+                                 passages=passages, cap=evidence.cap)
+    return prompt + book_language_instruction(language, quote_verbatim=True)
 
 
 def verify_entry(raw: CodexAnswer, entity: CodexEntity, world_id: int,
-                 evidence: Evidence, evidence_hash_: str) -> CodexEntry | None:
+                 evidence: Evidence, evidence_hash_: str,
+                 *, language: str | None = None) -> CodexEntry | None:
     """The entry for `raw`, or None when no statement survives.
 
     The identity items are statements of aspect "identity" (as is any
@@ -365,7 +369,7 @@ def verify_entry(raw: CodexAnswer, entity: CodexEntity, world_id: int,
     return CodexEntry(
         entity_id=entity.id, world_id=world_id, name=entity.name,
         kind=entity.kind, summary=summary or statements[0].text,
-        statements=statements, prompt_hash=prompt_hash(),
+        statements=statements, prompt_hash=prompt_hash(language),
         evidence_hash=evidence_hash_)
 
 
@@ -378,12 +382,12 @@ def cache_path(codex_dir: Path, entity_id: str, evidence_hash_: str) -> Path:
     return codex_dir / f"{entity_id}-{evidence_hash_}.json"
 
 
-def read_cached(path: Path, evidence_hash_: str) -> CodexAnswer | None:
+def read_cached(path: Path, evidence_hash_: str, *, language: str | None = None) -> CodexAnswer | None:
     """The saved answer, or None if absent, unreadable, or made for another
     prompt or other evidence (each file carries its own hashes)."""
     try:
         data = json.loads(path.read_text())
-        if (data["prompt_hash"] != prompt_hash()
+        if (data["prompt_hash"] != prompt_hash(language)
                 or data["evidence_hash"] != evidence_hash_):
             return None
         return CodexAnswer.model_validate(data["answer"])
@@ -392,12 +396,12 @@ def read_cached(path: Path, evidence_hash_: str) -> CodexAnswer | None:
 
 
 def write_cached(path: Path, evidence_hash_: str, answer: CodexAnswer,
-                 failed: bool = False) -> None:
+                 failed: bool = False, *, language: str | None = None) -> None:
     """Save `answer`. `failed` marks the empty answer kept for an entity whose
     output was unusable MAX_ATTEMPTS times: it is read like any answer (so the
     entity is not asked again), and, keyed by the prompt and evidence hashes
     like any other, goes stale with either."""
-    data = {"prompt_hash": prompt_hash(), "evidence_hash": evidence_hash_,
+    data = {"prompt_hash": prompt_hash(language), "evidence_hash": evidence_hash_,
             "answer": answer.model_dump()}
     if failed:
         data["failed"] = True
@@ -413,12 +417,12 @@ def _attempts_path(path: Path) -> Path:
     return path.with_suffix(".attempts")
 
 
-def read_attempts(path: Path, evidence_hash_: str) -> int:
+def read_attempts(path: Path, evidence_hash_: str, *, language: str | None = None) -> int:
     """How many unusable answers this entity has given for this prompt and
     evidence (0 if none, or if they were for another prompt or other evidence)."""
     try:
         data = json.loads(_attempts_path(path).read_text())
-        if (data["prompt_hash"] != prompt_hash()
+        if (data["prompt_hash"] != prompt_hash(language)
                 or data["evidence_hash"] != evidence_hash_):
             return 0
         return max(int(data["attempts"]), 0)
@@ -426,7 +430,7 @@ def read_attempts(path: Path, evidence_hash_: str) -> int:
         return 0
 
 
-def write_attempts(path: Path, evidence_hash_: str, attempts: int) -> None:
+def write_attempts(path: Path, evidence_hash_: str, attempts: int, *, language: str | None = None) -> None:
     fs.atomic_write_json(_attempts_path(path), {
-        "prompt_hash": prompt_hash(), "evidence_hash": evidence_hash_,
+        "prompt_hash": prompt_hash(language), "evidence_hash": evidence_hash_,
         "attempts": attempts})

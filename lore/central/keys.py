@@ -46,7 +46,7 @@ from lore.central.models import PAUSED, ApiKey, Job, ServerSetting, Usage, User
 from lore.inference.key_scope import KeyRequired
 from lore.inference.providers import roles
 from lore.inference.providers.base import (
-    ANTHROPIC, GEMINI, LABELS, OPENAI, OPENAI_COMPATIBLE, PROVIDERS,
+    ANTHROPIC, GEMINI, LABELS, MISTRAL, OPENAI, OPENAI_COMPATIBLE, PROVIDERS,
 )
 
 log = logging.getLogger("lore.keys")
@@ -79,6 +79,8 @@ _KEY_SHAPES = {
     GEMINI: _KEY_SHAPE,
     ANTHROPIC: re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,256}"),
     OPENAI: re.compile(r"sk-[A-Za-z0-9_\-]{20,256}"),
+    # Mistral La Plateforme keys are random alphanumeric strings (typically 32 chars, no fixed prefix).
+    MISTRAL: re.compile(r"[A-Za-z0-9_\-.]{20,256}"),
 }
 
 
@@ -326,6 +328,42 @@ class OpenAIKeyChecker:
         return CheckResult(CHECK_OK, roles.openai_chat_models(ids))
 
 
+class MistralKeyChecker:
+    """One models-list request to Mistral AI (no generation, nothing billed)."""
+
+    URL = "https://api.mistral.ai/v1/models"
+
+    def __init__(self, transport=None, timeout: float = 10.0) -> None:
+        self._transport, self._timeout = transport, timeout
+
+    def check(self, key: str) -> CheckResult:
+        import httpx
+        try:
+            with httpx.Client(transport=self._transport, timeout=self._timeout) as http:
+                response = http.get(self.URL, headers={"Authorization": f"Bearer {key}"})
+        except Exception as exc:  # noqa: BLE001 - any failure is "could not tell"
+            log.warning("Mistral key check could not reach Mistral (%s)", type(exc).__name__)
+            return CheckResult(CHECK_UNAVAILABLE, [])
+        if response.status_code in (401, 403):
+            return CheckResult(CHECK_INVALID, [])
+        if response.status_code != 200:
+            log.warning("Mistral key check: HTTP %s", response.status_code)
+            return CheckResult(CHECK_UNAVAILABLE, [])
+        try:
+            data = response.json().get("data") or []
+        except (ValueError, AttributeError):
+            return CheckResult(CHECK_OK, [])
+        ids: list[str] = []
+        for item in data:
+            if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+                continue
+            caps = item.get("capabilities")
+            if isinstance(caps, dict) and caps.get("completion_chat") is False:
+                continue
+            ids.append(item["id"])
+        return CheckResult(CHECK_OK, roles.mistral_chat_models(ids))
+
+
 # --- the service the web app and the worker use --------------------------------------
 
 @dataclass(frozen=True)
@@ -360,6 +398,8 @@ def default_model(provider: str, models: list[str] | None) -> str | None:
         return roles.ANTHROPIC_DEFAULT
     if provider == OPENAI:
         return roles.suggest_openai_model(list(models or []))
+    if provider == MISTRAL:
+        return roles.suggest_mistral_model(list(models or []))
     return None
 
 
@@ -399,6 +439,7 @@ class KeyService:
             GEMINI: checker or GeminiKeyChecker(),
             ANTHROPIC: AnthropicKeyChecker(),
             OPENAI: OpenAIKeyChecker(),
+            MISTRAL: MistralKeyChecker(),
         }
         self._checkers.update(checkers or {})
         self._now = clock or (lambda: datetime.now(timezone.utc))
@@ -527,7 +568,7 @@ class KeyService:
             if result.models or row.models is None:
                 row.models = list(result.models)
             if row.model is None or (row.models and row.model not in row.models
-                                     and provider == OPENAI):
+                                     and provider in (OPENAI, MISTRAL)):
                 row.model = default_model(provider, row.models)
             user = db.get(User, user_id)
             if user is not None:
@@ -568,7 +609,7 @@ class KeyService:
                 raise ProviderChoiceError("connect that provider's key first")
             if provider == ANTHROPIC:
                 allowed = set(roles.ANTHROPIC_MODELS)
-            elif provider == OPENAI:
+            elif provider in (OPENAI, MISTRAL):
                 allowed = set(row.models or [])
             else:
                 allowed = set()
@@ -927,7 +968,7 @@ class KeyService:
         if not self._server_default:
             raise ServerProviderError("The provider for everyone is a self-host setting.")
         if provider not in SERVER_PROVIDERS:
-            raise ServerProviderError("Choose Gemini, Claude, OpenAI or a local model.")
+            raise ServerProviderError("Choose Gemini, Claude, OpenAI, Mistral or a local model.")
         name = LABELS[provider]
         key = key.strip() if isinstance(key, str) and key.strip() else None
         model = model.strip() if isinstance(model, str) and model.strip() else None
@@ -968,6 +1009,10 @@ class KeyService:
                 model = model or default_model(OPENAI, models)
                 if not model:
                     raise ServerProviderError("Name the OpenAI model to use.")
+            elif provider == MISTRAL:
+                model = model or default_model(MISTRAL, models)
+                if not model:
+                    raise ServerProviderError("Name the Mistral model to use.")
             else:
                 model = fast_model = None
         if key is not None:

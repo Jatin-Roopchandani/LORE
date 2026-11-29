@@ -19,6 +19,7 @@ from lore.inference.key_scope import KeyRequired, KeyScope
 from lore.inference.providers import factory, roles
 from lore.inference.providers.anthropic_model import AnthropicTextModel
 from lore.inference.providers.base import ProviderRefusal
+from lore.inference.providers.mistral_model import MistralTextModel
 from lore.inference.providers.openai_model import OpenAITextModel
 
 ALICE_CLAUDE = "sk-ant-api03-ALICEaliceALICEaliceALICEalice-0001"
@@ -31,7 +32,7 @@ SERVER_GEMINI = "AIzaSERVERenvSERVERenvSERVERenvSERVE6789"
 def clean_env(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "LORE_MULTI_USER",
-                 "ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
+                 "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MISTRAL_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     return tmp_path
 
@@ -49,11 +50,13 @@ def built(monkeypatch):
                          tuple(kwargs.get("models") or ())))
             if cls is GeminiClient:
                 real(self, api_key, **kwargs)
+            elif cls is MistralTextModel:
+                real(self, api_key, **kwargs)
             else:
                 real(self, api_key, client=NS(close=None), **kwargs)
         monkeypatch.setattr(cls, "__init__", init)
 
-    for cls in (GeminiClient, AnthropicTextModel, OpenAITextModel):
+    for cls in (GeminiClient, AnthropicTextModel, OpenAITextModel, MistralTextModel):
         spy(cls)
     return made
 
@@ -128,7 +131,7 @@ def test_multi_mode_openai_user_gets_their_model(clean_env, monkeypatch, built):
                 ("OpenAITextModel", BOB_OPENAI, "gpt-9-mini")}, name
 
 
-@pytest.mark.parametrize("provider", ["anthropic", "openai"])
+@pytest.mark.parametrize("provider", ["anthropic", "openai", "mistral"])
 def test_a_user_without_a_key_never_falls_back(clean_env, monkeypatch, built, provider):
     monkeypatch.setenv("LORE_MULTI_USER", "1")
     monkeypatch.setenv("GEMINI_API_KEY", SERVER_GEMINI)

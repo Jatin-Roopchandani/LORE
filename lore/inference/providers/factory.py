@@ -42,13 +42,14 @@ from lore.inference.providers.base import (
     ANTHROPIC,
     GEMINI,
     LABELS,
+    MISTRAL,
     OPENAI,
     OPENAI_COMPATIBLE,
     TextModel,
 )
 
 KEY_VARIABLES = {ANTHROPIC: "ANTHROPIC_API_KEY", OPENAI: "OPENAI_API_KEY",
-                 OPENAI_COMPATIBLE: "LORE_LLM_API_KEY"}
+                 MISTRAL: "MISTRAL_API_KEY", OPENAI_COMPATIBLE: "LORE_LLM_API_KEY"}
 # The key file's name, when it is not the provider's: ~/.config/lore/llm.env.
 _KEY_FILE_NAMES = {OPENAI_COMPATIBLE: "llm"}
 # The key of an OpenAI-compatible server that needs none: truthy, so the call
@@ -198,6 +199,8 @@ def model_for(creds: Credentials, site: str) -> str:
         return chosen
     if not chosen and creds.provider == OPENAI_COMPATIBLE:
         raise ValueError('[lore.llm] provider = "openai_compatible" needs model')
+    if not chosen and creds.provider == MISTRAL:
+        raise ValueError("choose a Mistral model first (LORE never assumes one)")
     if not chosen:
         raise ValueError("choose an OpenAI model first (LORE never assumes one)")
     return chosen
@@ -239,6 +242,9 @@ def _build_other(creds: Credentials, config, site: str) -> TextModel:
     if creds.provider == OPENAI:
         from lore.inference.providers.openai_model import OpenAITextModel
         return OpenAITextModel(creds.key, model=model_for(creds, site))
+    if creds.provider == MISTRAL:
+        from lore.inference.providers.mistral_model import MistralTextModel
+        return MistralTextModel(creds.key, model=model_for(creds, site))
     if creds.provider == OPENAI_COMPATIBLE:
         from lore.inference.providers.openai_compatible import (
             OpenAICompatibleTextModel,

@@ -337,6 +337,9 @@ MIGRATIONS: list[tuple[int, list[str]]] = [
     # progress between them. Each waits longer before LORE resumes it on its
     # own; after too many the book waits for Continue (pipeline.py).
     (19, ["ALTER TABLE book_jobs ADD COLUMN retries INTEGER NOT NULL DEFAULT 0"]),
+    # Multilingual books: ISO 639-1 language code from EPUB dc:language or text
+    # detection (NULL for books ingested before this migration -> treated as "en").
+    (20, ["ALTER TABLE books ADD COLUMN language TEXT"]),
 ]
 
 

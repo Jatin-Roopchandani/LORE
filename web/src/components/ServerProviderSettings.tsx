@@ -4,7 +4,7 @@ import { SELFHOST } from "../messages";
 import type { LocalModelTest, ServerProvider, ServerProviderId } from "../types";
 import { GeminiKeyGuide, GeminiKeyHint } from "./GeminiKeyGuide";
 
-const CHOICES: ServerProviderId[] = ["openai_compatible", "gemini", "anthropic", "openai"];
+const CHOICES: ServerProviderId[] = ["openai_compatible", "gemini", "anthropic", "openai", "mistral"];
 export const DOCKER_HOST_URL = "http://host.docker.internal:8081/v1";
 
 // The admin page in self-host mode: the AI provider for everyone who has no key of their own. A cloud provider

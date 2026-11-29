@@ -14,27 +14,34 @@ from __future__ import annotations
 
 import hashlib
 import re
+import unicodedata
 
-HONORIFICS = frozenset({
-    "mr", "mrs", "miss", "ms", "dr", "doctor", "sir", "madam", "lady", "lord",
-    "captain", "colonel", "major", "general", "king", "queen", "prince",
-    "princess", "st", "saint", "father", "mother", "uncle", "aunt",
-})
-_ARTICLES = frozenset({"the", "a", "an"})
-_POSSESSIVE = re.compile(r"['']s\b")
+from lore.languages import articles_for, honorifics_for, title_spellings_for
+
+HONORIFICS = honorifics_for("en")
+_ARTICLES = articles_for("en")
+_POSSESSIVE = re.compile(r"['’]s\b")
+_ELIDED_ARTICLE = re.compile(r"^(?:l|d|un|dell|all)['’](?=\w)")
 _NON_WORD = re.compile(r"[^\w\s]")
 
 
-def normalize_name(name: str) -> str:
-    text = _POSSESSIVE.sub("", name.casefold())
+def normalize_name(name: str, *, language: str = "en") -> str:
+    text = unicodedata.normalize("NFC", name).casefold()
+    if language == "en":
+        text = _POSSESSIVE.sub("", text)
+    elif language in ("fr", "it"):
+        text = _ELIDED_ARTICLE.sub("", text)
     text = _NON_WORD.sub(" ", text)
     tokens = [t for t in text.split() if t]
+
+    articles = articles_for(language)
+    honorifics = honorifics_for(language)
 
     # Remember state before stripping articles
     tokens_before_articles = tokens[:]
 
     # Strip leading articles
-    while tokens and tokens[0] in _ARTICLES:
+    while tokens and tokens[0] in articles:
         tokens = tokens[1:]
 
     # Remember state before stripping honorifics
@@ -42,7 +49,7 @@ def normalize_name(name: str) -> str:
 
     # Strip leading honorifics (a title prefix), not from anywhere in the name
     # to preserve common surnames like King, Prince, Lord, Major, Sir
-    while tokens and tokens[0] in HONORIFICS:
+    while tokens and tokens[0] in honorifics:
         tokens = tokens[1:]
 
     # Fall back progressively to ensure non-empty for word-containing input,
@@ -58,10 +65,10 @@ def normalize_name(name: str) -> str:
 
 
 # Two spellings of one title are one title ("Dr. Watson", "Doctor Watson").
-_TITLE_SPELLINGS = {"dr": "doctor", "st": "saint", "ms": "miss"}
+_TITLE_SPELLINGS = title_spellings_for("en")
 
 
-def leading_titles(name: str) -> frozenset[str]:
+def leading_titles(name: str, *, language: str = "en") -> frozenset[str]:
     """The titles `normalize_name` strips from the front of a surface form.
 
     Task 11a. Stripping them is what lets "Mr. Darcy" and "Darcy" be one
@@ -73,13 +80,21 @@ def leading_titles(name: str) -> frozenset[str]:
     Empty for a name that is nothing but a title ("the Captain"): there the
     title IS the name, and `normalize_name` keeps it.
     """
-    text = _NON_WORD.sub(" ", _POSSESSIVE.sub("", name.casefold()))
+    text = unicodedata.normalize("NFC", name).casefold()
+    if language == "en":
+        text = _POSSESSIVE.sub("", text)
+    elif language in ("fr", "it"):
+        text = _ELIDED_ARTICLE.sub("", text)
+    text = _NON_WORD.sub(" ", text)
     tokens = text.split()
-    while tokens and tokens[0] in _ARTICLES:
+    articles = articles_for(language)
+    honorifics = honorifics_for(language)
+    spellings = title_spellings_for(language)
+    while tokens and tokens[0] in articles:
         tokens = tokens[1:]
     titles: set[str] = set()
-    while tokens and tokens[0] in HONORIFICS:
-        titles.add(_TITLE_SPELLINGS.get(tokens[0], tokens[0]))
+    while tokens and tokens[0] in honorifics:
+        titles.add(spellings.get(tokens[0], tokens[0]))
         tokens = tokens[1:]
     return frozenset(titles) if tokens else frozenset()
 

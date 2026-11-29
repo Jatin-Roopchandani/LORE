@@ -8,33 +8,37 @@ import pyarrow as pa
 
 EMBED_DIM = 768
 
-_CHUNKS_SCHEMA = pa.schema([
-    pa.field("vector", pa.list_(pa.float32(), EMBED_DIM)),
-    pa.field("chunk_id", pa.string()),
-    pa.field("book_id", pa.string()),
-    pa.field("chapter_seq", pa.int64()),
-    pa.field("text", pa.string()),
-    pa.field("entity_ids", pa.list_(pa.string())),
-])
 
-_ENTITIES_SCHEMA = pa.schema([
-    pa.field("vector", pa.list_(pa.float32(), EMBED_DIM)),
-    pa.field("entity_id", pa.string()),
-    pa.field("name", pa.string()),
-    pa.field("kind", pa.string()),
-])
+def _schemas(dim: int) -> tuple[pa.Schema, pa.Schema, pa.Schema, pa.Schema]:
+    vec = pa.list_(pa.float32(), dim)
+    return (
+        pa.schema([
+            pa.field("vector", vec),
+            pa.field("chunk_id", pa.string()),
+            pa.field("book_id", pa.string()),
+            pa.field("chapter_seq", pa.int64()),
+            pa.field("text", pa.string()),
+            pa.field("entity_ids", pa.list_(pa.string())),
+        ]),
+        pa.schema([
+            pa.field("vector", vec),
+            pa.field("entity_id", pa.string()),
+            pa.field("name", pa.string()),
+            pa.field("kind", pa.string()),
+        ]),
+        pa.schema([
+            pa.field("vector", vec),
+            pa.field("id", pa.string()),
+            pa.field("book_id", pa.string()),
+        ]),
+        pa.schema([
+            pa.field("vector", vec),
+            pa.field("id", pa.string()),
+        ]),
+    )
 
-_BEATS_SCHEMA = pa.schema([
-    pa.field("vector", pa.list_(pa.float32(), EMBED_DIM)),
-    pa.field("id", pa.string()),
-    pa.field("book_id", pa.string()),
-])
 
-
-_CODEX_SCHEMA = pa.schema([
-    pa.field("vector", pa.list_(pa.float32(), EMBED_DIM)),
-    pa.field("id", pa.string()),
-])
+_CHUNKS_SCHEMA, _ENTITIES_SCHEMA, _BEATS_SCHEMA, _CODEX_SCHEMA = _schemas(EMBED_DIM)
 
 
 def _quoted(values) -> str:
@@ -50,18 +54,23 @@ def _capped(caps: dict[str, int] | None) -> str:
 
 
 class LanceStore:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, dim: int = EMBED_DIM) -> None:
         path.mkdir(parents=True, exist_ok=True)
         self._db = lancedb.connect(str(path))
+        self.dim = dim
+        chunks_s, entities_s, beats_s, codex_s = (
+            (_CHUNKS_SCHEMA, _ENTITIES_SCHEMA, _BEATS_SCHEMA, _CODEX_SCHEMA)
+            if dim == EMBED_DIM else _schemas(dim)
+        )
         existing = self.table_names()
         if "chunks" not in existing:
-            self._db.create_table("chunks", schema=_CHUNKS_SCHEMA)
+            self._db.create_table("chunks", schema=chunks_s)
         if "entities" not in existing:
-            self._db.create_table("entities", schema=_ENTITIES_SCHEMA)
+            self._db.create_table("entities", schema=entities_s)
         if "beats" not in existing:
-            self._db.create_table("beats", schema=_BEATS_SCHEMA)
+            self._db.create_table("beats", schema=beats_s)
         if "codex" not in existing:
-            self._db.create_table("codex", schema=_CODEX_SCHEMA)
+            self._db.create_table("codex", schema=codex_s)
 
     def table_names(self) -> set[str]:
         return set(self._db.list_tables().tables)

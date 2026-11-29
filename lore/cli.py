@@ -221,7 +221,7 @@ def ingest(
             conn, book_id=book_id, title=parsed.title, author=parsed.author,
             source="upload", file_path=str(path), chunks=chunks,
             series=parsed.series, series_index=parsed.series_index,
-            world_id=world_id, sections=sections,
+            world_id=world_id, sections=sections, language=parsed.language,
         )
     finally:
         conn.close()

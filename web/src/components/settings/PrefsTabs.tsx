@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, isError } from "../../api";
+import { LOCALE_NAMES, SUPPORTED_LOCALES, useLanguagePref, type LanguagePref } from "../../i18n/locale";
 import { PROVIDERS, SETTINGS } from "../../messages";
 import { applyMotion, loadMotion, type Motion } from "../../settings";
 import { loadOpen, saveOpen, STEPS_KEY } from "../../stepsPref";
@@ -43,7 +44,18 @@ function Toggle({ label, hint, checked, onChange }: { label: string; hint?: stri
 
 export function AppearanceTab() {
   const [motion, setMotion] = useState<Motion>(loadMotion());
+  const [language, setLanguage] = useLanguagePref();
   return (<>
+    <section className="set-section">
+      <div className="set-field">
+        <label className="set-label" htmlFor="set-language">{SETTINGS.language}</label>
+        <select id="set-language" value={language} onChange={(e) => setLanguage(e.target.value as LanguagePref)}>
+          <option value="system">{SETTINGS.languageSystem}</option>
+          {SUPPORTED_LOCALES.map((code) => <option key={code} value={code}>{LOCALE_NAMES[code]}</option>)}
+        </select>
+        <p className="hint">{SETTINGS.languageHint}</p>
+      </div>
+    </section>
     <section className="set-section"><ThemeGrid /></section>
     <section className="set-section">
       <Segmented name="motion" legend={SETTINGS.motion} hint={SETTINGS.motionHint} value={motion}

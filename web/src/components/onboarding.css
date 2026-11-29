@@ -41,7 +41,7 @@
 .ob-sub{margin:0;max-width:52ch;color:var(--muted);font-size:15.5px}
 
 /* ---- step 1: the provider cards ---- */
-.ob-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:6px}
+.ob-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:14px;margin-top:6px}
 .ob-card{position:relative;display:flex;flex-direction:column;gap:18px;min-height:168px;padding:20px;border-radius:14px;cursor:pointer;
   background:var(--panel);border:1px solid var(--ob-border);box-shadow:0 1px 2px rgb(0 0 0 / .04);
   transition:border-color .15s,box-shadow .15s,transform .15s}

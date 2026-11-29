@@ -179,7 +179,7 @@ class LlmConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    provider: Literal["gemini", "anthropic", "openai", "openai_compatible"] = "gemini"
+    provider: Literal["gemini", "anthropic", "openai", "mistral", "openai_compatible"] = "gemini"
     model: str = ""
     fast_model: str = ""
     gemini_paid: bool = False

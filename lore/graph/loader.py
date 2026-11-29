@@ -91,7 +91,7 @@ from lore.db.kuzu_store import KuzuStore
 from lore.db.lance_store import LanceStore
 from lore.graph.artifacts import completed_unit_dirs, read_embeddings, read_triplets
 from lore.ingest.models import chunk_story_key
-from lore.ingest.registry import chunks_for_book
+from lore.ingest.registry import book_language, chunks_for_book
 from lore.resolve.disambiguation import DisambiguationStore
 from lore.resolve.entityhood import (
     is_generic_name,
@@ -210,7 +210,7 @@ def _base_normalized(node_id: str, name: str, kind: str, aliases: tuple) -> str:
 
 
 def _named_kinds(
-    row: dict, on_reject: Callable[[str], None] | None = None
+    row: dict, on_reject: Callable[[str], None] | None = None, *, language: str = "en"
 ) -> list[tuple[str, str]]:
     """The (name, kind) pairs a triplet row names, junk mentions dropped.
 
@@ -233,7 +233,7 @@ def _named_kinds(
     pairs: list[tuple[str, str]] = []
     for index, name in enumerate(names):
         text = str(name)
-        if not normalize_name(text) or not is_probable_entity(text):
+        if not normalize_name(text, language=language) or not is_probable_entity(text, language=language):
             if on_reject is not None:
                 on_reject(text)
             continue
@@ -242,7 +242,8 @@ def _named_kinds(
 
 
 def _mentions_from(
-    rows: list[dict], book_id: str, on_reject: Callable[[str], None] | None = None
+    rows: list[dict], book_id: str, on_reject: Callable[[str], None] | None = None,
+    *, language: str = "en",
 ) -> list[Mention]:
     """One Mention per (name, kind) pair the triplet rows name, with an
     evidence sentence as local context for the embedding pass.
@@ -268,7 +269,7 @@ def _mentions_from(
     weights: dict[tuple[str, str], int] = {}
     for row in rows:
         evidence = str(row.get("evidence") or "")
-        for pair in _named_kinds(row, on_reject):
+        for pair in _named_kinds(row, on_reject, language=language):
             weights[pair] = weights.get(pair, 0) + 1
             current = contexts.get(pair)
             if current is None or evidence < current:
@@ -1002,7 +1003,8 @@ async def load_book(
                     if resolver_module.UNIFY else [])
     triplets = triplets + _identity_rows(
         [e for e in equivalences if e.chunk_id in chapter_of], triplets)
-    mentions = _mentions_from(triplets, book_id, _count_rejected)
+    book_lang = book_language(conn, book_id)
+    mentions = _mentions_from(triplets, book_id, _count_rejected, language=book_lang)
     resolution = await resolve_mentions(
         mentions, embed, adjudicate,
         record_ambiguous=None if disambiguation is None else disambiguation.record,

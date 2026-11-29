@@ -55,20 +55,24 @@ the freshly rebuilt two-novel graph (431 entities):
 from __future__ import annotations
 
 import re
+import unicodedata
+
+from lore.languages import (
+    CHAPTER_DESIGNATION_WORDS,
+    determiners_for,
+    generic_tokens_for,
+    narrator_words_for,
+    pronouns_for,
+)
 
 # A name that is nothing but one of these is not an entity, however
 # capitalised it looks. Whole-name only: "Ida" and "Wells" merely start with
 # one, and "He Xiaolong" merely contains one.
-_PRONOUNS = frozenset({
-    "i", "he", "she", "we", "they", "you", "it",
-    "me", "him", "her", "us", "them",
-})
+_PRONOUNS = pronouns_for("en")
 
 # Determiners and possessives to strip, leading only, case-insensitive.
-_DETERMINERS = frozenset({
-    "the", "a", "an", "this", "that", "these", "those",
-    "my", "your", "his", "her", "its", "our", "their",
-})
+_DETERMINERS = determiners_for("en")
+_ELIDED_DET = re.compile(r"^(?:l|d|un|dell|all)['’](?=\w)", re.IGNORECASE)
 
 
 _POSSESSIVE = re.compile(r"['’]s\b")
@@ -101,19 +105,29 @@ def _has_capitalised_letter(token: str) -> bool:
     return False
 
 
-def is_probable_entity(name: str) -> bool:
+def _has_cased_letters(text: str) -> bool:
+    """True when `text` contains at least one alphabetic character with case."""
+    return any(ch.isalpha() and ch.lower() != ch.upper() for ch in text)
+
+
+def is_probable_entity(name: str, *, language: str = "en") -> bool:
     """Reject a definite description or lowercase fragment; keep a name.
 
     Pure and dependency-free by design (see module docstring for why the
     rule looks the way it does, and what a naive "starts with 'the'" test
     would break).
     """
-    tokens = name.split()
+    normalized = unicodedata.normalize("NFC", name)
+    tokens = normalized.split()
     if not tokens:
         return False
 
+    pronouns = pronouns_for(language)
+    determiners = determiners_for(language)
+    narrator_words = narrator_words_for(language)
+
     # A bare pronoun, whatever its case or trailing punctuation.
-    if len(tokens) == 1 and _bare_word(tokens[0]) in _PRONOUNS:
+    if len(tokens) == 1 and _bare_word(tokens[0]) in pronouns:
         return False
 
     # The narrator ROLE, with or without an article. Speaker resolution
@@ -121,18 +135,29 @@ def is_probable_entity(name: str) -> bool:
     # an unresolved capitalised "Narrator" otherwise passed as a name and
     # became its own 64-edge node. A role is not a person, so it drops
     # exactly as an unresolved "I" does.
-    role = [t for t in tokens if t.casefold() not in _DETERMINERS]
-    if len(role) == 1 and _bare_word(role[0]) == "narrator":
+    role = [t for t in tokens if t.casefold() not in determiners]
+    if len(role) == 1 and _bare_word(role[0]) in narrator_words:
         return False
 
     # An all-caps multi-word chapter heading. `str.isupper()` is False when
     # the name has no cased characters at all, so an uncased string ("221 43")
     # falls through to the ordinary rule below rather than being caught here.
-    if len(tokens) > 1 and name.isupper():
+    if len(tokens) > 1 and normalized.isupper():
         return False
 
-    if tokens[0].casefold() in _DETERMINERS:
+    if tokens[0].casefold() in determiners:
         tokens = tokens[1:]
+    elif language in ("fr", "it") and _ELIDED_DET.match(tokens[0]):
+        stripped = _ELIDED_DET.sub("", tokens[0])
+        tokens = [stripped, *tokens[1:]] if stripped else tokens[1:]
+
+    if not tokens:
+        return False
+    # Uncased scripts (e.g. CJK, Arabic, Hebrew) have no uppercase letters;
+    # accept them when they contain alphabetic characters.
+    joined = " ".join(tokens)
+    if not _has_cased_letters(joined):
+        return any(ch.isalpha() for ch in joined)
     return any(_has_capitalised_letter(token) for token in tokens)
 
 
@@ -185,7 +210,7 @@ _GENERIC_TOKENS = frozenset({
 })
 
 
-def is_generic_name(name: str) -> bool:
+def is_generic_name(name: str, *, language: str = "en") -> bool:
     """True when every token of `name` is a role, descriptor or determiner.
 
     Case- and punctuation-insensitive, and possessive-insensitive, so
@@ -197,8 +222,9 @@ def is_generic_name(name: str) -> bool:
     generic" is vacuously true of no tokens, and turning that into a merge
     refusal would be an accident rather than a decision.
     """
+    generic = generic_tokens_for(language)
     tokens = [word for word in (_bare_word(t) for t in name.split()) if word]
-    return bool(tokens) and all(token in _GENERIC_TOKENS for token in tokens)
+    return bool(tokens) and all(token in generic for token in tokens)
 
 
 # --------------------------------------------------------------------------
@@ -298,9 +324,20 @@ def is_gutenberg_boilerplate(text: str) -> bool:
 # contents or list of illustrations and no story chunk does; a story
 # passage that says "chapter" does so once. "list of illustrations" and
 # "heading to chapter" are front matter wording with the same measurement.
-_CHAPTER_REF = re.compile(r"\bchapter:?\s+(?:[ivxlc]+|\d+)\b", re.IGNORECASE)
+_CHAPTER_REF = re.compile(
+    r"\b(?:" + "|".join(re.escape(w) for w in CHAPTER_DESIGNATION_WORDS) + r"):?\s+(?:[ivxlc]+|\d+)\b",
+    re.IGNORECASE,
+)
 _MIN_CHAPTER_REFS = 4
-_TOC_MARKERS = ("list of illustrations", "heading to chapter")
+_TOC_MARKERS = (
+    "list of illustrations",
+    "heading to chapter",
+    "table des matières",
+    "table des matieres",
+    "tabla de contenidos",
+    "inhaltsverzeichnis",
+    "inhoudsopgave",
+)
 
 
 def is_table_of_contents(text: str) -> bool:

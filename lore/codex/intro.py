@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from pydantic import BaseModel
 
 from lore.codex.store import DISPLAY_ORDER
+from lore.languages import book_language_instruction
 
 # Module switch: off, every intro is the deterministic `fallback_intro`.
 INTRO = True
@@ -83,8 +84,9 @@ class IntroInput:
 Generate = Callable[[str, type[BaseModel]], Awaitable[BaseModel]]
 
 
-def prompt_hash() -> str:
-    return hashlib.sha256(INTRO_PROMPT.encode()).hexdigest()[:16]
+def prompt_hash(language: str | None = None) -> str:
+    extra = book_language_instruction(language, quote_verbatim=False)
+    return hashlib.sha256((INTRO_PROMPT + extra).encode()).hexdigest()[:16]
 
 
 def _rank(aspect: str) -> int:
@@ -115,11 +117,12 @@ def scope_hash(inp: IntroInput) -> str:
     return hashlib.sha256(payload.encode()).hexdigest()[:16]
 
 
-def render_prompt(inp: IntroInput) -> str:
+def render_prompt(inp: IntroInput, *, language: str | None = None) -> str:
     statements = "\n".join(f"- ({a}) {t}" for a, t in inp.statements) or "(none)"
     moments = "\n".join(f"- {b}" for b in inp.beats) or "(none)"
-    return INTRO_PROMPT.format(kind=inp.kind or "entity", name=inp.name,
-                               statements=statements, moments=moments)
+    prompt = INTRO_PROMPT.format(kind=inp.kind or "entity", name=inp.name,
+                                 statements=statements, moments=moments)
+    return prompt + book_language_instruction(language, quote_verbatim=False)
 
 
 def _sentence(text: str) -> str:
@@ -152,31 +155,31 @@ def clean(text: str) -> str | None:
 
 
 def cached(conn: sqlite3.Connection, entity_id: str, world_id: int,
-           scope: str) -> str | None:
+           scope: str, *, language: str | None = None) -> str | None:
     """The saved intro, or None (also when the library predates the table)."""
     try:
         row = conn.execute(
             "SELECT intro FROM entity_intros WHERE entity_id=? AND world_id=?"
             " AND scope_hash=? AND prompt_hash=?",
-            (entity_id, world_id, scope, prompt_hash())).fetchone()
+            (entity_id, world_id, scope, prompt_hash(language))).fetchone()
     except sqlite3.OperationalError:
         return None
     return row[0] if row else None
 
 
 def save(conn: sqlite3.Connection, entity_id: str, world_id: int, scope: str,
-         intro: str, model: str | None = None) -> None:
+         intro: str, model: str | None = None, *, language: str | None = None) -> None:
     with conn:
         conn.execute(
             "INSERT OR REPLACE INTO entity_intros (entity_id, world_id, scope_hash,"
             " prompt_hash, intro, model) VALUES (?,?,?,?,?,?)",
-            (entity_id, world_id, scope, prompt_hash(), intro, model))
+            (entity_id, world_id, scope, prompt_hash(language), intro, model))
 
 
-async def generate(inp: IntroInput, generate_json: Generate) -> str | None:
+async def generate(inp: IntroInput, generate_json: Generate, *, language: str | None = None) -> str | None:
     """One model call; None when it fails or says nothing. Never raises."""
     try:
-        answer = await generate_json(render_prompt(inp), IntroAnswer)
+        answer = await generate_json(render_prompt(inp, language=language), IntroAnswer)
     except Exception:  # noqa: BLE001 -- the fallback intro covers every failure
         return None
     return clean(getattr(answer, "intro", "") or "")

@@ -290,7 +290,7 @@ class ApiKey(Base):
                                             server_default=sa.false())
 
     __table_args__ = (
-        sa.CheckConstraint("provider IN ('gemini', 'anthropic', 'openai')",
+        sa.CheckConstraint("provider IN ('gemini', 'anthropic', 'openai', 'mistral')",
                            name="ck_api_keys_provider"),
     )
 

@@ -36,14 +36,14 @@ async function paste(name: string, key: string) {
   await userEvent.click(screen.getByRole("button", { name: ONBOARD.check }));
 }
 
-test("step 1: three provider cards in a radio group, each with its pitch; Gemini is free to start", () => {
+test("step 1: four provider cards in a radio group, each with its pitch; Gemini is free to start", () => {
   render(<KeyOnboarding reason="missing" onDone={() => {}} />);
   expect(screen.getByRole("heading", { name: PROVIDERS.connectTitle })).toBeInTheDocument();
   expect(screen.getByText(ONBOARD.stepOf(1, 2))).toBeInTheDocument();
   expect(screen.getByRole("radiogroup", { name: ONBOARD.providersLabel })).toBeInTheDocument();
-  expect(screen.getAllByRole("radio")).toHaveLength(3);
+  expect(screen.getAllByRole("radio")).toHaveLength(4);
   expect(radio("Gemini")).toBeChecked(); // the free one is chosen to start with
-  for (const id of ["gemini", "anthropic", "openai"]) expect(screen.getByText(ONBOARD.pitch[id])).toBeInTheDocument();
+  for (const id of ["gemini", "anthropic", "openai", "mistral"]) expect(screen.getByText(ONBOARD.pitch[id])).toBeInTheDocument();
   expect(screen.getByText(ONBOARD.freeBadge)).toBeInTheDocument();
   // No key field and no prices until a provider is chosen.
   expect(screen.queryByLabelText(PROVIDERS.fieldLabel("Gemini"))).toBeNull();
@@ -87,7 +87,11 @@ test("step 2: one hidden paste field with show/hide, the console link in a new t
   expect(radio("Claude")).toBeChecked();
 });
 
-test.each([["Gemini", "https://aistudio.google.com/app/apikey"], ["OpenAI", "https://platform.openai.com/api-keys"]])(
+test.each([
+  ["Gemini", "https://aistudio.google.com/app/apikey"],
+  ["OpenAI", "https://platform.openai.com/api-keys"],
+  ["Mistral", "https://console.mistral.ai/api-keys"],
+])(
   "%s's key step links to its own console", async (name, url) => {
     render(<KeyOnboarding reason="missing" onDone={() => {}} />);
     await choose(name);

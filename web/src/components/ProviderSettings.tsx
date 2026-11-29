@@ -7,7 +7,7 @@ import { GeminiKeyGuide, GeminiKeyHint } from "./GeminiKeyGuide";
 // Self-contained provider pieces (multi-user mode): no page or route of their own, so they render inside any container
 // (the onboarding screen, the Settings popup). Keys are pasted, checked by the server, and never shown back.
 
-export const PROVIDER_IDS: ProviderId[] = ["gemini", "anthropic", "openai"];
+export const PROVIDER_IDS: ProviderId[] = ["gemini", "anthropic", "openai", "mistral"];
 const name = (p: ProviderId) => PROVIDERS.names[p] ?? p;
 
 // Sends a pasted key to the server to be checked and saved. On a refusal, the friendly message to show and whether
@@ -94,6 +94,7 @@ export function ModelPicker({ info, onChosen, compact = false }:
         </select>
       </label>
       {info.provider === "openai" && <p className="hint">{PROVIDERS.openaiSuggested}</p>}
+      {info.provider === "mistral" && <p className="hint">{PROVIDERS.mistralSuggested}</p>}
       <label>{PROVIDERS.fastModelLabel}
         <select value={info.fast_model ?? ""} onChange={(e) => choose(null, e.target.value || null)}>
           <option value="">{PROVIDERS.fastModelSame}</option>

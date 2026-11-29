@@ -12,6 +12,7 @@ from pathlib import Path
 import pymupdf
 
 from lore.ingest.models import IngestError, ParsedBook, ParsedChapter
+from lore.languages import detect_language
 
 _FALLBACK_PAGES_PER_CHAPTER = 15
 _HEADING_SCALE = 1.5  # a heading is >= 1.5x the median font size
@@ -108,10 +109,12 @@ def parse_pdf(path: Path) -> ParsedBook:
                     )
         if not chapters:
             raise IngestError(f"PDF {path.name} produced no chapters")
+        sample_text = "\n\n".join(c.text for c in chapters[:5])
         return ParsedBook(
             title=(doc.metadata or {}).get("title") or path.stem,
             author=(doc.metadata or {}).get("author") or None,
             chapters=chapters,
+            language=detect_language(sample_text),
         )
     finally:
         doc.close()

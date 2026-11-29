@@ -42,20 +42,19 @@ FETCH_CAP = 3000
 PINNED_SHARE = 0.25
 RELEVANT_SHARE = 0.5
 
+from lore.languages import PREDICATE_CUES_BY_LANG
+
 # Words that ask about one curated predicate (lore/resolve/predicates.py), as
 # word prefixes. For any book: the vocabulary is the graph's, not a story's.
 PREDICATE_CUES: dict[str, tuple[str, ...]] = {
-    "KILLS": ("kill", "slay", "slew", "slain", "murder", "dead", "death", "die", "died",
-              "destroy", "assassin", "execut"),
-    "LOVES": ("love", "lover", "marr", "wife", "husband", "court", "romanc", "sweetheart"),
-    "OPPOSES": ("oppos", "enem", "fight", "fought", "battle", "confront", "against",
-                "rival", "duel", "attack"),
-    "MEMBER_OF": ("member", "join", "belong"),
-    "ALLEGIANCE_TO": ("serve", "servant", "loyal", "allegian", "sworn", "obey"),
-    "POSSESSES": ("own", "possess", "carr", "wield"),
-    "BECOMES": ("become", "became", "transform"),
+    pred: tuple(dict.fromkeys(
+        stem
+        for lang_map in PREDICATE_CUES_BY_LANG.values()
+        for stem in lang_map.get(pred, ())
+    ))
+    for pred in PREDICATE_CUES_BY_LANG["en"]
 }
-_WORD = re.compile(r"[a-z']+")
+_WORD = re.compile(r"[^\W\d_']+")
 
 
 def cued_predicates(text: str) -> frozenset[str]:

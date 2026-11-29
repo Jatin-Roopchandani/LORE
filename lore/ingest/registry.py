@@ -5,6 +5,7 @@ import sqlite3
 
 from lore.ingest.matter import STORY, Classified
 from lore.ingest.models import Chunk
+from lore.languages import normalize_language, parse_language_tag
 from lore.query.models import BookInfo
 from lore.worlds import suggest_world
 
@@ -22,6 +23,7 @@ def ingest_book(
     series_index: float | None = None,
     world_id: int | None = None,
     sections: list[Classified] | None = None,
+    language: str | None = None,
 ) -> bool:
     """Register a book. Every book gets a world: `world_id`, else the
     suggested one for its series/title (created when it does not exist).
@@ -48,11 +50,19 @@ def ingest_book(
             world_id, name = suggest_world(conn, series, title)
             if world_id is None:
                 world_id = _new_world(conn, name, book_id)
-        conn.execute(
-            "INSERT OR REPLACE INTO books (id, title, author, source, file_path, status,"
-            " series, series_index, world_id) VALUES (?, ?, ?, ?, ?, 'chunked', ?, ?, ?)",
-            (book_id, title, author, source, file_path, series, series_index, world_id),
-        )
+        lang = parse_language_tag(language)
+        try:
+            conn.execute(
+                "INSERT OR REPLACE INTO books (id, title, author, source, file_path, status,"
+                " series, series_index, world_id, language) VALUES (?, ?, ?, ?, ?, 'chunked', ?, ?, ?, ?)",
+                (book_id, title, author, source, file_path, series, series_index, world_id, lang),
+            )
+        except sqlite3.OperationalError:
+            conn.execute(
+                "INSERT OR REPLACE INTO books (id, title, author, source, file_path, status,"
+                " series, series_index, world_id) VALUES (?, ?, ?, ?, ?, 'chunked', ?, ?, ?)",
+                (book_id, title, author, source, file_path, series, series_index, world_id),
+            )
         conn.executemany(
             "INSERT INTO chunks (id, book_id, chapter_seq, scene_seq, seq, text)"
             " VALUES (?, ?, ?, ?, ?, ?)",
@@ -122,20 +132,54 @@ def list_books(conn: sqlite3.Connection) -> list[dict]:
             " GROUP BY b.id ORDER BY b.created_at")
     try:
         rows = conn.execute(base.format(
-            extra=", b.series, b.series_index, b.world_id, w.name",
+            extra=", b.series, b.series_index, b.world_id, w.name, b.language",
             join=" LEFT JOIN worlds w ON w.id = b.world_id")).fetchall()
     except sqlite3.OperationalError:
         try:
-            rows = [(*r, None, None) for r in conn.execute(base.format(
-                extra=", b.series, b.series_index", join="")).fetchall()]
+            rows = [(*r, None) for r in conn.execute(base.format(
+                extra=", b.series, b.series_index, b.world_id, w.name",
+                join=" LEFT JOIN worlds w ON w.id = b.world_id")).fetchall()]
         except sqlite3.OperationalError:
-            rows = [(*r, None, None, None, None) for r in conn.execute(
-                base.format(extra="", join="")).fetchall()]
+            try:
+                rows = [(*r, None, None, None) for r in conn.execute(base.format(
+                    extra=", b.series, b.series_index", join="")).fetchall()]
+            except sqlite3.OperationalError:
+                rows = [(*r, None, None, None, None, None) for r in conn.execute(
+                    base.format(extra="", join="")).fetchall()]
     return [
         {"id": r[0], "title": r[1], "author": r[2], "status": r[3], "chunk_count": r[4],
-         "series": r[5], "series_index": r[6], "world_id": r[7], "world": r[8]}
+         "series": r[5], "series_index": r[6], "world_id": r[7], "world": r[8],
+         "language": r[9]}
         for r in rows
     ]
+
+
+def book_language(conn: sqlite3.Connection, book_id: str, *, default: str = "en") -> str:
+    """ISO 639-1 language code stored for `book_id`, or `default` when absent."""
+    try:
+        row = conn.execute("SELECT language FROM books WHERE id = ?", (book_id,)).fetchone()
+    except sqlite3.OperationalError:
+        return default
+    return normalize_language(row[0] if row else None, default=default)
+
+
+def world_language(conn: sqlite3.Connection, world_id: int, *, default: str = "en") -> str:
+    """Most common stored language among books in `world_id`, or `default`."""
+    try:
+        rows = conn.execute(
+            "SELECT language FROM books WHERE world_id = ? AND language IS NOT NULL",
+            (world_id,),
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return default
+    if not rows:
+        return default
+    counts: dict[str, int] = {}
+    for (raw,) in rows:
+        code = parse_language_tag(raw)
+        if code:
+            counts[code] = counts.get(code, 0) + 1
+    return max(counts, key=lambda c: counts[c]) if counts else default
 
 
 def set_series(conn: sqlite3.Connection, book_id: str, series: str | None,

@@ -24,6 +24,7 @@ from pydantic import BaseModel
 from lore import fs
 from lore.beats.store import KINDS, Beat, beat_id
 from lore.ingest.models import Chunk
+from lore.languages import book_language_instruction
 from lore.query.models import Claim, Passage
 from lore.query.synthesize import Synthesis, _normalise, _words, verify_claims
 
@@ -81,9 +82,10 @@ class _Kuzu(Protocol):
     def execute(self, cypher: str, params: dict | None = None): ...
 
 
-def prompt_hash() -> str:
-    """Identifies the prompt text; a cached answer is valid only for its own."""
-    return hashlib.sha256(BEATS_PROMPT.encode()).hexdigest()[:16]
+def prompt_hash(language: str | None = None) -> str:
+    """Identifies the prompt text (and book language); a cached answer is valid only for its own."""
+    extra = book_language_instruction(language, quote_verbatim=True)
+    return hashlib.sha256((BEATS_PROMPT + extra).encode()).hexdigest()[:16]
 
 
 def chapter_entities(kuzu: _Kuzu, book_id: str, chapter: int,
@@ -129,7 +131,7 @@ def part_chapters(chunks: Iterable[Chunk]) -> dict[int, list[Chunk]]:
 
 def render_prompt(book_title: str, chapter: int, part: int, parts: int,
                   entities: Sequence[ChapterEntity],
-                  chunks: Sequence[Chunk]) -> str:
+                  chunks: Sequence[Chunk], *, language: str | None = None) -> str:
     position = f"Chapter {chapter}"
     if parts > 1:
         position += f", part {part + 1} of {parts}"
@@ -138,8 +140,9 @@ def render_prompt(book_title: str, chapter: int, part: int, parts: int,
         + (f"; also called: {', '.join(e.aliases)}" if e.aliases else "")
         for e in entities)
     text = "\n\n".join(c.text for c in chunks)
-    return BEATS_PROMPT.format(book_title=book_title, position=position,
-                               entities=listing, text=text)
+    prompt = BEATS_PROMPT.format(book_title=book_title, position=position,
+                                 entities=listing, text=text)
+    return prompt + book_language_instruction(language, quote_verbatim=True)
 
 
 def verify_beats(raw: BeatsAnswer, book_id: str, chapter: int,
@@ -231,12 +234,12 @@ def cache_path(beats_dir: Path, book_id: str, chapter: int, part: int) -> Path:
     return beats_dir / book_id / f"{chapter}-{part}.json"
 
 
-def read_cached(path: Path, chunks: Sequence[Chunk]) -> BeatsAnswer | None:
+def read_cached(path: Path, chunks: Sequence[Chunk], *, language: str | None = None) -> BeatsAnswer | None:
     """The saved answer, or None if absent, unreadable, or made for another
     prompt or other text (each file carries its own hashes)."""
     try:
         data = json.loads(path.read_text())
-        if (data["prompt_hash"] != prompt_hash()
+        if (data["prompt_hash"] != prompt_hash(language)
                 or data["text_hash"] != _text_hash(chunks)):
             return None
         return BeatsAnswer.model_validate(data["answer"])
@@ -244,7 +247,8 @@ def read_cached(path: Path, chunks: Sequence[Chunk]) -> BeatsAnswer | None:
         return None
 
 
-def write_cached(path: Path, chunks: Sequence[Chunk], answer: BeatsAnswer) -> None:
+def write_cached(path: Path, chunks: Sequence[Chunk], answer: BeatsAnswer,
+                 *, language: str | None = None) -> None:
     fs.atomic_write_json(path, {
-        "prompt_hash": prompt_hash(), "text_hash": _text_hash(chunks),
+        "prompt_hash": prompt_hash(language), "text_hash": _text_hash(chunks),
         "answer": answer.model_dump()})

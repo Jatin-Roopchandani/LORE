@@ -10,7 +10,8 @@ import re
 from dataclasses import dataclass
 from typing import Awaitable, Callable, Collection, Iterable, Protocol, Sequence
 
-from lore.extract.embed import QUERY_PREFIX
+from lore.extract.embed import QUERY_PREFIX, query_prefix
+from lore.languages import ALL_ARTICLES, ALL_HONORIFICS
 from lore.query import visible
 from lore.query.models import SeedEntity
 from lore.query.retrieval import search_chunks
@@ -240,11 +241,11 @@ def _entities(kuzu: _Kuzu, entity_ids: list[str], best: dict[str, float],
 _TOKEN = re.compile(r"\w+")
 # Stripped from the front of a name before it is indexed, so "The Aurora"
 # is also found as "Aurora". Never a name on their own.
-_ARTICLES = frozenset({"the", "a", "an"})
+_ARTICLES = ALL_ARTICLES
 # Titles and forms of address. A name made only of these ("Mr.", "the
 # Doctor") would match every question that uses the word, so it is not
 # indexed; with a real name beside it ("Mr. Fox") it is.
-_TITLES = frozenset({
+_TITLES = ALL_HONORIFICS | frozenset({
     "mr", "mrs", "miss", "ms", "master", "dr", "doctor", "sir", "madam", "lady",
     "lord", "captain", "major", "colonel", "general", "lieutenant", "sergeant",
     "inspector", "constable", "professor", "rev", "reverend", "father", "mother",

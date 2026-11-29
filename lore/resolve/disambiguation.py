@@ -74,7 +74,7 @@ MAX_BATCH = 25
 _FIELD_SEPARATOR = "\x1f"
 _ANSWER_LINE = re.compile(r"^\s*(?:[-*•]\s*)?\**\s*(\d+)\s*\**\s*[.):]\s*(.+)$")
 _ARROW = re.compile(r"\s*(?:->|→|=>)\s*")
-_SQUASH = re.compile(r"[^a-z0-9]+")
+_SQUASH = re.compile(r"[\W_]+")
 # A bare option number, with or without the decoration models add: "2",
 # "2)", "(2)", "2.", "option 2", "#2".
 _OPTION_NUMBER = re.compile(r"^(?:option\s*|#|\()?(\d+)\)?\.?$", re.IGNORECASE)

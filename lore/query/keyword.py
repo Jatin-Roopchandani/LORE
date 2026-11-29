@@ -20,18 +20,14 @@ import sqlite3
 from typing import Collection
 
 from lore.ingest.registry import non_story_chapters
+from lore.languages import ALL_STOPWORDS
 from lore.query import visible
 from lore.resolve.entityhood import is_boilerplate_chunk
 
 # Words too common to say anything about a passage; FTS5 itself has no
 # stopword list, and with OR-ed terms a single "the" matches everything.
-_STOP = frozenset("""
-a an the and or but of to in on at by for from with as is are was were be been
-has have had do does did this that these those it its he him his she her they
-them their what who whom whose which when where why how each every one both into
-than then there not no so novel novels book books story stories chapter
-""".split())
-_WORD = re.compile(r"[a-z]+")
+_STOP = ALL_STOPWORDS
+_WORD = re.compile(r"[^\W\d_]+")
 
 # Reciprocal-rank fusion's damping constant: the standard 60 (Cormack et
 # al., 2009), not tuned here. It keeps one list's top rank from swamping

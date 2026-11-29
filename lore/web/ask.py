@@ -60,7 +60,8 @@ async def ask_events(config, question: str, lock: asyncio.Lock,
                      spoilers=False, on_finish=None,
                      request_id: str | None = None,
                      history=None, public=None,
-                     stop: asyncio.Event | None = None) -> AsyncIterator[bytes]:
+                     stop: asyncio.Event | None = None,
+                     language: str | None = None) -> AsyncIterator[bytes]:
     """`history` (a chat's last turns, loaded by the server) makes the question
     a follow-up; passed to the search only when there is some.
 
@@ -125,6 +126,8 @@ async def ask_events(config, question: str, lock: asyncio.Lock,
             scope["spoilers"] = True
         if history:
             scope["history"] = history
+        if language:
+            scope["language"] = language
         task = asyncio.create_task(search(config, question, on_event=queue.put_nowait,
                                           **scope))
         try:

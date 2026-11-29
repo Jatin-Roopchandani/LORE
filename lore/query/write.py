@@ -15,6 +15,13 @@ from typing import Awaitable, Callable, Iterable, Sequence
 
 from pydantic import BaseModel, ConfigDict, create_model
 
+from lore.languages import (
+    CONTEXT_WORDS_BY_LANG,
+    EXISTENTIAL_BY_LANG,
+    FLASHBACK_PATTERNS_BY_LANG,
+    answer_language_instruction,
+    current_answer_language,
+)
 from lore.query import interpret
 from lore.query.models import BookInfo, Claim, Passage, ProseSentence
 from lore.query.position import order_passages
@@ -459,47 +466,35 @@ OPENER_RULE = """- An opening or summary sentence is held to the same rule as ev
 # list). Personal and possessive pronouns, demonstratives, and sequencing or
 # contrast connectives. "There" followed by a form of "be" (or a modal) is the
 # existential "there is", which leans on nothing, so it is not counted.
-CONTEXT_WORDS = {
-    "en": frozenset("""he she they it his her their its him them hers theirs
-        this that these those
-        then later afterwards afterward also still but however meanwhile there
-        thereafter subsequently""".split()),
-}
-_EXISTENTIAL = {
-    "en": frozenset("""is are was were be been being has have had will would
-        may might must can could seems seemed seem appears appeared""".split()),
-}
+CONTEXT_WORDS = CONTEXT_WORDS_BY_LANG
+_EXISTENTIAL = EXISTENTIAL_BY_LANG
 _LEAD_WORD = re.compile(r"[^\W\d_]+")
 
 
-def leans_back(text: str, language: str = "en") -> bool:
+def leans_back(text: str, language: str | None = None) -> bool:
     """Whether a sentence opens with a word whose meaning is in an earlier
     sentence ("He ran ...", "Then the ...", "This village ...")."""
+    lang = language or current_answer_language()
     words = _LEAD_WORD.findall(text[:80])
     if not words:
         return False
     first = words[0].lower()
-    if first not in CONTEXT_WORDS.get(language, frozenset()):
+    if first not in CONTEXT_WORDS.get(lang, frozenset()):
         return False
     return not (first == "there" and len(words) > 1
-                and words[1].lower() in _EXISTENTIAL.get(language, frozenset()))
+                and words[1].lower() in _EXISTENTIAL.get(lang, frozenset()))
 
 
 # STORY_ORDER_PROSE: a sentence that says it looks back ("earlier", "before
 # that", the pluperfect "had met") may come after a later event.
-_FLASHBACK = re.compile(
-    r"\b(?:earlier|before\s+(?:that|this|then)|beforehand|previously|prior\s+to\s+(?:that|this)"
-    r"|had\s+(?:(?:not|never|already|once|long|just|first|recently|since)\s+)?"
-    r"(?:[a-z]+(?:ed|en|wn)|been|come|gone|made|said|told|heard|done|had|run|won|sat|stood"
-    r"|held|led|fed|read|met|left|lost|kept|felt|thought|brought|bought|caught|taught|found"
-    r"|got|begun|become|sent|spent|built|meant|put|set|shut|let|cut|hit|struck|fought|sought"
-    r"|sold|paid|laid|slept|wept|swept|crept|dealt|knelt|lit|sung|rung|drunk|swum|flung"
-    r"|clung|hung|spun|stuck|won|wound|ground|bound))\b", re.I)
+_FLASHBACK = FLASHBACK_PATTERNS_BY_LANG["en"]
 
 
-def flashback(text: str) -> bool:
+def flashback(text: str, language: str | None = None) -> bool:
     """Whether a sentence marks itself as telling an earlier event."""
-    return bool(_FLASHBACK.search(text))
+    lang = language or current_answer_language()
+    pattern = FLASHBACK_PATTERNS_BY_LANG.get(lang, _FLASHBACK)
+    return bool(pattern.search(text))
 
 
 # The writer rule (STORY_ORDER_PROSE), with the readings and fidelity rules.
@@ -731,9 +726,11 @@ def intro_prompt(subject: str, claims: Sequence[Claim], passages: Iterable[Passa
     for shown, i in enumerate(indices, start=1):
         where = f" ({positions[i].label()})" if positions[i] else ""
         lines.append(f"{shown}. {claims[i].text.strip()}{where}\n   quote: {claims[i].quote.strip()}")
-    return INTRO_PROMPT.format(unit=INTRO_UNITS.get(length, "an answer"), subject=subject.strip(),
-                               order_note=(note + "\n") if note else "",
-                               facts="\n".join(lines)), indices
+    prompt = INTRO_PROMPT.format(unit=INTRO_UNITS.get(length, "an answer"), subject=subject.strip(),
+                                 order_note=(note + "\n") if note else "",
+                                 facts="\n".join(lines))
+    prompt += answer_language_instruction(current_answer_language(), quote_verbatim=False)
+    return prompt, indices
 
 
 async def write_intro(subject: str, claims: Sequence[Claim], passages: Iterable[Passage],
@@ -1058,14 +1055,17 @@ def writer_prompt(question: str, sub_questions: Sequence[str], claims: Sequence[
                                             length=length_rule(length) + before + after)
         if repair is not None:
             prompt += repair_block(repair, {i + 1: shown for shown, i in enumerate(indices, start=1)})
-        return prompt
+        return prompt + answer_language_instruction(current_answer_language(), quote_verbatim=False)
     by_number = {p.n: p for p in passages}
     lines = []
     for number, claim in enumerate(claims, start=1):
         p = by_number.get(claim.passage)
         where = f" ({_title(p.book_id, book_titles)}, chapter {p.chapter_seq})" if p else ""
         lines.append(f"{number}. {claim.text.strip()}{where}\n   quote: {claim.quote.strip()}")
-    return WRITER_PROMPT.format(question=question, parts=parts, facts="\n".join(lines))
+    return (
+        WRITER_PROMPT.format(question=question, parts=parts, facts="\n".join(lines))
+        + answer_language_instruction(current_answer_language(), quote_verbatim=False)
+    )
 
 
 def _kind(sentence, shape: "interpret.Shape | None" = None) -> str:
@@ -1463,7 +1463,10 @@ def compose_text(prose: Sequence[ProseSentence], unanswered: Sequence[str] = (),
     text = "\n\n".join(" ".join(p) for p in paragraphs)
     closing = [*unanswered, *(g for g in gaps if g not in unanswered)]
     if closing:
-        text += f"\n\n{UNANSWERED_LEAD} " + "; ".join(closing)
+        from lore.languages import answer_string
+        lang = current_answer_language()
+        lead = UNANSWERED_LEAD if lang == "en" else answer_string("unanswered_lead", lang)
+        text += f"\n\n{lead} " + "; ".join(closing)
     return text
 
 

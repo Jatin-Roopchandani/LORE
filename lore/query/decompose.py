@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from lore.inference.base import ProviderOutputError
 from lore.inference.gemini import GeminiOutputError
+from lore.languages import answer_language_instruction, current_answer_language
 
 Generate = Callable[[str, type[BaseModel]], Awaitable[BaseModel]]
 
@@ -424,7 +425,8 @@ def active_schema(followup: bool = False) -> type[BaseModel]:
 
 
 def decomposition_prompt(question: str, book_titles: Sequence[str] = (), *,
-                         history: Sequence[Turn | dict] | None = None) -> str:
+                         history: Sequence[Turn | dict] | None = None,
+                         language: str | None = None) -> str:
     """The decomposer's prompt. `history` (the conversation's earlier turns,
     clipped by clip_history) adds them before the question and asks for
     `standalone`; with none, or FOLLOWUPS off, the prompt is what it was."""
@@ -440,6 +442,8 @@ def decomposition_prompt(question: str, book_titles: Sequence[str] = (), *,
     if turns:
         books += _HISTORY_BLOCK.format(turns=_history_text(turns))
         extras += _STANDALONE_RULE
+    lang = language if language is not None else current_answer_language()
+    extras += answer_language_instruction(lang, quote_verbatim=False)
     return _PROMPT.format(question=question, books=books, extras=extras,
                           thematic=_THEMATIC_RULE if THEMATIC_PARTS else "")
 

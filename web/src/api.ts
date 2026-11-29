@@ -21,6 +21,7 @@ export function parseSse(buffer: string): { events: AskEvent[]; rest: string } {
 
 export { CSRF_COOKIE, csrfHeaders } from "./csrf";
 import { csrfHeaders } from "./csrf";
+import { getLocale } from "./i18n/locale";
 
 const errorEvent = (code: string, message: string): AskEvent => ({ type: "error", t: 0, error: { code, message } });
 
@@ -32,12 +33,24 @@ import { reportKeyProblem } from "./keyProblem";
 // `chatId`: the chat this question follows up; the server loads that chat's earlier turns itself (never sent from here).
 // `spoilers`: this one question ignores the reading progress (`?spoilers=1`), as the ask box's override asks.
 export async function* streamAsk(question: string, signal: AbortSignal, world?: string, depth?: Depth, chatId?: string, spoilers?: boolean): AsyncGenerator<AskEvent> {
+  const locale = getLocale();
   let response: Response;
   try {
     response = await fetch(spoilers ? "/api/ask?spoilers=1" : "/api/ask", {
       method: "POST", signal,
-      headers: { "Content-Type": "application/json", Accept: "text/event-stream", ...csrfHeaders() },
-      body: JSON.stringify({ question, ...(world ? { world } : {}), ...(depth ? { depth } : {}), ...(chatId ? { chat_id: chatId } : {}) }),
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+        ...(locale !== "en" ? { "Accept-Language": locale } : {}),
+        ...csrfHeaders(),
+      },
+      body: JSON.stringify({
+        question,
+        ...(world ? { world } : {}),
+        ...(depth ? { depth } : {}),
+        ...(chatId ? { chat_id: chatId } : {}),
+        ...(locale !== "en" ? { language: locale } : {}),
+      }),
     });
   } catch {
     if (signal.aborted) return;
