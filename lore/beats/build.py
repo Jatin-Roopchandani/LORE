@@ -180,33 +180,31 @@ def verify_beats(raw: BeatsAnswer, book_id: str, chapter: int,
     # One claim per (beat, chunk): the matcher decides which chunk holds it.
     passages = [_as_passage(i, c) for i, c in enumerate(chunks, start=1)]
     claims: list[Claim] = []
-    owner: dict[int, tuple[int, int]] = {}
     for b, (item, _names) in enumerate(pending):
         for passage in passages:
-            claim = Claim(text="", passage=passage.n, quote=item.quote)
-            owner[id(claim)] = (b, passage.n - 1)
-            claims.append(claim)
+            claims.append(Claim(text=str(b), passage=passage.n, quote=item.quote))
     kept, _dropped = verify_claims(Synthesis(claims=claims, can_answer=True),
                                    passages)
-    pinned: dict[int, int] = {}
+    pinned: dict[int, tuple[int, str]] = {}
     for claim in kept:
-        b, ci = owner[id(claim)]
-        pinned.setdefault(b, ci)
+        b = int(claim.text)
+        pinned.setdefault(b, (claim.passage - 1, claim.quote))
 
     out: list[Beat] = []
     seen: set[tuple[str, str]] = set()
     for b, (item, resolved) in enumerate(pending):
         if b not in pinned:
             continue
-        key = (resolved[0].lower(), _normalise(item.quote))
+        ci, exact_quote = pinned[b]
+        key = (resolved[0].lower(), _normalise(exact_quote))
         if key in seen:
             continue
         seen.add(key)
         out.append(Beat(
-            id=beat_id(book_id, chapter, resolved, item.quote),
+            id=beat_id(book_id, chapter, resolved, exact_quote),
             book_id=book_id, chapter_seq=chapter,
-            chunk_id=chunks[pinned[b]].id, entities=resolved, kind=item.kind,
-            text=item.text.strip(), quote=item.quote.strip()))
+            chunk_id=chunks[ci].id, entities=resolved, kind=item.kind,
+            text=item.text.strip(), quote=exact_quote))
         if len(out) == MAX_BEATS:
             break
     return out

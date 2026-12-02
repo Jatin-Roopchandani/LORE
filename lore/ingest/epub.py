@@ -20,6 +20,59 @@ _BLOCK_TAGS = {
     "h1", "h2", "h3", "h4", "h5", "h6", "br",
 }
 _HEADING_TAGS = {"h1", "h2", "h3"}
+_VOID_TAGS = {
+    "area", "base", "br", "col", "embed", "hr", "img", "input",
+    "link", "meta", "param", "source", "track", "wbr",
+}
+_CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+_CSS_RULE = re.compile(r"([^{}]+)\{([^{}]+)\}")
+_TEXT_TRANSFORM = re.compile(
+    r"(?:^|;)\s*text-transform\s*:\s*(uppercase|lowercase|capitalize|none)\b",
+    re.IGNORECASE,
+)
+_SIMPLE_SELECTOR = re.compile(r"^[a-z0-9_-]*(\.[a-z0-9_-]+)?$", re.IGNORECASE)
+
+
+def _parse_css_text_transforms(css: str) -> dict[str, str]:
+    """Extract simple CSS `text-transform` rules (`tag`, `.class`, `tag.class`)."""
+    cleaned = _CSS_COMMENT.sub("", css)
+    rules: dict[str, str] = {}
+    for match in _CSS_RULE.finditer(cleaned):
+        decl = _TEXT_TRANSFORM.search(match.group(2))
+        if not decl:
+            continue
+        value = decl.group(1).lower()
+        for raw_sel in match.group(1).split(","):
+            sel = raw_sel.strip().lower()
+            if sel and _SIMPLE_SELECTOR.match(sel):
+                rules[sel] = value
+    return rules
+
+
+def _inline_text_transform(style: str) -> str | None:
+    match = _TEXT_TRANSFORM.search(style)
+    return match.group(1).lower() if match else None
+
+
+def _apply_text_transform(text: str, transform: str | None) -> str:
+    if transform == "uppercase":
+        return text.upper()
+    if transform == "lowercase":
+        return text.lower()
+    if transform == "capitalize":
+        return re.sub(r"(?<!\w)(\w)", lambda m: m.group(1).upper(), text)
+    return text
+
+
+def _epub_css_transforms(book: epub.EpubBook) -> dict[str, str]:
+    rules: dict[str, str] = {}
+    for item in book.get_items_of_type(ebooklib.ITEM_STYLE):
+        try:
+            css = item.get_content().decode("utf-8", errors="replace")
+        except Exception:  # noqa: BLE001 -- broken CSS must not fail ingest
+            continue
+        rules.update(_parse_css_text_transforms(css))
+    return rules
 
 
 class _TextExtractor(HTMLParser):
@@ -32,13 +85,18 @@ class _TextExtractor(HTMLParser):
     """
 
     def __init__(self, anchors: frozenset[str] | set[str] = frozenset(),
-                 split_on_headings: bool = True) -> None:
+                 split_on_headings: bool = True,
+                 css_transforms: dict[str, str] | None = None) -> None:
         super().__init__()
         # anchors: element ids (or <a name>) that start a new section, for a
         # table of contents pointing inside a document (src#fragment). With
         # split_on_headings False, heading tags are ordinary text blocks.
         self._anchors = set(anchors)
         self._split_on_headings = split_on_headings
+        self._css_transforms = dict(css_transforms or {})
+        self._transform_stack: list[tuple[str, str | None]] = []
+        self._in_style = False
+        self._style_parts: list[str] = []
         self._sections: list[dict] = [{"heading": None, "anchor": None, "parts": []}]
         self._skip_depth = 0
         self._in_heading = False
@@ -52,6 +110,30 @@ class _TextExtractor(HTMLParser):
         # a nested block's own separator as the parent's content too.
         self._block_stack: list[tuple[list[str], int]] = []
 
+    def _active_transform(self) -> str | None:
+        return self._transform_stack[-1][1] if self._transform_stack else None
+
+    def _resolve_transform(self, tag: str, attrs) -> str | None:
+        inherited = self._active_transform()
+        tag_l = tag.lower()
+        attr_map = {k.lower(): (v or "") for k, v in attrs}
+        inline = _inline_text_transform(attr_map.get("style", ""))
+        if inline is not None:
+            return None if inline == "none" else inline
+        classes = [c.lower() for c in attr_map.get("class", "").split() if c]
+        for cls in classes:
+            hit = self._css_transforms.get(f"{tag_l}.{cls}")
+            if hit is not None:
+                return None if hit == "none" else hit
+        for cls in classes:
+            hit = self._css_transforms.get(f".{cls}")
+            if hit is not None:
+                return None if hit == "none" else hit
+        hit = self._css_transforms.get(tag_l)
+        if hit is not None:
+            return None if hit == "none" else hit
+        return inherited
+
     def _start_section(self, anchor: str | None = None) -> None:
         self._sections.append({"heading": None, "anchor": anchor, "parts": []})
         # A new section swaps the active one mid-stream. Any block still
@@ -62,6 +144,8 @@ class _TextExtractor(HTMLParser):
         self._block_stack = [(new_parts, 0) for _ in self._block_stack]
 
     def handle_starttag(self, tag: str, attrs) -> None:
+        if tag.lower() not in _VOID_TAGS:
+            self._transform_stack.append((tag.lower(), self._resolve_transform(tag, attrs)))
         if self._anchors:
             names = {v for k, v in attrs if v and (k == "id" or (k == "name" and tag == "a"))}
             hit = sorted(names & self._anchors)
@@ -70,6 +154,9 @@ class _TextExtractor(HTMLParser):
                 self._start_section(hit[0])
         if tag in ("script", "style"):
             self._skip_depth += 1
+            if tag == "style":
+                self._in_style = True
+                self._style_parts = []
         elif tag == "hr":
             self._sections[-1]["parts"].append("\n***\n")
         elif tag == "br":
@@ -85,7 +172,17 @@ class _TextExtractor(HTMLParser):
             self._heading_parts = []
 
     def handle_endtag(self, tag: str) -> None:
+        tag_l = tag.lower()
+        for idx in range(len(self._transform_stack) - 1, -1, -1):
+            if self._transform_stack[idx][0] == tag_l:
+                del self._transform_stack[idx:]
+                break
         if tag in ("script", "style"):
+            if tag == "style" and self._in_style:
+                self._in_style = False
+                self._css_transforms.update(
+                    _parse_css_text_transforms("".join(self._style_parts)))
+                self._style_parts = []
             if self._skip_depth:
                 self._skip_depth -= 1
         elif tag in ("hr", "br"):
@@ -117,18 +214,22 @@ class _TextExtractor(HTMLParser):
             self._sections[-1]["heading"] = heading or None
 
     def handle_data(self, data: str) -> None:
+        if self._in_style:
+            self._style_parts.append(data)
+            return
         if self._skip_depth:
             return
+        transformed = _apply_text_transform(data, self._active_transform())
         if self._in_heading:
-            self._heading_parts.append(data)
-        elif data.strip():
+            self._heading_parts.append(transformed)
+        elif transformed.strip():
             # Whitespace-only text nodes are formatting/indentation between
             # sibling tags (ebooklib pretty-prints its XHTML output, and
             # real-world EPUBs are often indented too) — not real content.
             # Ignoring them keeps paragraph-boundary newline counts exact,
             # so the block-open/close bookkeeping isn't thrown off by an
             # incidental "\n    " between two <p> tags.
-            self._sections[-1]["parts"].append(data)
+            self._sections[-1]["parts"].append(transformed)
         else:
             # A whitespace-only text node CAN be real content: inline tags
             # split by whitespace in the source ("<i>proud</i> <b>and</b>")
@@ -462,9 +563,16 @@ def _tidy_toc_chapters(chapters: list[tuple[str | None, str]]) -> list[tuple[str
 
 
 def _chapters_by_toc(docs: list, doc_paths: list[str],
+<<<<<<< Updated upstream
                      toc: list[TocEntry]) -> list[tuple[str | None, str, int]] | None:
     """(TOC label or None for front matter, text, index in `docs` of the
     document it starts in) per chapter, split where the TOC's entries point, or None when the TOC is not usable (it resolves
+=======
+                     toc: list[TocEntry],
+                     css_transforms: dict[str, str] | None = None) -> list[tuple[str | None, str]] | None:
+    """(TOC label or None for front matter, text) per chapter, split where
+    the TOC's entries point, or None when the TOC is not usable (it resolves
+>>>>>>> Stashed changes
     to fewer than _MIN_TOC_CHAPTERS distinct places in the spine).
 
     Entries are ordered by where they point (spine position, then position
@@ -492,7 +600,8 @@ def _chapters_by_toc(docs: list, doc_paths: list[str],
     chapters: list[tuple[str | None, list[str], int]] = []
     for i, html in enumerate(contents):
         anchors = {a for (j, a) in starts if j == i and a is not None}
-        extractor = _TextExtractor(anchors=anchors, split_on_headings=False)
+        extractor = _TextExtractor(anchors=anchors, split_on_headings=False,
+                                   css_transforms=css_transforms)
         extractor.feed(html)
         for k, (anchor, text) in enumerate(extractor.anchored_sections):
             key = (i, anchor) if anchor is not None else ((i, None) if k == 0 else None)
@@ -507,12 +616,21 @@ def _chapters_by_toc(docs: list, doc_paths: list[str],
     return [(t, x, c[2]) for (t, x), c in zip(tidied, chapters) if x.strip()]
 
 
+<<<<<<< Updated upstream
 def _chapters_by_headings(docs: list) -> list[tuple[str | None, str, int]]:
     """(heading or None, text, index in `docs` of the document it starts in)
     per chapter, split at h1/h2/h3."""
     chapters: list[tuple[str | None, str, int]] = []
     for i, item in enumerate(docs):
         extractor = _TextExtractor()
+=======
+def _chapters_by_headings(docs: list,
+                          css_transforms: dict[str, str] | None = None) -> list[tuple[str | None, str]]:
+    """(heading or None, text) per chapter, split at h1/h2/h3."""
+    chapters: list[tuple[str | None, str]] = []
+    for item in docs:
+        extractor = _TextExtractor(css_transforms=css_transforms)
+>>>>>>> Stashed changes
         extractor.feed(item.get_content().decode("utf-8", errors="replace"))
         for heading, text in extractor.sections:
             # A headingless section is either true front matter (no chapter
@@ -538,13 +656,19 @@ def parse_epub(path: Path) -> ParsedBook:
         raise IngestError(f"cannot read EPUB {path.name}: {exc}") from exc
 
     docs = [item for item in _spine_documents(book) if _is_chapter(item)]  # no nav docs
+<<<<<<< Updated upstream
     raw = _chapters_by_headings(docs)
     headed = sum(1 for title, _, _ in raw if title is not None)
+=======
+    css_transforms = _epub_css_transforms(book)
+    raw = _chapters_by_headings(docs, css_transforms=css_transforms)
+    headed = sum(1 for title, _ in raw if title is not None)
+>>>>>>> Stashed changes
     opf_dir, toc = read_toc(path)
     if toc:
         doc_paths = [posixpath.normpath(posixpath.join(opf_dir, d.file_name)).lstrip("/")
                      for d in docs]
-        by_toc = _chapters_by_toc(docs, doc_paths, toc)
+        by_toc = _chapters_by_toc(docs, doc_paths, toc, css_transforms=css_transforms)
         if by_toc is not None and headed * 2 < len(by_toc):
             raw = by_toc
 

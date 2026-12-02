@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { nav } from "../api";
-import { ACCOUNT_DELETE, AUTH, LOCAL_MODEL, PROVIDERS, SETTINGS, UI, USAGE } from "../messages";
+import { ACCOUNT_DELETE, AUTH, LOCAL_MODEL, LOGS, PROVIDERS, SETTINGS, UI, USAGE } from "../messages";
 import { openSettings, TAB_KEY } from "../settings";
 import { applyTheme } from "../theme";
 import { THEMES } from "../themes";
@@ -48,10 +48,23 @@ const quotaBody = { provider: "gemini", resets_at: "2026-11-08T08:00:00Z",
 
 const localModelBody = { active: { provider: "gemini", model: null, fast_model: null, base_url: null, source: "lore.toml" },
   saved: null, file: { provider: "gemini", model: null, fast_model: null, base_url: null }, default_base_url: "http://localhost:8080/v1" };
+const defaultLogs = [
+  { id: 3, created_at: "2026-11-29T20:10:00Z", level: "error", category: "epub", source: "upload",
+    message: "EPUB reading failed (encrypted): This book is protected by DRM",
+    detail: { code: "encrypted", filename: "secret.epub", kind: "epub" }, request_id: "req-epub-1" },
+  { id: 2, created_at: "2026-11-29T20:05:00Z", level: "error", category: "auth", source: "password",
+    message: "Password sign-in failed: invalid email or password",
+    detail: { code: "invalid_credentials" }, request_id: "req-auth-1" },
+  { id: 1, created_at: "2026-11-29T20:00:00Z", level: "info", category: "api", source: "ask",
+    message: "Question answered (420 ms)",
+    detail: { duration_ms: 420, calls: 2 }, request_id: "req-api-1" },
+];
 type Call = { url: string; method: string; body?: string };
 function serve({ role = "user", providers = [gemini, claude, row("openai")] as Info[], name = "Ada" as string | null,
-  usage = usageBody as Record<string, unknown>, hint = false, quota = quotaBody as Record<string, unknown> } = {}) {
+  usage = usageBody as Record<string, unknown>, hint = false, quota = quotaBody as Record<string, unknown>,
+  logs = defaultLogs } = {}) {
   const calls: Call[] = [];
+  let logRows = [...logs];
   let state = { active: providers.find((p) => p.active)?.provider ?? "gemini", providers, daily_token_cap: null,
     gemini_paid: providers.some((p) => p.provider === "gemini" && p.paid_tier), gemini_paid_hint: hint };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit = {}) => {
@@ -102,6 +115,23 @@ function serve({ role = "user", providers = [gemini, claude, row("openai")] as I
     if (url === "/api/mcp/check") return json(checkBody);
     if (url === "/api/quota") return json(quota);
     if (url === "/api/local-model") return json(localModelBody);
+    if (url.startsWith("/api/logs") && method === "GET") {
+      const sp = new URL(url, "http://localhost").searchParams;
+      const cat = sp.get("category");
+      const lvl = sp.get("level");
+      const q = (sp.get("q") ?? "").toLowerCase();
+      const filtered = logRows.filter((row) =>
+        (!cat || row.category === cat)
+        && (!lvl || row.level === lvl)
+        && (!q || row.message.toLowerCase().includes(q) || row.source.toLowerCase().includes(q) || (row.request_id ?? "").toLowerCase().includes(q)),
+      );
+      return json({ logs: filtered, has_more: false, scope: multiDoc && role !== "admin" ? "user" : "all" });
+    }
+    if (url === "/api/logs" && method === "DELETE") {
+      const cleared = logRows.length;
+      logRows = [];
+      return json({ cleared });
+    }
     return json({ ok: true });
   }));
   return calls;
@@ -175,10 +205,10 @@ test("Tab stays inside the dialog: past the last control to the first, and back"
 
 // ---- tabs per mode ------------------------------------------------------------------------------------------------
 
-test("local mode: Usage, AI providers (a local model), Appearance, Reading, MCP connector and Your data; no account tabs", async () => {
+test("local mode: Usage, AI providers (a local model), Appearance, Reading, MCP connector, Your data and Logs; no account tabs", async () => {
   const calls = serve();
   await openAt();
-  expect(tabNames()).toEqual(["Usage", "AI providers", "Appearance", "Reading", "MCP connector", "Your data"]);
+  expect(tabNames()).toEqual(["Usage", "AI providers", "Appearance", "Reading", "MCP connector", "Your data", "Logs"]);
   expect(calls.some((c) => c.url === "/api/me")).toBe(false);
 });
 
@@ -203,7 +233,7 @@ test("multi-user mode: Account and AI providers first; Admin only for admins", a
   markMulti();
   serve();
   await openAt();
-  await waitFor(() => expect(tabNames()).toEqual(["Account", "AI providers", "Usage", "Appearance", "Reading", "MCP connector", "Your data"]));
+  await waitFor(() => expect(tabNames()).toEqual(["Account", "AI providers", "Usage", "Appearance", "Reading", "MCP connector", "Your data", "Logs"]));
   expect(screen.getByRole("tab", { name: "Account" })).toHaveAttribute("aria-selected", "true");
 });
 
@@ -255,8 +285,8 @@ test("arrow keys move between tabs", async () => {
   expect(screen.getByRole("tab", { name: "AI providers" })).toHaveAttribute("aria-selected", "true");
   await waitFor(() => expect(screen.getByRole("tab", { name: "AI providers" })).toHaveFocus());
   await userEvent.keyboard("{End}");
-  expect(screen.getByRole("tab", { name: "Your data" })).toHaveAttribute("aria-selected", "true");
-  await waitFor(() => expect(screen.getByRole("tab", { name: "Your data" })).toHaveFocus());
+  expect(screen.getByRole("tab", { name: "Logs" })).toHaveAttribute("aria-selected", "true");
+  await waitFor(() => expect(screen.getByRole("tab", { name: "Logs" })).toHaveFocus());
   await userEvent.keyboard("{ArrowDown}");
   expect(screen.getByRole("tab", { name: "Usage" })).toHaveAttribute("aria-selected", "true");
 });
@@ -696,4 +726,33 @@ test("Usage (local): nothing spent yet today", async () => {
     ? new Response(JSON.stringify({ provider: "gemini", models: [], resets_at: "2026-11-08T08:00:00Z" })) : real(url, init)));
   await openAt("usage", { showInternals: true });
   expect(await screen.findByText(SETTINGS.geminiNoneYet)).toBeInTheDocument();
+});
+
+// ---- Logs ---------------------------------------------------------------------------------------------------------
+
+test("Logs: displays API, EPUB and login entries, filters by category and level, expands details, and clears logs", async () => {
+  const calls = serve();
+  await openAt("logs");
+  expect(await within(panel()).findByText(/EPUB reading failed/)).toBeInTheDocument();
+  expect(within(panel()).getByText(/Password sign-in failed/)).toBeInTheDocument();
+  expect(within(panel()).getByText(/Question answered/)).toBeInTheDocument();
+
+  // Filter by category (EPUB & books)
+  await userEvent.click(within(panel()).getByRole("button", { name: LOGS.categories.epub }));
+  await waitFor(() => expect(within(panel()).queryByText(/Question answered/)).toBeNull());
+  expect(within(panel()).getByText(/EPUB reading failed/)).toBeInTheDocument();
+
+  // Back to All and filter by Errors
+  await userEvent.click(within(panel()).getByRole("button", { name: LOGS.categories.all }));
+  await userEvent.selectOptions(within(panel()).getByLabelText(LOGS.levelLabel), "error");
+  await waitFor(() => expect(within(panel()).queryByText(/Question answered/)).toBeNull());
+  expect(within(panel()).getByText(/EPUB reading failed/)).toBeInTheDocument();
+  expect(within(panel()).getByText(/Password sign-in failed/)).toBeInTheDocument();
+
+  // Clear logs requires confirmation
+  await userEvent.click(within(panel()).getByRole("button", { name: LOGS.clear }));
+  expect(calls.some((c) => c.url === "/api/logs" && c.method === "DELETE")).toBe(false);
+  await userEvent.click(within(panel()).getByRole("button", { name: LOGS.clearConfirm }));
+  expect(calls.some((c) => c.url === "/api/logs" && c.method === "DELETE")).toBe(true);
+  expect(await within(panel()).findByText(LOGS.cleared(3))).toBeInTheDocument();
 });

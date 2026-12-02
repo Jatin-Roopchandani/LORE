@@ -124,6 +124,27 @@ def _edge_rows(kuzu, entity_id: str, books, other_id: str | None = None) -> list
     return out
 
 
+def _restore_quotes(conn, rows: list[dict]) -> None:
+    """Snap displayed quotes back to the exact verbatim text (case & punctuation)
+    from their source chunk in SQLite, so LLM-lowercased quotes never lose
+    book casing even on already-processed books."""
+    from lore.query.synthesize import verbatim_quote
+    ids = sorted({r["chunk_id"] for r in rows if r.get("chunk_id") and r.get("quote")})
+    if not ids:
+        return
+    marks = ",".join("?" for _ in ids)
+    texts = {
+        row[0]: row[1]
+        for row in conn.execute(f"SELECT id, text FROM chunks WHERE id IN ({marks})", ids)
+    }
+    for row in rows:
+        chunk_text = texts.get(row.get("chunk_id") or "")
+        if chunk_text and row.get("quote"):
+            exact = verbatim_quote(row["quote"], chunk_text)
+            if exact:
+                row["quote"] = exact
+
+
 def _evidence(row: dict) -> dict:
     return {"quote": row["quote"], "chunk_id": row["chunk_id"],
             "book_id": row["book_id"], "chapter": row["chapter"]}
@@ -193,6 +214,7 @@ def _shown_statements(stores, scope, entry, canonical_name: str, name: str) -> l
                 if visible.capped(books) else s.text)
         out.append({"aspect": s.aspect, "text": text, "quote": s.quote,
                     "chunk_id": s.chunk_id, "book_id": book_id, "chapter": chapter})
+    _restore_quotes(stores.conn, out)
     return out
 
 
@@ -448,6 +470,7 @@ def timeline(config: LoreConfig, entity_id: str, world: int | str | None = None,
                          "chunk_id": b.chunk_id, "book_id": b.book_id,
                          "chapter": b.chapter_seq, "others": others})
         ordered, note = _in_story_order(rows, book_rows(stores.conn))
+        _restore_quotes(stores.conn, ordered)
         return {"beats": [{
             "kind": r["kind"], "text": r["text"], "quote": r["quote"],
             "chunk_id": r["chunk_id"], "book_id": r["book_id"],
@@ -476,13 +499,15 @@ def relations(config: LoreConfig, entity_id: str, world: int | str | None = None
             grouped.setdefault(e["other"]["id"], []).append(e)
         ranked = sorted(grouped.values(), key=lambda g: (
             -len(g), g[0]["other"]["name"].casefold(), g[0]["other"]["id"]))
+        ev_by_group = [_distinct_evidence(g, EVIDENCE_PER_RELATION) for g in ranked]
+        _restore_quotes(stores.conn, [ev for group in ev_by_group for ev in group])
         return {"relations": [{
             "other": g[0]["other"],
             "predicates": _predicates(g),
-            "evidence": _distinct_evidence(g, EVIDENCE_PER_RELATION),
+            "evidence": ev,
             "first_chapter": _chapter_ref(g[0]),
             "last_chapter": _chapter_ref(g[-1]),
-        } for g in ranked], "order_note": note}
+        } for g, ev in zip(ranked, ev_by_group)], "order_note": note}
 
 
 # --- edge -------------------------------------------------------------------------
@@ -509,6 +534,7 @@ def edge(config: LoreConfig, a: str, b: str, world: int | str | None = None,
         raw = _edge_rows(stores.kuzu, ids[0], scopes[0].books,
                          other_id=ids[1]) if ids[0] != ids[1] else []
         ordered, note = _in_story_order(raw, book_rows(stores.conn))
+        _restore_quotes(stores.conn, ordered)
         # `direction` is relative to a: "out" is a -> b.
         statements = [{
             "subject": ends[ids[0] if r["direction"] == "out" else ids[1]],
@@ -695,9 +721,11 @@ def path(config: LoreConfig, a: str, b: str, world: int | str | None = None,
         for left, right in zip(found, found[1:]):
             ordered, _note = _in_story_order(
                 _edge_rows(stores.kuzu, left, scopes[0].books, other_id=right), books)
+            ev = _distinct_evidence(ordered, EVIDENCE_PER_HOP)
+            _restore_quotes(stores.conn, ev)
             hops.append({"from": left, "to": right,
                          "predicates": _predicates(ordered),
-                         "evidence": _distinct_evidence(ordered, EVIDENCE_PER_HOP)})
+                         "evidence": ev})
         return {"nodes": [info[i] for i in found], "hops": hops, "found": True,
                 "timed_out": False}
 

@@ -20,6 +20,12 @@ _CHARS_PER_TOKEN = 3.2
 _TRUNCATION_HINT_CHARS = MAX_OUTPUT_TOKENS * _CHARS_PER_TOKEN
 
 
+# Maximum texts sent in a single /api/embed request so large books (hundreds or
+# thousands of predicates/entities during `load`) don't exceed the per-request
+# read timeout on CPU-only Ollama.
+EMBED_BATCH_SIZE = 64
+
+
 class OllamaProvider:
     _embed_client: httpx.AsyncClient | None = None
 
@@ -67,6 +73,7 @@ class OllamaProvider:
                 )
             raise ProviderOutputError(message, raw_output=content) from exc
 
+<<<<<<< Updated upstream
     async def embed(self, texts: list[str], model: str) -> list[list[float]]:
         if self._embed_client is not None:
             # The stores' vectors are EMBED_DIM wide; a Matryoshka model
@@ -90,6 +97,33 @@ class OllamaProvider:
                     f"{model} returned {len(vector)} dimensions; LORE needs {EMBED_DIM}."
                     " Use a model that supports `dimensions`, or one that is"
                     f" {EMBED_DIM} wide.")
+=======
+    async def embed(
+        self,
+        texts: list[str],
+        model: str,
+        *,
+        batch_size: int = EMBED_BATCH_SIZE,
+    ) -> list[list[float]]:
+        if not texts:
+            return []
+        step = max(1, int(batch_size))
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), step):
+            batch = texts[start : start + step]
+            try:
+                response = await self._client.post(
+                    "/api/embed", json={"model": model, "input": batch}
+                )
+            except httpx.ReadTimeout as exc:
+                raise httpx.ReadTimeout(
+                    f"Ollama /api/embed timed out (model={model}, batch={len(batch)},"
+                    f" offset={start}/{len(texts)})",
+                    request=exc.request,
+                ) from exc
+            response.raise_for_status()
+            vectors.extend(response.json()["embeddings"])
+>>>>>>> Stashed changes
         return vectors
 
     async def healthy(self) -> bool:

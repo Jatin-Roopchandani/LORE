@@ -44,3 +44,8 @@ test("a quote does not match inside a longer word", () => {
   expect(spans[0]).toEqual({ text: "she said hello. ", mark: false });
   expect(spans[1]).toEqual({ text: "he said hello", mark: true });
 });
+
+test("preserves uppercase passage text and matches across French guillemets", () => {
+  const text = "Il cria : «\u00a0OH UN LOUP DANS LA FORÊT !\u00a0» devant tout le village.";
+  expect(marked(highlightQuote(text, "oh un loup dans la forêt !"))).toEqual(["OH UN LOUP DANS LA FORÊT !"]);
+});

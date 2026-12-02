@@ -1,7 +1,11 @@
 export interface Span { text: string; mark: boolean }
 
 // One-for-one character folds, so indexes in the folded text are indexes in the original.
-const fold = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-");
+const fold = (s: string) =>
+  s.toLowerCase()
+    .replace(/[‘’‚‹›]/g, "'")
+    .replace(/[“”„‟«»]/g, '"')
+    .replace(/[–—]/g, "-");
 const LETTER = /\p{L}/u;
 const WORD = /[\p{L}\p{N}_]/u;
 
@@ -38,8 +42,9 @@ function findWhole(hay: string, needle: string, from: number): [number, number] 
 }
 
 export function highlightQuote(text: string, quote: string): Span[] {
-  const norm = normalise(text);
-  const segments = quote.split(/\.\.\.|…/).map((s) => normalise(s).text)
+  const raw = text.normalize("NFC");
+  const norm = normalise(raw);
+  const segments = quote.normalize("NFC").split(/\.\.\.|…/).map((s) => normalise(s).text)
     .filter((s) => s.split(" ").filter((w) => WORD.test(w)).length >= 3);
   const ranges: [number, number][] = [];
   let from = 0;
@@ -47,14 +52,14 @@ export function highlightQuote(text: string, quote: string): Span[] {
     const r = findWhole(norm.text, seg, from);
     if (r) { ranges.push([norm.map[r[0]], norm.map[r[1] - 1] + 1]); from = r[1]; }
   }
-  if (!ranges.length) return [{ text, mark: false }];
+  if (!ranges.length) return [{ text: raw, mark: false }];
   const spans: Span[] = [];
   let at = 0;
   for (const [a, b] of ranges) {
-    if (a > at) spans.push({ text: text.slice(at, a), mark: false });
-    spans.push({ text: text.slice(a, b), mark: true });
+    if (a > at) spans.push({ text: raw.slice(at, a), mark: false });
+    spans.push({ text: raw.slice(a, b), mark: true });
     at = b;
   }
-  if (at < text.length) spans.push({ text: text.slice(at), mark: false });
+  if (at < raw.length) spans.push({ text: raw.slice(at), mark: false });
   return spans;
 }

@@ -241,6 +241,20 @@ def test_normalisation_forgives_quotes_dashes_whitespace_and_case_only() -> None
     ])
     kept, dropped = verify_claims(synthesis, (p,))
     assert [c.text for c in kept] == ["a", "b"] and dropped == []
+    # Surviving quotes are snapped to the passage's verbatim casing & punctuation.
+    assert kept[0].quote == "It’s a long—drawn affair,” said Holmes – quietly."
+    assert kept[1].quote == "It’s a long—drawn affair"
+
+    upper = Passage(n=1, chunk_id="b1:1:0", book_id="b1", chapter_seq=1,
+                    text="Il cria : « OH UN LOUP DANS LE BOIS ! » et s'enfuit.")
+    k_up, d_up = verify_claims(
+        Synthesis(can_answer=True, claims=[
+            Claim(text="Il a crié.", passage=1, quote="oh un loup dans le bois !"),
+        ]),
+        (upper,),
+    )
+    assert d_up == []
+    assert k_up[0].quote == "OH UN LOUP DANS LE BOIS !"
 
     one_word_changed = Claim(text="c", passage=1, quote="it's a short-drawn affair")
     no_punctuation = Claim(text="d", passage=1, quote="its a long drawn affair")

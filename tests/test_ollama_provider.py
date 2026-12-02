@@ -170,6 +170,7 @@ async def test_the_request_timeout_defaults_to_120s_and_is_configurable() -> Non
 
 
 @pytest.mark.asyncio
+<<<<<<< Updated upstream
 async def test_embed_uses_an_openai_compatible_server_when_set(monkeypatch) -> None:
     monkeypatch.setenv("LORE_EMBED_API_KEY", "sk-test")
     seen: list[httpx.Request] = []
@@ -203,3 +204,21 @@ async def test_embed_refuses_vectors_of_the_wrong_width() -> None:
     with pytest.raises(ValueError, match="m returned 1024 dimensions; LORE needs 768"):
         await provider.embed(["a"], model="m")
     await provider.aclose()
+=======
+async def test_embed_batches_large_inputs_and_preserves_order() -> None:
+    seen_batches: list[list[str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        batch = body["input"]
+        seen_batches.append(batch)
+        return httpx.Response(200, json={"embeddings": [[float(len(t))] for t in batch]})
+
+    provider = _provider_with(handler)
+    texts = [f"t{i}" for i in range(130)]
+    vectors = await provider.embed(texts, model="nomic-embed-text", batch_size=64)
+    assert [len(b) for b in seen_batches] == [64, 64, 2]
+    assert len(vectors) == 130
+    assert vectors[0] == [2.0] and vectors[-1] == [4.0]
+    assert await provider.embed([], model="nomic-embed-text") == []
+>>>>>>> Stashed changes

@@ -50,11 +50,12 @@ from python_multipart.multipart import MultipartParser, parse_options_header
 from starlette.requests import ClientDisconnect
 
 from lore import fs, library_lock
+from lore.central import logs as log_store
 from lore.config import LoreConfig
 from lore.db.sqlite import open_db
 from lore.ingest.sandbox import SandboxLimits
 from lore.ingest.upload_check import Limits, Refused, sniff
-from lore.tenancy import CurrentUser
+from lore.tenancy import LOCAL_USER_ID, CurrentUser
 from lore.web.limits import UPLOAD_FILE_BYTES, UPLOAD_PATH, TooLarge
 
 ENV_PER_DAY = "LORE_UPLOADS_PER_DAY"
@@ -266,6 +267,7 @@ class Registered:
     title: str
     world: dict
     filename: str
+    chunks_count: int = 0
 
 
 def _register(cfg: LoreConfig, part: Path, display: str, kind: str, book_id: str,
@@ -345,7 +347,8 @@ def _register(cfg: LoreConfig, part: Path, display: str, kind: str, book_id: str
         stored.unlink(missing_ok=True)
         raise
     return Registered(book_id, parsed.title,
-                      {"id": row[0], "name": row[1]} if row else None, display)
+                      {"id": row[0], "name": row[1]} if row else None, display,
+                      len(chunks))
 
 
 @dataclass
@@ -361,6 +364,8 @@ class UploadDeps:
     # Multi mode: at most N uploads parsed at once, across every user and web
     # process (lore.web.throttle); None: no cap.
     throttle: object | None = None
+    # Central session getter for writing EPUB/upload logs (works in local & multi).
+    log_sessions: Callable[[], object] | None = None
 
 
 def _book_count(cfg: LoreConfig) -> int:
@@ -499,6 +504,19 @@ def build_upload_router(deps: UploadDeps, gate: UploadGate | None = None) -> API
     router = APIRouter()
     gate = gate or UploadGate(deps)
 
+    def _log_upload(user: CurrentUser, level: str, message: str,
+                    detail: dict | None = None) -> None:
+        getter = deps.log_sessions or deps.central
+        if getter is None:
+            return
+        try:
+            sessions = getter()
+        except Exception:  # noqa: BLE001
+            return
+        uid = LOCAL_USER_ID if (user.is_local and not deps.multi) else user.id
+        log_store.record(sessions, level=level, category="epub", source="upload",
+                         message=message, detail=detail, user_id=uid)
+
     @router.post(UPLOAD_PATH)
     async def upload(request: Request):
         user = deps.current_user(request)
@@ -506,7 +524,10 @@ def build_upload_router(deps: UploadDeps, gate: UploadGate | None = None) -> API
         kind_header, options = parse_options_header(request.headers.get("content-type", ""))
         boundary = options.get(b"boundary")
         if kind_header != b"multipart/form-data" or not boundary or len(boundary) > 200:
+            _log_upload(user, "error", "Book upload failed (bad_upload): send the book as multipart/form-data",
+                        {"code": "bad_upload"})
             return _error(400, "bad_upload", "send the book as multipart/form-data")
+<<<<<<< Updated upstream
         return await gate.run(user, cfg, lambda: _receive(request, user, cfg, boundary))
 
     async def _receive(request: Request, user: CurrentUser, cfg: LoreConfig,
@@ -514,6 +535,46 @@ def build_upload_router(deps: UploadDeps, gate: UploadGate | None = None) -> API
         part = new_part(cfg)
         if isinstance(part, JSONResponse):
             return part
+=======
+        if deps.multi and (refused := deps.needs_key(user)) is not None:
+            _log_upload(user, "warning", "Book upload blocked: AI provider API key required",
+                        {"code": "key_required"})
+            return refused
+        with locks_guard:
+            lock = locks.setdefault(user.id, threading.Lock())
+        if not lock.acquire(blocking=False):
+            _log_upload(user, "warning", "Book upload blocked (busy): another upload is still in progress",
+                        {"code": "busy"})
+            return _error(409, "busy", "another upload is still in progress")
+        try:
+            # Shared for the whole upload, across processes: a book's delete
+            # (lore.book_delete) never runs while a book is being added.
+            with library_lock.hold(cfg.data_dir, exclusive=False):
+                if deps.multi:
+                    refused = await asyncio.to_thread(_quota_refusal, deps, user, cfg)
+                    if refused is not None:
+                        _log_upload(user, "warning", "Book upload refused by quota or library limit",
+                                    {"status": refused.status_code})
+                        return refused
+                return await _receive(request, user, cfg, boundary)
+        except library_lock.LibraryBusy:
+            _log_upload(user, "warning", "Book upload blocked (busy): a book is being deleted",
+                        {"code": "busy"})
+            return _error(409, "busy", "a book is being deleted; try again in a moment")
+        finally:
+            lock.release()
+
+    async def _receive(request: Request, user: CurrentUser, cfg: LoreConfig,
+                       boundary: bytes):
+        inbox = cfg.inbox_dir
+        inbox.mkdir(parents=True, exist_ok=True)
+        if not inbox.resolve().is_relative_to(cfg.data_dir.resolve()):
+            _log_upload(user, "error", "Book upload failed (server_error): the library's inbox is misplaced",
+                        {"code": "server_error"})
+            return _error(500, "server_error", "the library's inbox is misplaced")
+        _sweep(inbox)
+        part = inbox / f".upload-{uuid.uuid4().hex}.part"
+>>>>>>> Stashed changes
         form = _Form(boundary, part, deps.settings.max_file_bytes)
         try:
             try:
@@ -521,11 +582,19 @@ def build_upload_router(deps: UploadDeps, gate: UploadGate | None = None) -> API
                     form.write(chunk)
                 form.finish()
             except (TooLarge, _TooBig):
+                limit_mb = deps.settings.max_file_bytes // (1024 * 1024)
+                _log_upload(user, "error",
+                            f"Book upload failed (too_large): exceeds {limit_mb} MB limit",
+                            {"code": "too_large", "filename": form.filename, "limit_mb": limit_mb})
                 return _error(413, "too_large",
-                              f"a book can be at most {deps.settings.max_file_bytes // (1024 * 1024)} MB")
+                              f"a book can be at most {limit_mb} MB")
             except _Bad as exc:
+                _log_upload(user, "error", f"Book upload failed (bad_upload): {exc}",
+                            {"code": "bad_upload", "filename": form.filename})
                 return _error(400, "bad_upload", str(exc))
             except ClientDisconnect:
+                _log_upload(user, "warning", "Book upload interrupted by client disconnect",
+                            {"code": "bad_upload", "filename": form.filename})
                 return _error(400, "bad_upload", "the upload was interrupted")
             finally:
                 form.close()
@@ -533,11 +602,63 @@ def build_upload_router(deps: UploadDeps, gate: UploadGate | None = None) -> API
             suffix = Path(display).suffix.lower()
             kind = _KINDS.get(suffix)
             if kind is None or sniff(form.head) != kind:
+                _log_upload(user, "error",
+                            f"Book reading failed (not_a_book): '{display}' is not a valid EPUB or PDF",
+                            {"code": "not_a_book", "filename": display, "size_bytes": form.size})
                 return _error(400, "not_a_book", "only EPUB and PDF books can be added")
             if form.size == 0:
+                _log_upload(user, "error",
+                            f"Book reading failed (not_a_book): '{display}' is empty",
+                            {"code": "not_a_book", "filename": display, "kind": kind})
                 return _error(400, "not_a_book", "the file is empty")
+<<<<<<< Updated upstream
             return await add_received(deps, user, cfg, part, display, kind,
                                       form.hash.hexdigest()[:16], form.world)
+=======
+            book_id = form.hash.hexdigest()[:16]
+            parse_slot = None
+            if deps.throttle is not None:
+                parse_slot = await asyncio.to_thread(deps.throttle.start_parse)
+                if isinstance(parse_slot, JSONResponse):
+                    _log_upload(user, "warning",
+                                f"Book parsing throttled for '{display}'",
+                                {"code": "busy", "filename": display, "kind": kind})
+                    return parse_slot
+            try:
+                done = await asyncio.to_thread(
+                    _register, cfg, part, display, kind, book_id, form.world,
+                    deps.settings.checks, deps.settings.sandbox)
+            except _Duplicate as dup:
+                _log_upload(user, "warning",
+                            f"Book '{display}' is already in the library",
+                            {"code": "already_added", "book_id": dup.book_id,
+                             "filename": display, "kind": kind})
+                return _error(409, "already_added", "this book is already in your library",
+                              book_id=dup.book_id)
+            except Refused as exc:
+                _log_upload(user, "error",
+                            f"{kind.upper()} reading failed ({exc.code}): {exc.message}",
+                            {"code": exc.code, "filename": display, "kind": kind,
+                             "book_id": book_id, "size_bytes": form.size})
+                status = 400
+                return _error(status, exc.code, exc.message)
+            finally:
+                if parse_slot is not None:
+                    await asyncio.to_thread(deps.throttle.end_parse, parse_slot)
+            keep = True  # _register moved it to its stored name
+            if deps.multi:
+                await asyncio.to_thread(_record_added, deps, user)
+            processing = await asyncio.to_thread(deps.start, user, cfg, done.book_id)
+            _log_upload(user, "info",
+                        f"Read {kind.upper()} '{done.title}' ({done.chunks_count} passages)",
+                        {"book_id": done.book_id, "title": done.title, "filename": done.filename,
+                         "kind": kind, "chunks": done.chunks_count, "world": done.world,
+                         "processing_state": processing.get("state") if isinstance(processing, dict) else None})
+            return JSONResponse(
+                {"book_id": done.book_id, "title": done.title, "world": done.world,
+                 "filename": done.filename, "processing": processing},
+                status_code=202, headers={"Cache-Control": "no-store"})
+>>>>>>> Stashed changes
         finally:
             part.unlink(missing_ok=True)  # registered: renamed already
 

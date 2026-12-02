@@ -328,29 +328,29 @@ def verify_entry(raw: CodexAnswer, entity: CodexEntity, world_id: int,
     # One claim per (statement, passage): the matcher decides which passage
     # holds the quote.
     claims: list[Claim] = []
-    owner: dict[int, tuple[int, int]] = {}
     for si, item in enumerate(pending):
-        for pi, passage in enumerate(evidence.passages):
-            claim = Claim(text="", passage=passage.n, quote=item.quote)
-            owner[id(claim)] = (si, pi)
-            claims.append(claim)
+        for passage in evidence.passages:
+            claims.append(Claim(text=str(si), passage=passage.n, quote=item.quote))
     kept, _dropped = verify_claims(
         Synthesis(claims=claims, can_answer=True), evidence.passages)
-    pinned: dict[int, int] = {}
+    pinned: dict[int, tuple[int, str]] = {}
     for claim in kept:
-        si, pi = owner[id(claim)]
-        pinned[si] = min(pi, pinned.get(si, pi))
+        si = int(claim.text)
+        pi = claim.passage - 1
+        if si not in pinned or pi < pinned[si][0]:
+            pinned[si] = (pi, claim.quote)
 
-    chosen: list[tuple[int, int, int, StatementItem]] = []
+    chosen: list[tuple[int, int, int, StatementItem, str]] = []
     seen: set[tuple[str, str]] = set()
     for si, item in enumerate(pending):
         if si not in pinned:
             continue
-        key = (item.aspect, _normalise(item.quote))
+        pi, exact_quote = pinned[si]
+        key = (item.aspect, _normalise(exact_quote))
         if key in seen:
             continue
         seen.add(key)
-        chosen.append((ASPECTS.index(item.aspect), pinned[si], si, item))
+        chosen.append((ASPECTS.index(item.aspect), pi, si, item, exact_quote))
     chosen.sort(key=lambda t: t[:3])
     asked = {id(item) for item in offered[:len(raw.identity)]}  # the identity items
     identity = sorted(sorted((c for c in chosen if c[3].aspect == "identity"),
@@ -359,9 +359,9 @@ def verify_entry(raw: CodexAnswer, entity: CodexEntity, world_id: int,
     others = [c for c in chosen if c[3].aspect != "identity"][:max(evidence.cap, 0)]
     statements = tuple(
         Statement(aspect=item.aspect, text=" ".join(item.text.split()),
-                  quote=item.quote.strip(),
+                  quote=exact_quote,
                   chunk_id=evidence.passages[pi].chunk_id)
-        for _a, pi, _s, item in identity + others)
+        for _a, pi, _s, item, exact_quote in identity + others)
     if not statements:
         return None
     summary = " ".join(raw.summary.split())[:MAX_SUMMARY_CHARS].rstrip()
