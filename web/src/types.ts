@@ -300,6 +300,7 @@ export interface PasswordLink { code: string; link: string; expires_at: string }
 export interface SignedIn { ok: true; redirect: string }
 export interface NewPerson { user: AdminUser; link?: PasswordLink }
 
+<<<<<<< Updated upstream
 // KOReader progress sync (lore/web/kosync.py). Pull only: LORE reads the sync server's position, never writes it.
 // `linked`: the server has progress for the book; `not_found`: it has nothing under the book's id (not opened on
 // the e-reader yet, or another copy of the file); `unhashable`: LORE has no original file to work the id out from.
@@ -315,3 +316,23 @@ export interface KosyncState { configured: boolean; hosted: boolean; settings: K
   // Sync now only: the books it moved, and an error in plain words.
   moved?: { id: string; title: string; state: ProgressState; chapter: number }[]; sync_error?: string | null }
 export interface KosyncBody { base_url?: string; username?: string; password?: string; mode?: KosyncMode; hash_method?: KosyncHash }
+=======
+// Application logs (Settings -> Logs, GET /api/logs).
+export type LogLevel = "info" | "warning" | "error";
+export type LogCategory = "api" | "epub" | "auth" | "system";
+export interface AppLogEntry {
+  id: number;
+  created_at: string;
+  level: LogLevel;
+  category: LogCategory;
+  source: string;
+  message: string;
+  detail: Record<string, unknown> | null;
+  request_id: string | null;
+}
+export interface LogsResponse {
+  logs: AppLogEntry[];
+  has_more: boolean;
+  scope: "all" | "user";
+}
+>>>>>>> Stashed changes

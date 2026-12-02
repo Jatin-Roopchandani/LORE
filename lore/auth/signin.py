@@ -28,6 +28,7 @@ from lore.auth.mailer import MailError, sign_in_message
 from lore.auth.providers import ProviderError
 from lore.auth.sessions import LIFETIME, create_session, delete_session
 from lore.auth.tokens import csrf_token, hash_token, new_token, same
+from lore.central import logs as log_store
 from lore.central.models import LoginToken
 
 log = logging.getLogger("lore.auth")
@@ -77,8 +78,12 @@ def build_signin_router(ctx: AuthContext) -> APIRouter:
     flow = URLSafeTimedSerializer(settings.session_secret, salt=_FLOW_SALT)
     magic = URLSafeTimedSerializer(settings.session_secret, salt=_MAGIC_SALT)
 
-    def fail(code: str, *, clear_flow: bool = True) -> RedirectResponse:
+    def fail(code: str, *, clear_flow: bool = True, source: str = "signin",
+             detail: dict | None = None) -> RedirectResponse:
         assert code in _SIGNIN_ERRORS
+        log_store.record(ctx.sessions, level="error", category="auth", source=source,
+                         message=f"Sign-in failed ({code})",
+                         detail={"code": code, **(detail or {})}, now=ctx.now())
         extra = cleared_headers(settings, FLOW_COOKIE) if clear_flow else []
         return _redirect(f"/signin?error={code}", extra)
 
@@ -86,12 +91,15 @@ def build_signin_router(ctx: AuthContext) -> APIRouter:
         extra = cleared_headers(settings, FLOW_COOKIE) if clear_flow else []
         return _redirect("/waitlist", extra)
 
-    def finish(request: Request, db, user_id: str) -> RedirectResponse:
+    def finish(request: Request, db, user_id: str, *, provider: str = "signin") -> RedirectResponse:
         """A fresh session for the user (any old one for this browser goes, so
         a session id planted before sign-in is never promoted), then /app, or
         the MCP consent page that sent them to sign in (lore.auth.next)."""
         delete_session(db, request.cookies.get(SESSION_COOKIE))
         token = create_session(db, user_id, ctx.now(), request.headers.get("user-agent"))
+        log_store.write_row(db, level="info", category="auth", source=provider,
+                            message=f"Signed in via {provider}",
+                            detail={"provider": provider}, user_id=user_id, now=ctx.now())
         db.commit()
         csrf = csrf_token(settings.csrf_secret, token)
         target = next_page.take(request, settings)
@@ -160,33 +168,39 @@ def build_signin_router(ctx: AuthContext) -> APIRouter:
             if data["p"] != provider or not isinstance(expected, str):
                 raise BadSignature("flow is for another provider")
         except (BadSignature, KeyError, TypeError):
-            return fail("oauth_failed")
+            return fail("oauth_failed", source=f"oauth:{provider}",
+                        detail={"provider": provider, "reason": "invalid_flow_cookie"})
         if not state or not same(state, expected):
-            return fail("oauth_failed")
+            return fail("oauth_failed", source=f"oauth:{provider}",
+                        detail={"provider": provider, "reason": "state_mismatch"})
         if error or not code:
-            return fail("oauth_denied")
+            return fail("oauth_denied", source=f"oauth:{provider}",
+                        detail={"provider": provider, "provider_error": error})
         try:
             profile = prov.fetch_profile(
                 code=code, code_verifier=verifier,
                 redirect_uri=f"{settings.origin}/auth/{provider}/callback")
         except ProviderError as exc:
             log.warning("oauth: %s", exc)  # the type only; see providers.py
-            return fail("oauth_failed")
+            return fail("oauth_failed", source=f"oauth:{provider}",
+                        detail={"provider": provider, "reason": str(exc)})
         email = accounts.normalize_email(profile.email)
         # Only a verified email signs anyone in: an unverified one could be
         # somebody else's address, and email is how accounts are linked.
         if not (profile.email_verified and email and profile.subject):
-            return fail("email_unverified")
+            return fail("email_unverified", source=f"oauth:{provider}",
+                        detail={"provider": provider})
         invite = accounts.clean_invite(data.get("i"))
         with ctx.sessions() as db:
             result = sign_in(db, provider, profile.subject, email, profile.name,
                              hash_token(invite) if invite else None)
             if result.outcome is Outcome.OK:
-                return finish(request, db, result.user_id)
+                return finish(request, db, result.user_id, provider=provider)
             db.rollback()
         if result.outcome is Outcome.NEEDS_INVITE:
             return waitlist()
-        return fail("account_disabled")
+        return fail("account_disabled", source=f"oauth:{provider}",
+                    detail={"provider": provider})
 
     # --- magic links ---------------------------------------------------
 
@@ -196,6 +210,9 @@ def build_signin_router(ctx: AuthContext) -> APIRouter:
             ctx.mailer.send(to=email, subject=subject, text=text, html=html)
         except MailError as exc:
             log.warning("sign-in email not sent: %s", exc)
+            log_store.record(ctx.sessions, level="error", category="auth", source="email",
+                             message=f"Sign-in email failed to send: {exc}",
+                             detail={"code": "mail_failed"}, now=ctx.now())
 
     @router.post("/auth/email", status_code=202)
     def email(body: EmailBody, request: Request, background: BackgroundTasks):
@@ -204,6 +221,9 @@ def build_signin_router(ctx: AuthContext) -> APIRouter:
         the body nor the timing tells a caller whether it exists."""
         address = accounts.normalize_email(body.email)
         if address is None:
+            log_store.record(ctx.sessions, level="warning", category="auth", source="email",
+                             message="Magic-link sign-in rejected: invalid email address",
+                             detail={"code": "invalid_email"}, now=ctx.now())
             return JSONResponse({"error": {"code": "invalid_email",
                                            "message": "that does not look like an email address"}},
                                 status_code=400)
@@ -216,6 +236,9 @@ def build_signin_router(ctx: AuthContext) -> APIRouter:
                   and ratelimit.allow(db, "email", address, EMAIL_PER_HOUR, now))
             if not ok:
                 db.commit()  # keep the hit that was counted
+                log_store.record(ctx.sessions, level="warning", category="auth", source="email",
+                                 message="Magic-link sign-in rate limited",
+                                 detail={"code": "rate_limited"}, now=now)
                 return JSONResponse(
                     {"error": {"code": "rate_limited",
                                "message": "too many requests; try again later"}},
@@ -249,7 +272,8 @@ def build_signin_router(ctx: AuthContext) -> APIRouter:
         try:
             raw = magic.loads(token, max_age=MAGIC_MAX_AGE)
         except BadSignature:  # tampered, or older than MAGIC_MAX_AGE
-            return fail("link_invalid", clear_flow=False)
+            return fail("link_invalid", clear_flow=False, source="email",
+                        detail={"reason": "bad_signature_or_expired"})
         now = ctx.now()
         with ctx.sessions() as db:
             # Single use, atomically: of two requests with one link, one wins.
@@ -260,16 +284,17 @@ def build_signin_router(ctx: AuthContext) -> APIRouter:
                 .values(used_at=now))
             if claimed.rowcount != 1:
                 db.rollback()
-                return fail("link_invalid", clear_flow=False)
+                return fail("link_invalid", clear_flow=False, source="email",
+                            detail={"reason": "already_used_or_expired"})
             row = db.get(LoginToken, hash_token(raw))
             email_, invite_hash = row.email, row.invite_hash
             db.commit()  # the token is spent from here, whatever follows
             result = sign_in(db, "email", email_, email_, None, invite_hash)
             if result.outcome is Outcome.OK:
-                return finish(request, db, result.user_id)
+                return finish(request, db, result.user_id, provider="email")
             db.rollback()
         if result.outcome is Outcome.NEEDS_INVITE:
             return waitlist(clear_flow=False)
-        return fail("account_disabled", clear_flow=False)
+        return fail("account_disabled", clear_flow=False, source="email")
 
     return router

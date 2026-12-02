@@ -15,6 +15,7 @@ from lore.auth.sessions import LIFETIME, delete_session
 from lore.auth.tokens import csrf_token, same
 from lore.auth.admin import build_admin_router
 from lore.auth.signin import build_signin_router
+from lore.central import logs as log_store
 from lore.central.models import Identity, User
 
 
@@ -29,8 +30,12 @@ def build_router(ctx: AuthContext) -> APIRouter:
         """Delete the session row and clear the cookies. CSRF-protected like
         every other POST (the guard in create_app), so a page cannot sign
         someone out."""
+        user = session_user(request)
         with ctx.sessions() as db:
             delete_session(db, request.cookies.get(SESSION_COOKIE))
+            if user is not None:
+                log_store.write_row(db, level="info", category="auth", source="session",
+                                    message="Signed out", user_id=user.id, now=ctx.now())
             db.commit()
         response = JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
         for name, value in cleared_headers(settings):

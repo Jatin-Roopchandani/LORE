@@ -935,7 +935,7 @@ export const SETTINGS = {
   tabsLabel: "Settings sections",
   tabs: {
     account: "Account", providers: "AI providers", usage: "Usage", appearance: "Appearance", reading: "Reading",
-    mcp: "MCP connector", data: "Your data", admin: "Admin",
+    mcp: "MCP connector", data: "Your data", logs: "Logs", admin: "Admin",
   } as Record<string, string>,
   leads: {
     account: "Who you are, how you sign in, and where you're signed in.",
@@ -947,6 +947,7 @@ export const SETTINGS = {
     mcp: "Use your LORE library from Claude Desktop, Claude Code or any MCP client.",
     data: "Take your data with you, or delete it.",
     dataLocal: "Your library is on this computer. Here's where, and how to back it up.",
+    logs: "Recent API results, EPUB reading and processing events, sign-in activity, and errors.",
     admin: "Waitlist, invites, users and reports.",
   } as Record<string, string>,
   // Account
@@ -1084,6 +1085,52 @@ export const SETTINGS = {
   openTab: (tab: string) => `Open ${tab} in Settings`,
   adminHint: "Opens in this tab.",
 };
+
+// Settings -> Logs: recent API results/errors, EPUB reading & processing, login/auth, and system logs.
+export const LOGS = localized("LOGS", {
+  categoryLabel: "Category",
+  levelLabel: "Level",
+  searchLabel: "Filter logs",
+  searchPlaceholder: "Search message, source or request ID…",
+  categories: {
+    all: "All",
+    api: "API",
+    epub: "EPUB & books",
+    auth: "Login",
+    system: "System",
+  } as Record<string, string>,
+  levels: {
+    all: "All levels",
+    error: "Errors",
+    warning: "Warnings",
+    info: "Info",
+  } as Record<string, string>,
+  badges: {
+    error: "Error",
+    warning: "Warn",
+    info: "Info",
+  } as Record<string, string>,
+  refresh: "Refresh",
+  refreshing: "Refreshing…",
+  autoRefresh: "Auto-refresh",
+  copyAll: "Copy logs",
+  copied: "Copied",
+  clear: "Clear logs",
+  clearConfirm: "Yes, clear",
+  cancel: "Cancel",
+  cleared: (n: number) => (n === 1 ? "Cleared 1 log entry." : `Cleared ${n} log entries.`),
+  clearFailed: "Logs couldn't be cleared. Try again.",
+  loadFailed: "Logs couldn't be loaded. Try again.",
+  loading: "Loading logs…",
+  empty: "No log entries yet.",
+  emptyFiltered: "No log entries match these filters.",
+  loadMore: "Load older logs",
+  details: "Details",
+  requestId: "Request ID",
+  scopeUser: "Showing logs for your account only.",
+  scopeAll: "Showing server logs across all activity.",
+  count: (n: number) => (n === 1 ? "1 entry" : `${formatNumber(n)} entries`),
+});
 
 // A friendly server error carries a reference the user can quote.
 export const reference = (id?: string) => (id ? ` Reference: ${id}` : "");

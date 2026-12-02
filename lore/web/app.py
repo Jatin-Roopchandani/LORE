@@ -41,6 +41,7 @@ from lore.central import queue
 from lore.central.db import database_url, make_engine, make_session_factory
 from lore.central.db import upgrade as upgrade_central
 from lore.central import history as history_store
+from lore.central import logs as log_store
 from lore.central import traces as trace_store
 from lore.central.history import ensure_user
 from lore.central.models import KIND_MOVE, KIND_PROCESS
@@ -72,6 +73,7 @@ from lore.web.classics import ClassicsService, build_classics_router, gutenberg_
 from lore.web.upload import UploadDeps, UploadGate, UploadSettings, build_upload_router
 from lore.web.request_id import RequestId
 from lore.web.history import build_history_router, history_turns, record_answer
+from lore.web.logs import ApiLogMiddleware, build_logs_router, install_log_handler
 from lore.worlds import (
     WorldError, books_in, create_world, delete_world, get_world, list_worlds,
     rename_world,
@@ -492,7 +494,9 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
     base = config
 
     def current_user(request: Request) -> CurrentUser:
-        return resolver(request)
+        user = resolver(request)
+        request.state.lore_user = user
+        return user
 
     def library_of(user: CurrentUser) -> LoreConfig:
         """The one place a user becomes a library: their own config."""
@@ -540,7 +544,9 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
         local central database is first opened. Never fatal."""
         try:
             with sessions[0]() as session:
-                trace_store.purge_expired(session, datetime.now(timezone.utc))
+                now_ = datetime.now(timezone.utc)
+                trace_store.purge_expired(session, now_)
+                log_store.prune(session, now=now_)
                 session.commit()
         except Exception:  # noqa: BLE001
             logging.getLogger(__name__).exception("purging expired traces failed")
@@ -589,6 +595,9 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
     api.include_router(build_history_router(
         central, central_user, lambda: datetime.now(timezone.utc),
         report_limit=throttle.report if throttle is not None else None))
+    api.include_router(build_logs_router(
+        central, current_user, multi=multi, auth_ctx=auth_ctx))
+    install_log_handler(central, default_user=None if multi else LOCAL_USER_ID)
     from lore.web.export import build_export_router
     api.include_router(build_export_router(central, central_user, user_config))
 
@@ -907,12 +916,34 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
 
     def _process(config: LoreConfig, book_id: str,
                  move_world: int | None = None) -> None:
+        job = None
         try:  # its own connection, in another thread
-            runner.run_claimed(config, book_id, move_world, now_utc,
-                               make_stages=make_stages,
-                               make_move_stages=make_move_stages)
+            job = runner.run_claimed(config, book_id, move_world, now_utc,
+                                     make_stages=make_stages,
+                                     make_move_stages=make_move_stages)
         finally:
             runner_slot.release()
+        if job is not None:
+            detail = {
+                "book_id": book_id, "stage": job.stage, "state": job.state,
+                "done": job.done_items, "total": job.total_items,
+                "stopped_reason": job.stopped_reason,
+            }
+            if job.state == jobs.FAILED:
+                level = "error"
+                msg = f"Book processing failed at stage '{job.stage}': {job.stopped_reason or 'unknown error'}"
+            elif job.state == jobs.DONE:
+                level = "info"
+                msg = f"Finished processing book {book_id}"
+            else:
+                level = "warning"
+                msg = f"Book processing paused at stage '{job.stage}': {job.stopped_reason or job.state}"
+            try:
+                log_store.record(central(), level=level, category="epub",
+                                 source="processing", message=msg, detail=detail,
+                                 user_id=LOCAL_USER_ID)
+            except Exception:  # noqa: BLE001
+                pass
 
     @api.post("/api/books/{book_id}/continue", status_code=202)
     def continue_book(book_id: str, config: LoreConfig = Depends(user_config),
@@ -1246,6 +1277,7 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
         multi=multi, current_user=current_user, library_of=library_of,
         needs_key=needs_key, central=lambda: sessions[0], start=start_processing,
         now=auth_ctx.now if auth_ctx is not None else (lambda: datetime.now(timezone.utc)),
+<<<<<<< Updated upstream
         settings=upload_settings or UploadSettings.from_env(), throttle=throttle)
     # One gate for every way of adding a book: an upload and a free classic
     # wait for each other and share the quotas.
@@ -1254,6 +1286,10 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
     api.include_router(build_classics_router(upload_deps, add_gate, ClassicsService(
         classics_settings or ClassicsSettings.from_config(base), base.data_dir,
         classics_transport)))
+=======
+        settings=upload_settings or UploadSettings.from_env(), throttle=throttle,
+        log_sessions=central)))
+>>>>>>> Stashed changes
 
     @api.get("/api/worlds")
     def worlds(config: LoreConfig = Depends(user_config)):
@@ -1618,6 +1654,36 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
                 trace_store.save(session, trace, user_id=owner, question=body.question,
                                  world=body.world, depth=body.depth, chat_id=chat_id,
                                  message_id=message_id, now=now)
+                timings = trace.timings()
+                ask_detail: dict = {
+                    "question": body.question[:200],
+                    "world": body.world,
+                    "depth": body.depth,
+                    "duration_ms": timings.get("total_ms"),
+                    "calls": len(trace.calls),
+                    "model_usage": trace.model_usage(),
+                }
+                if error is not None:
+                    code = str(error.get("code") or "error")
+                    err_msg = str(error.get("message") or "")
+                    ask_detail["code"] = code
+                    if trace.error:
+                        ask_detail["error"] = trace.error
+                    lvl = "warning" if code in ("stopped", "cancelled", "busy", "rate_limited") else "error"
+                    summary = f"Question failed ({code}): {err_msg}" if err_msg else f"Question failed ({code})"
+                else:
+                    lvl = "info"
+                    if isinstance(result, dict):
+                        ask_detail["mode"] = result.get("mode")
+                        ask_detail["claims"] = len(result.get("claims") or [])
+                        if isinstance(result.get("answer"), str):
+                            ask_detail["answer_preview"] = result["answer"][:200]
+                    dur = timings.get("total_ms")
+                    summary = f"Question answered ({dur} ms)" if dur is not None else "Question answered"
+                log_store.write_row(
+                    session, level=lvl, category="api", source="ask",
+                    message=summary, detail=ask_detail, user_id=owner,
+                    request_id=trace.request_id, now=now)
                 session.commit()
             return out
 
@@ -1857,6 +1923,7 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
     api.add_middleware(BodyLimit)
     if multi:  # friendly errors with the request id, never a traceback
         api.add_middleware(friendly.PublicErrors)
+    api.add_middleware(ApiLogMiddleware, central_getter=central, multi=multi)
     api.add_middleware(RequestId)
 
     hosts, origins = allowed_hosts(host, port), allowed_origins(host, port, dev)

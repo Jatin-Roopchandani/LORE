@@ -236,9 +236,10 @@ class Worker:
             return 0
         self._purged_at = now
         try:
-            from lore.central import traces
+            from lore.central import logs as log_store, traces
             with self.sessions() as session:
                 gone = traces.purge_expired(session, now)
+                log_store.prune(session, now=now)
                 session.commit()
             return gone
         except Exception:  # noqa: BLE001
@@ -306,7 +307,32 @@ class Worker:
                                     error=result.error, now=self._clock()):
                     log.warning("job %s: claim was lost before it finished", job.id)
         finally:
+            self._log_outcome(job, result)
             self._finish_deletion(job.user_id)
+
+    def _log_outcome(self, job: Job, result: Outcome) -> None:
+        from lore.central import logs as log_store
+        if result.failed:
+            level = "error"
+            msg = f"Book processing failed ({job.book_id}): {result.error or result.outcome}"
+        elif result.paused or result.requeue:
+            level = "warning"
+            msg = f"Book processing paused ({job.book_id}): {result.error or result.outcome}"
+        else:
+            level = "info"
+            msg = f"Book processing finished ({job.book_id}, {result.outcome})"
+        log_store.record(
+            self.sessions,
+            level=level,
+            category="epub",
+            source="worker",
+            message=msg,
+            detail={"job_id": job.id, "book_id": job.book_id, "kind": job.kind,
+                    "outcome": result.outcome, "error": result.error,
+                    "requeued": result.requeue, "paused": result.paused},
+            user_id=job.user_id,
+            now=self._clock(),
+        )
 
     def _finish_deletion(self, user_id: str) -> None:
         """An account deleted while this job ran left its library for us

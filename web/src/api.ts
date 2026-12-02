@@ -1,4 +1,8 @@
+<<<<<<< Updated upstream
 import type { ClassicFetchState, ClassicFetching, ClassicsResults, ClassicsStatus, UploadError, UploadResult, NewPerson, PasswordLink, ServerProvider, ServerProviderId, SignedIn, AdminEvent, LocalModelState, LocalModelTest, SampleAdded, AdminReport, AdminUser, ApiError, TraceRecord, AskEvent, AuthProviders, KeySaved, KeyStatus, Me, ProcessEstimate, ProviderId, ProvidersState, UsageSummary, NewInvite, UsageToday, WaitlistEntry, Depth, Book, EdgeDetail, EntityCardData, KosyncBody, KosyncState,
+=======
+import type { NewPerson, PasswordLink, ServerProvider, ServerProviderId, SignedIn, AdminEvent, LocalModelState, LocalModelTest, SampleAdded, AdminReport, AdminUser, ApiError, LogsResponse, LogCategory, LogLevel, TraceRecord, AskEvent, AuthProviders, KeySaved, KeyStatus, Me, ProcessEstimate, ProviderId, ProvidersState, UsageSummary, NewInvite, UsageToday, WaitlistEntry, Depth, Book, EdgeDetail, EntityCardData,
+>>>>>>> Stashed changes
   BookDeleted, EntityIntro, EntityKind, EntityProfile, LibraryStatus, McpInfo, McpCheck, McpConnection, McpHosted, McpToken, McpTokenMade, ConsentInfo, DeviceSession, MoveResult, PassageText, PathResult, Quota, ReadingPositionBody, ReadingPositionData, Relations,
   SearchHit, SubgraphData, Timeline, World, WorldRef } from "./types";
 
@@ -219,6 +223,17 @@ export const api = {
   consent: (req: string) => getJson<ConsentInfo>(`/api/oauth/consent?req=${encodeURIComponent(req)}`, true),
   decideConsent: (req: string, approve: boolean) => sendJson<{ redirect: string }>("POST", "/api/oauth/consent", { req, approve }, true),
   settings: () => getJson<{ show_internals: boolean }>("/api/settings"),
+  logs: (params?: { category?: LogCategory | "all"; level?: LogLevel | "all"; q?: string; limit?: number; before?: number }) => {
+    const sp = new URLSearchParams();
+    if (params?.category && params.category !== "all") sp.set("category", params.category);
+    if (params?.level && params.level !== "all") sp.set("level", params.level);
+    if (params?.q?.trim()) sp.set("q", params.q.trim());
+    if (params?.limit) sp.set("limit", String(params.limit));
+    if (params?.before) sp.set("before", String(params.before));
+    const qs = sp.toString();
+    return getJson<LogsResponse>(qs ? `/api/logs?${qs}` : "/api/logs", true);
+  },
+  clearLogs: () => sendJson<{ cleared: number }>("DELETE", "/api/logs", undefined, true),
 };
 
 // Sign-in, the waitlist and the admin page (multi-user mode). The server answers a failed call with

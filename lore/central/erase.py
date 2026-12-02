@@ -34,9 +34,15 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from lore.auth import ratelimit
 from lore.central.models import (
+<<<<<<< Updated upstream
     CLAIMED, QUEUED, AdminEvent, ApiKey, AuthSession, Chat, Identity, InflightSlot, Invite,
     Job, KosyncAccount, LoginToken, McpToken, Message, OAuthCode, OAuthGrant, OAuthToken,
     RateHit, Report, Trace, Usage, User, Waitlist,
+=======
+    CLAIMED, QUEUED, AdminEvent, ApiKey, AppLog, AuthSession, Chat, Identity, InflightSlot, Invite,
+    Job, LoginToken, McpToken, Message, OAuthCode, OAuthGrant, OAuthToken, RateHit, Report,
+    Trace, Usage, User, Waitlist,
+>>>>>>> Stashed changes
 )
 from lore.tenancy import validate_user_id
 
@@ -118,6 +124,7 @@ def erase_user(sessions: sessionmaker[Session], root: Path, user_id: str, *,
 
         chats = sa.select(Chat.id).where(Chat.user_id == user_id)
         gone("traces", sa.delete(Trace).where(Trace.user_id == user_id))
+        gone("app_logs", sa.delete(AppLog).where(AppLog.user_id == user_id))
         gone("messages", sa.delete(Message).where(Message.chat_id.in_(chats)))
         gone("chats", sa.delete(Chat).where(Chat.user_id == user_id))
         gone("reports", sa.delete(Report).where(Report.user_id == user_id))

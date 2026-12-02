@@ -45,6 +45,7 @@ from lore.auth.passwords import PasswordPolicyError, check_policy, hash_password
 from lore.auth.sessions import LIFETIME, create_session, delete_session, delete_user_sessions
 from lore.auth.signin import client_ip
 from lore.auth.tokens import csrf_token, hash_token
+from lore.central import logs as log_store
 from lore.central.models import AuthSession, Invite, User
 
 log = logging.getLogger("lore.auth")
@@ -87,11 +88,14 @@ def build_selfhost_router(ctx: AuthContext, key_service, *, transport=None) -> A
     settings = ctx.settings
     require_admin = make_require_admin(ctx)
 
-    def signed_in(request: Request, db, user_id: str, status: int = 200) -> JSONResponse:
+    def signed_in(request: Request, db, user_id: str, status: int = 200,
+                  *, source: str = "password", message: str = "Signed in with password") -> JSONResponse:
         """A fresh session for the user (any old one for this browser goes),
         and where the page should go next."""
         delete_session(db, request.cookies.get(SESSION_COOKIE))
         token = create_session(db, user_id, ctx.now(), request.headers.get("user-agent"))
+        log_store.write_row(db, level="info", category="auth", source=source,
+                            message=message, user_id=user_id, now=ctx.now())
         db.commit()
         target = next_page.take(request, settings) or "/app"
         response = JSONResponse({"ok": True, "redirect": target}, status_code=status,
@@ -136,6 +140,9 @@ def build_selfhost_router(ctx: AuthContext, key_service, *, transport=None) -> A
             return _error(429, "rate_limited", "Too many tries. Wait a while and try again.",
                           **{"Retry-After": "900"})
         if not setup_code_matches(ctx.data_root, body.get("code")):
+            log_store.record(ctx.sessions, level="error", category="auth", source="setup",
+                             message="First-run setup failed: invalid setup code",
+                             detail={"code": "setup_code"}, now=now)
             return _error(403, "setup_code", SETUP_CODE_HELP)
         email = accounts.normalize_email(body.get("email"))
         if email is None:
@@ -155,7 +162,8 @@ def build_selfhost_router(ctx: AuthContext, key_service, *, transport=None) -> A
         log.info("first-run setup: the admin account was created")
         with ctx.sessions() as db:
             log_event(db, admin, "setup", admin, now=now)
-            return signed_in(request, db, admin, status=201)
+            return signed_in(request, db, admin, status=201, source="setup",
+                             message="Admin account created and signed in")
 
     # --- signing in ----------------------------------------------------------
 
@@ -173,6 +181,9 @@ def build_selfhost_router(ctx: AuthContext, key_service, *, transport=None) -> A
                                      window=EMAIL_WINDOW)
             db.commit()  # every attempt counts, the refused one too
             if not ok:
+                log_store.record(ctx.sessions, level="warning", category="auth", source="password",
+                                 message="Password sign-in rate limited",
+                                 detail={"code": "rate_limited"}, now=now)
                 return _error(429, "rate_limited",
                               "Too many tries. Wait a few minutes and try again.",
                               **{"Retry-After": "900"})
@@ -180,6 +191,13 @@ def build_selfhost_router(ctx: AuthContext, key_service, *, transport=None) -> A
             # The same work and the same answer whether or not the account exists.
             good = verify_password(user.password_hash if user else None, password)
             if not good or user is None or user.status != "active":
+                disabled = bool(user is not None and user.status != "active")
+                log_store.record(
+                    ctx.sessions, level="error", category="auth", source="password",
+                    message="Password sign-in failed: account disabled" if disabled
+                            else "Password sign-in failed: invalid email or password",
+                    detail={"code": INVALID["code"], "account_disabled": disabled},
+                    user_id=user.id if user is not None else None, now=now)
                 return _error(401, INVALID["code"], INVALID["message"])
             return signed_in(request, db, user.id)
 
@@ -224,6 +242,9 @@ def build_selfhost_router(ctx: AuthContext, key_service, *, transport=None) -> A
         with ctx.sessions() as db:
             found = link_target(db, body.get("code"))
             if found is None:
+                log_store.record(ctx.sessions, level="error", category="auth", source="password_link",
+                                 message="Set-password link failed: expired or already used",
+                                 detail={"code": "link_invalid"}, now=now)
                 return _error(400, "link_invalid", "This link has expired or was already used."
                                                    " Ask your admin for a new one.")
             row, user = found
@@ -233,11 +254,15 @@ def build_selfhost_router(ctx: AuthContext, key_service, *, transport=None) -> A
             ).values(used_by=user.id))
             if claimed.rowcount != 1:
                 db.rollback()
+                log_store.record(ctx.sessions, level="error", category="auth", source="password_link",
+                                 message="Set-password link failed: already used",
+                                 detail={"code": "link_invalid"}, user_id=user.id, now=now)
                 return _error(400, "link_invalid", "This link was already used.")
             user.password_hash = hashed
             delete_user_sessions(db, user.id)
             db.commit()
-            return signed_in(request, db, user.id)
+            return signed_in(request, db, user.id, source="password_link",
+                             message="Password set via link and signed in")
 
     @router.post("/api/me/password")
     async def change_password(request: Request):
@@ -257,6 +282,9 @@ def build_selfhost_router(ctx: AuthContext, key_service, *, transport=None) -> A
             row = db.get(User, user.id)
             if row.password_hash is not None and not verify_password(
                     row.password_hash, body.get("current")):
+                log_store.record(ctx.sessions, level="error", category="auth", source="password",
+                                 message="Password change failed: current password is incorrect",
+                                 detail={"code": "wrong_password"}, user_id=user.id, now=now)
                 return _error(400, "wrong_password", "Your current password isn't right.")
         hashed = new_password(body.get("password"))
         if isinstance(hashed, JSONResponse):
@@ -266,6 +294,8 @@ def build_selfhost_router(ctx: AuthContext, key_service, *, transport=None) -> A
             db.get(User, user.id).password_hash = hashed
             db.execute(sa.delete(AuthSession).where(AuthSession.user_id == user.id,
                                                     AuthSession.token_hash != keep))
+            log_store.write_row(db, level="info", category="auth", source="password",
+                                message="Password changed", user_id=user.id, now=now)
             db.commit()
         return JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
 

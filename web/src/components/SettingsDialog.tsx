@@ -10,6 +10,7 @@ import { LocalModelSettings } from "./LocalModelSettings";
 import { ProviderSettings } from "./ProviderSettings";
 import { AccountTab } from "./settings/AccountTab";
 import { DataTab } from "./settings/DataTab";
+import { LogsTab } from "./settings/LogsTab";
 import { McpTab } from "./settings/McpTab";
 import { AppearanceTab, ReadingTab, UsageTab } from "./settings/PrefsTabs";
 
@@ -19,8 +20,8 @@ const POSITION_BUTTON = "header .pos-btn";
 /** The tabs that apply: account and admin are multi-user only (admin for admins). In local mode the providers tab
  * offers a local model (LocalModelSettings) instead of the user's own keys. */
 export function tabsFor(multi: boolean, role?: string): SettingsTab[] {
-  if (!multi) return ["usage", "providers", "appearance", "reading", "mcp", "data"];
-  return ["account", "providers", "usage", "appearance", "reading", "mcp", "data", ...(role === "admin" ? ["admin" as const] : [])];
+  if (!multi) return ["usage", "providers", "appearance", "reading", "mcp", "data", "logs"];
+  return ["account", "providers", "usage", "appearance", "reading", "mcp", "data", "logs", ...(role === "admin" ? ["admin" as const] : [])];
 }
 
 /** Follows the address: the tab `#settings/<tab>` asks for, "" for `#settings`, null when the popup is closed. */
@@ -152,6 +153,7 @@ export function SettingsDialog({ worlds = [], world = "all", onWorldChange = () 
             )}
             {tab === "mcp" && <McpTab multi={multi} mcp={mcp} />}
             {tab === "data" && <DataTab multi={multi} email={me?.user.email} mcp={mcp} />}
+            {tab === "logs" && <LogsTab multi={multi} />}
             {tab === "admin" && (
               <><div className="key-actions"><a className="tbtn primary" href="/admin">{SETTINGS.adminLink}</a></div>
                 <p className="hint">{SETTINGS.adminHint}</p></>

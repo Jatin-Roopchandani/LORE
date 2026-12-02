@@ -631,6 +631,7 @@ class InflightSlot(Base):
     __table_args__ = (sa.Index("ix_inflight_expires", "expires_at"),)
 
 
+<<<<<<< Updated upstream
 class KosyncAccount(Base):
     """A user's KOReader sync server (migration 0017, lore.kosync): where it
     is, how to sign in, and how the last sync went. Pull only: LORE never
@@ -664,3 +665,37 @@ class KosyncAccount(Base):
 
     def __repr__(self) -> str:  # never the sealed secret
         return f"KosyncAccount(user_id={self.user_id!r}, mode={self.auth_mode!r})"
+=======
+class AppLog(Base):
+    """Application event and error log shown in Settings -> Logs (migration 0018).
+
+    Shared between the web app and `lore worker` through the central database.
+    Captures API results/errors, EPUB reading & book processing, login/auth
+    events, and server warnings/errors. Every message and detail value is
+    redacted (lore.auth.redact) before being stored: never API keys, passwords,
+    tokens, or session cookies.
+    """
+
+    __tablename__ = "app_logs"
+
+    id: Mapped[int] = mapped_column(sa.Integer, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False,
+                                                 default=utcnow)
+    level: Mapped[str] = mapped_column(sa.String(16), nullable=False, default="info")
+    category: Mapped[str] = mapped_column(sa.String(32), nullable=False, default="system")
+    source: Mapped[str] = mapped_column(sa.String(64), nullable=False, default="app")
+    message: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    detail: Mapped[dict | None] = mapped_column(sa.JSON)
+    user_id: Mapped[str | None] = mapped_column(sa.String(64))
+    request_id: Mapped[str | None] = mapped_column(sa.String(36))
+
+    __table_args__ = (
+        sa.CheckConstraint("level IN ('info', 'warning', 'error')",
+                           name="ck_app_logs_level"),
+        sa.CheckConstraint("category IN ('api', 'epub', 'auth', 'system')",
+                           name="ck_app_logs_category"),
+        sa.Index("ix_app_logs_created", "created_at"),
+        sa.Index("ix_app_logs_user_created", "user_id", "created_at"),
+        sa.Index("ix_app_logs_category_level", "category", "level"),
+    )
+>>>>>>> Stashed changes

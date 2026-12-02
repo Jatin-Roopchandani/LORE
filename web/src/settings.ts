@@ -6,7 +6,7 @@
 
 import { SETTINGS } from "./messages";
 
-export const SETTINGS_TABS = ["account", "providers", "usage", "appearance", "reading", "mcp", "data", "admin"] as const;
+export const SETTINGS_TABS = ["account", "providers", "usage", "appearance", "reading", "mcp", "data", "logs", "admin"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 export const TAB_KEY = "lore-settings-tab";

@@ -250,9 +250,50 @@ class Synthesis(BaseModel):
     can_answer: bool
 
 
+_LETTER = re.compile(r"[^\W\d_]")
+
+
+def _normalise_with_map(text: str) -> tuple[str, list[tuple[int, int]], str]:
+    """Normalise `text` for quote matching while tracking each output character's
+    `(start, end)` span in `unicodedata.normalize('NFC', text)`."""
+    raw = unicodedata.normalize("NFC", text)
+    folded: list[tuple[str, int, int]] = []
+    for i, ch in enumerate(raw):
+        mapped = ch.translate(_CHARS).lower()
+        for c in mapped:
+            folded.append((c, i, i + 1))
+
+    out: list[str] = []
+    spans: list[tuple[int, int]] = []
+    n = len(folded)
+    for k, (c, start, end) in enumerate(folded):
+        if c == '"':
+            continue
+        if c == "'" and not (
+            k > 0 and _LETTER.match(folded[k - 1][0])
+            and k + 1 < n and _LETTER.match(folded[k + 1][0])
+        ):
+            continue
+        if c.isspace():
+            if out and out[-1] != " ":
+                out.append(" ")
+                spans.append((start, end))
+            continue
+        out.append(c)
+        spans.append((start, end))
+    if out and out[-1] == " ":
+        out.pop()
+        spans.pop()
+    return "".join(out), spans, raw
+
+
 def _normalise(text: str) -> str:
+<<<<<<< Updated upstream
     unquoted = _QUOTE_MARKS.sub("", text.lower().translate(_CHARS))
     return _SPACE.sub(" ", unquoted).strip()
+=======
+    return _normalise_with_map(text)[0]
+>>>>>>> Stashed changes
 
 
 def _find(quote: str, text: str, start: int = 0) -> re.Match | None:
@@ -270,6 +311,24 @@ def _segments(quote: str) -> list[str]:
     return [part.strip() for part in _ELLIPSIS.split(quote) if part.strip()]
 
 
+def _match_segments(
+    segments: list[str], norm_text: str, spans: list[tuple[int, int]], raw: str
+) -> str | None:
+    """Find every segment in order in `norm_text` and return the verbatim slice(s)
+    from `raw`, preserving the book's exact casing and punctuation."""
+    position = 0
+    matched: list[str] = []
+    for segment in segments:
+        found = _find(segment, norm_text, position)
+        if found is None:
+            return None
+        start_idx = spans[found.start()][0]
+        end_idx = spans[found.end() - 1][1]
+        matched.append(_SPACE.sub(" ", raw[start_idx:end_idx]).strip())
+        position = found.end()
+    return " ... ".join(matched) if matched else None
+
+
 def _segments_in(segments: list[str], text: str) -> bool:
     """Every segment found in `text`, each after the previous one ends.
 
@@ -285,6 +344,16 @@ def _segments_in(segments: list[str], text: str) -> bool:
     return True
 
 
+def verbatim_quote(quote: str, passage_text: str) -> str | None:
+    """Return `quote` snapped to the exact verbatim text (case & punctuation)
+    inside `passage_text`, or None if it does not match."""
+    segments = _segments(_normalise(quote))
+    if not segments:
+        return None
+    norm_text, spans, raw = _normalise_with_map(passage_text)
+    return _match_segments(segments, norm_text, spans, raw)
+
+
 def verify_claims(
     synthesis: Synthesis, passages: Iterable[Passage]
 ) -> tuple[list[Claim], list[tuple[Claim, str]]]:
@@ -293,14 +362,16 @@ def verify_claims(
     A claim is kept only if its passage number was shown, its quote has at
     least MIN_QUOTE_WORDS words (a short quote matches almost anywhere and
     proves nothing), and the quote appears in THAT passage after
-    normalisation. Order is preserved; nothing is deduplicated here.
+    normalisation. Surviving claims have their `quote` snapped to the exact
+    verbatim substring in the passage so original casing is always preserved.
+    Order is preserved; nothing is deduplicated here.
 
     A quote with an ellipsis ("..." or "…") is split there. Each segment
     needs MIN_SEGMENT_WORDS words, the segments together MIN_QUOTE_WORDS,
     and every segment must be found in that same passage, in order, under
     the same whole-word rule.
     """
-    texts = {p.n: _normalise(p.text) for p in passages}
+    texts = {p.n: _normalise_with_map(p.text) for p in passages}
     kept: list[Claim] = []
     dropped: list[tuple[Claim, str]] = []
     for claim in synthesis.claims:
@@ -311,10 +382,13 @@ def verify_claims(
               or (len(segments) > 1 and min(_words(s) for s in segments)
                   < MIN_SEGMENT_WORDS)):
             dropped.append((claim, TOO_SHORT))
-        elif not _segments_in(segments, texts[claim.passage]):
-            dropped.append((claim, NOT_IN_PASSAGE))
         else:
-            kept.append(claim)
+            norm_text, spans, raw = texts[claim.passage]
+            exact = _match_segments(segments, norm_text, spans, raw)
+            if exact is None:
+                dropped.append((claim, NOT_IN_PASSAGE))
+            else:
+                kept.append(claim.model_copy(update={"quote": exact}))
     return kept, dropped
 
 
