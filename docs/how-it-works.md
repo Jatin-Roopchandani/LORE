@@ -235,7 +235,13 @@ they are to each other first, anything broader a short gist first.
    rest on at least two checked passages, among them each thread's chain
    (whose child, found by whom, raised as whom, who it appears to be now).
    One that says more than its checked facts is restated once from them and
-   checked again.
+   checked again. Where one of the subject's names begins, a scene elsewhere
+   that shares its rare words (a place, a thing, what is done) and never names
+   the subject may tell the same event from another side: one small call,
+   made alongside the plan, asks whether it does and, if so, what that makes
+   the subject to the people of that scene. A yes is checked like any other
+   reading; for who someone really is, or everything about them, it opens the
+   short answer. No match, no call.
    Only a judgement or a comparison the story leaves open gets a position and
    the case against it; a question asking the reader to judge someone is open
    unless the story itself gives the verdict as plain fact.
