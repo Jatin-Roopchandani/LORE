@@ -405,3 +405,133 @@ def test_a_name_begins_at_its_earliest_passage() -> None:
     names = [NameLink("Wren", ("ev:5:0", "ev:2:1")), NameLink("Kit", ("ev:7:3",)),
              NameLink("Wren Hale", ("ev:5:0",))]
     assert name_origins(conn, names) == ["ev:2:1", "ev:5:0", "ev:7:3"]
+
+
+# --- the inference for a shared event ---------------------------------------------------------
+
+SHARED = "Mira Cole appears to be the mother of the newborn the gardener dug out alive."
+
+
+def _paired(monkeypatch, pairs=((("hb1:1:0",), ("hb1:2:0",)),)):
+    """same_event, as if the scene where Mira's name begins and the gardener's scene
+    shared their rare words."""
+    from lore.query import identity
+    calls = []
+
+    def fake(conn, origins, books, met=frozenset()):
+        calls.append(origins)
+        return [tuple(map(tuple, p)) for p in pairs]
+    monkeypatch.setattr(identity, "same_event", fake)
+    return calls
+
+
+class SharedModels(ThreadModels):
+    """The shared-event question answered `verdict` for the first pair."""
+
+    def __init__(self, selection, verdict="yes", conclusion=SHARED, **kw):
+        super().__init__(selection, **kw)
+        self.verdict, self.conclusion = verdict, conclusion
+
+    async def generate(self, prompt, schema):
+        from lore.query.identity import SharedEvent, SharedEvents
+        if schema is SharedEvents:
+            self.calls.append(("shared", prompt))
+            return SharedEvents(scenes=[SharedEvent(pair=1, same=self.verdict,
+                                                    conclusion=self.conclusion)])
+        return await super().generate(prompt, schema)
+
+
+def _plain_plan(prompt, ids):
+    return MapSelection(answerable=True, sections=[MapSection(
+        heading="Mira on the road", focus="Mira's travels.",
+        beats=[_beat_line(prompt, "greets Mira Cole"), _beat_line(prompt, "BEAT-hb2-2")])])
+
+
+async def test_a_shared_event_is_asked_once_checked_and_opens_an_everything_answer(
+        config, threads_on, monkeypatch) -> None:
+    monkeypatch.setattr(storymap, "keyword_candidates", lambda *a, **k: ([], []))
+    _paired(monkeypatch)
+    scripted = SharedModels(_plain_plan)
+    answer, _ = await _ask(config, scripted)
+    asked = scripted.prompts("shared")
+    assert len(asked) == 1
+    flat = " ".join(asked[0].split())
+    assert "Person: Mira Cole" in flat and "Scene A:" in flat and "Scene B:" in flat
+    assert "MARK-hb1-1" in asked[0] and "MARK-hb1-2" in asked[0]
+    together = [s for s in answer.sections if s.heading == storymap.PIECE_HEADING]
+    reading = [p for p in together[0].prose if "mother of the newborn" in p.text]
+    assert reading and reading[0].kind == "reading" and len(reading[0].passages) >= 2
+    first = answer.short_answer[0]
+    assert first.kind == "reading" and "mother of the newborn" in first.text
+
+
+async def test_a_shared_event_does_not_open_a_short_answer_for_one_fact(
+        config, threads_on, monkeypatch) -> None:
+    monkeypatch.setattr(storymap, "keyword_candidates", lambda *a, **k: ([], []))
+    _paired(monkeypatch)
+    answer, _ = await ask(config, SharedModels(_plain_plan),
+                          question="Where did Mira Cole meet Ren Ashby?")
+    assert all("mother of the newborn" not in s.text for s in answer.short_answer)
+
+
+@pytest.mark.parametrize("verdict,conclusion", [
+    ("no", ""), ("unsure", ""),
+    # A yes that names the subject by no name the reader knows cannot be followed.
+    ("yes", "The heir of the keep appears to be the newborn's mother.")])
+async def test_a_no_an_unsure_or_an_unfollowable_yes_adds_nothing(
+        config, threads_on, monkeypatch, verdict, conclusion) -> None:
+    monkeypatch.setattr(storymap, "keyword_candidates", lambda *a, **k: ([], []))
+    _paired(monkeypatch)
+    answer, _ = await _ask(config, SharedModels(_plain_plan, verdict, conclusion))
+    assert "newborn" not in answer.text
+
+
+async def test_no_shared_event_question_when_no_scene_matches(
+        config, threads_on, monkeypatch) -> None:
+    monkeypatch.setattr(storymap, "keyword_candidates", lambda *a, **k: ([], []))
+    calls = _paired(monkeypatch, pairs=())
+    scripted = SharedModels(_plain_plan)
+    await _ask(config, scripted)
+    assert calls and scripted.prompts("shared") == []
+
+
+async def test_a_shared_event_that_fails_its_check_is_not_told(
+        config, threads_on, monkeypatch) -> None:
+    monkeypatch.setattr(storymap, "keyword_candidates", lambda *a, **k: ([], []))
+    _paired(monkeypatch)
+
+    class Stubborn(SharedModels):
+        async def generate(self, prompt, schema):
+            if schema is storymap.Restated:
+                self.calls.append(("restate", prompt))
+                return storymap.Restated(readings=[SHARED])
+            return await super().generate(prompt, schema)
+    answer, _ = await _ask(config, Stubborn(_plain_plan, reject=("mother of the newborn",)))
+    assert "mother of the newborn" not in answer.text
+
+
+def test_the_shared_event_reply_keeps_yes_answers_naming_the_subject_as_known() -> None:
+    from lore.query.identity import SharedEvent, SharedEvents, parse_shared
+    reply = SharedEvents(scenes=[
+        SharedEvent(pair=1, same="yes", conclusion="Wren appears to be the lady's son."),
+        SharedEvent(pair=2, same="no", conclusion="Wren is the miller."),
+        SharedEvent(pair=3, same="yes", conclusion="The boy appears to be the lady's son."),
+        SharedEvent(pair=9, same="yes", conclusion="Wren appears to be the lord's son.")])
+    assert parse_shared(reply, 3, ["Wren", "Wren Hale"]) == {
+        0: "Wren appears to be the lady's son."}
+    assert parse_shared(None, 3, ["Wren"]) == {}
+
+
+def test_the_shared_event_question_shows_both_scenes_cut_near_their_middle() -> None:
+    from lore.query.identity import NameLink, shared_event_prompt
+    conn = _event_library()
+    own = tuple(f"ev:2:{i}" for i in range(7))
+    other = tuple(f"ev:9:{i}" for i in range(7))
+    prompt, shown = shared_event_prompt(conn, "Wren", [NameLink("Wren", ("ev:2:1",)),
+                                                       NameLink("Kit", ("ev:7:3",))],
+                                        [(own, other)] * 5)
+    assert len(shown) == 3  # SHARED_PAIRS, the closest first
+    assert "Person: Wren (also known to the reader as Kit)" in prompt
+    assert "Pair 3" in prompt and "Pair 4" not in prompt
+    a, b = shown[0]
+    assert "ev:2:3" in a and "ev:9:3" in b  # the middle is kept
