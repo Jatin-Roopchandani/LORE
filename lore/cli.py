@@ -570,6 +570,71 @@ def _unfinished(conn, book_id: str) -> bool:
     return saved is not None and saved.state != DONE
 
 
+def rebuild_stages(config: LoreConfig, *, api_key: str | None = None) -> list:
+    """The stages of a rebuild: the ordinary ones with no extraction. The
+    runner starts at `load`, where `prepare_rebuild` parked the job."""
+    return default_stages(config, skip_extract=True, api_key=api_key)
+
+
+@book_app.command("rebuild")
+def book_rebuild(
+    book: str = typer.Argument(..., help="book id, or its title (or part of it)"),
+) -> None:
+    """Rebuild a book's graph from its saved extraction, then its profiles.
+
+    The graph is loaded again with the current resolution rules (no
+    extraction request: the extraction and the earlier answers are cached),
+    new name questions are asked and applied, the story beats are re-linked
+    and the world's character profiles are written again where their
+    evidence changed. Interrupted? `lore process BOOK --resume` (or Continue
+    in the library) finishes it.
+    """
+    from lore.orchestrator.rebuild import prepare_rebuild
+
+    config = LoreConfig.load()
+    config.ensure_dirs()
+    conn = open_db(config.sqlite_path)
+    try:
+        target = _one_book(conn, book)
+        book_id = target["id"]
+        api_key = _graph_build_key(config, "rebuild", extracting=False, loading=True)
+        stages = [_Recording(s) for s in rebuild_stages(config, api_key=api_key)]
+        try:
+            prepare_rebuild(conn, book_id)  # claims the row too
+        except JobRefused as exc:
+            typer.echo(f"rebuild refused: {exc}")
+            raise typer.Exit(1)
+        try:
+            job = run_book(conn, config, book_id, stages, claimed=True)
+        except BaseException as exc:  # the claimed row must not look running
+            fail_job(conn, book_id, f"{type(exc).__name__}: {exc}"[:4000])
+            raise
+        failure = next((s.error for s in stages if s.error is not None), None)
+        if job.state == FAILED:
+            typer.echo(f"rebuild failed: {failure or job.stopped_reason}")
+            typer.echo(f"run `lore process {book_id} --resume` to continue it")
+            raise typer.Exit(1)
+        if job.state == WAITING_QUOTA:
+            typer.echo(f"rebuild paused - {job.stopped_reason}")
+            typer.echo(f"run `lore process {book_id} --resume` to continue it")
+            raise typer.Exit(1)
+        _set_status(conn, book_id, "graphed")
+        for stage in stages:
+            inner = stage._stage
+            report = getattr(inner, "report", None)
+            if stage.name == "load" and report is not None:
+                typer.echo(f"  load: {report.entities} entities,"
+                           f" {report.rel_edges} edges, {report.mentions} mentions")
+            for skipped in getattr(inner, "skipped", None) or ():
+                typer.echo(f"  {stage.name}: skipped {skipped}")
+            note = getattr(inner, "note", None)
+            if note:
+                typer.echo(f"  {stage.name}: {note}")
+    finally:
+        conn.close()
+    typer.echo(f"{target['title']}: graph rebuilt")
+
+
 @book_app.command("remove-from-graph")
 def book_remove_from_graph(
     book: str = typer.Argument(..., help="book id, or its title (or part of it)"),

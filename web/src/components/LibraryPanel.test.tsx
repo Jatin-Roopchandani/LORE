@@ -581,3 +581,28 @@ test("with KOReader sync set up, each book says whether it is linked", async () 
   expect(screen.getByText(KOSYNC.libraryTag.unhashable!)).toBeInTheDocument();
   expect(screen.getAllByText(/KOReader:/)).toHaveLength(3);  // none for a library without sync
 });
+
+test("rebuild: a processed book offers Rebuild graph, confirmed first, then posts once", async () => {
+  status = { gemini, books: [book("a", job({ stage: "ready", state: "done", done: 0, total: 0 })), book("b", job({}))] };
+  await open();
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  // Only the ready book offers it; nothing is sent before the confirmation.
+  expect(screen.queryByRole("button", { name: LIBRARY.rebuildLabel("Book b") })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: LIBRARY.rebuildLabel("Book a") }));
+  expect(screen.getByText(LIBRARY.rebuildConfirm("Book a"))).toBeInTheDocument();
+  expect(posts).toEqual([]);
+  await user.click(screen.getByRole("button", { name: LIBRARY.rebuildConfirmButton }));
+  expect(posts).toEqual(["/api/books/a/rebuild"]);
+  vi.clearAllTimers();
+});
+
+test("rebuild: a refusal stays on the row with its reason", async () => {
+  status = { gemini, books: [book("a", null)] };
+  postReply = () => ({ status: 409, body: { error: { code: "not_rebuildable", message: "a job is already running for this book" } } });
+  await open();
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  await user.click(screen.getByRole("button", { name: LIBRARY.rebuildLabel("Book a") }));
+  await user.click(screen.getByRole("button", { name: LIBRARY.rebuildConfirmButton }));
+  expect(screen.getByRole("alert")).toHaveTextContent("a job is already running for this book");
+  vi.clearAllTimers();
+});

@@ -256,6 +256,14 @@ export const LIBRARY = {
   deleteBookConfirmButton: "Delete book", deleteBookCancel: "Cancel", deletingBook: "Deleting\u2026",
   deleteBookBusy: "Can't delete it while it's being processed.",
   deleteBookFailed: "Couldn't delete the book.",
+  // Rebuilding a processed book's graph: confirmed first, refused while it is processed.
+  rebuild: "Rebuild graph",
+  rebuildLabel: (title: string) => `Rebuild the graph of ${title}`,
+  rebuildConfirm: (title: string) =>
+    `Rebuild \u201c${title}\u201d? LORE loads its graph again from the saved extraction with the current rules for names,`
+    + " then rewrites the profiles whose evidence changed. The book itself is not read again.",
+  rebuildConfirmButton: "Rebuild", rebuildCancel: "Cancel",
+  rebuildFailed: "Couldn't start the rebuild.",
   gemini: (used: number, limit: number, reserve: number, internals: boolean) =>
     `${internals ? "Gemini requests" : "Question allowance"} today: ${used} of ${limit} used \u00b7 ${reserve} kept for answering questions`,
   // Claude, OpenAI or a paid Gemini plan: tokens instead of the free tier's requests. `tokens` null: not counted (local).

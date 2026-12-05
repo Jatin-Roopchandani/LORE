@@ -156,3 +156,38 @@ def test_the_move_through_the_worker(env):
     conn = open_db(config_for(base, "alice").sqlite_path)
     assert get_world(conn, r["world"]["id"]) is not None
     conn.close()
+
+
+def _graphed(base, user, book):
+    conn = open_db(config_for(base, user).sqlite_path)
+    conn.execute("UPDATE books SET status = 'graphed' WHERE id = ?", (book,))
+    conn.commit()
+    conn.close()
+
+
+def test_rebuild_enqueues_a_rebuild_in_the_users_own_library(env):
+    client, base, sessions, calls = env
+    _graphed(base, "alice", "b1")
+    r = client.post("/api/books/b1/rebuild", headers={HEADER: "alice"})
+    assert r.status_code == 202 and r.json()["queued"] is True
+    (job,) = central_jobs(sessions)
+    assert (job.user_id, job.kind, job.payload) == ("alice", "process", {"rebuild": True})
+    assert calls == [] and book_job(base, "alice", "b1") is None  # the worker runs it
+    # Asking again finds the same job; another user's library is not theirs to rebuild.
+    again = client.post("/api/books/b1/rebuild", headers={HEADER: "alice"})
+    assert again.json()["job"] == job.id
+    assert client.post("/api/books/b2/rebuild", headers={HEADER: "alice"}).status_code == 404
+
+
+def test_a_rebuild_cannot_ride_on_a_queued_process_job(env):
+    client, base, sessions, _ = env
+    _graphed(base, "alice", "b1")
+    client.post("/api/books/b1/continue", headers={HEADER: "alice"})
+    r = client.post("/api/books/b1/rebuild", headers={HEADER: "alice"})
+    assert r.status_code == 409 and len(central_jobs(sessions)) == 1
+
+
+def test_an_unprocessed_book_is_not_rebuilt(env):
+    client, _, sessions, _ = env
+    r = client.post("/api/books/b1/rebuild", headers={HEADER: "alice"})
+    assert r.status_code == 409 and central_jobs(sessions) == []

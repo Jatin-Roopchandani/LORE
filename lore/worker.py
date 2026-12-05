@@ -1,7 +1,7 @@
 """`lore worker`: runs book-processing jobs from the central queue.
 
-The web app (multi mode) enqueues a job per Continue or Move; this process
-claims them (lore.central.queue: atomic, one live job per user, any number of
+The web app (multi mode) enqueues a job per Continue, Move or Rebuild; this
+process claims them (lore.central.queue: atomic, one live job per user, any number of
 workers), runs each with the existing `run_book` pipeline against that user's
 own library (`config_for(base, user)`), and reports progress where it always
 has: the user's `book_jobs` row. The central row only says who holds the job
@@ -59,6 +59,7 @@ from lore.inference.key_scope import KeyRequired, KeyScope
 from lore.orchestrator import jobs, runner
 from lore.orchestrator.jobs import JobRefused
 from lore.orchestrator.move import prepare_move
+from lore.orchestrator.rebuild import prepare_rebuild
 from lore.inference.gemini import CREDIT_MESSAGE
 from lore.orchestrator.pipeline import SWITCH_REASON, KeyStop
 from lore.tenancy import config_for
@@ -359,6 +360,13 @@ class Worker:
             log.warning("a stored key did not decrypt (user %s)", user_id)
             return Outcome(KEY_INVALID, error=REJECTED_REASON, paused=True)
 
+    def _spent_rebuild(self, job_id: int) -> None:
+        with self.sessions() as session:
+            row = session.get(Job, job_id)
+            if row is not None:
+                row.payload = None
+                session.commit()
+
     def _busy(self, row: jobs.BookJob) -> Outcome:
         """The book still looks running (a stopped worker's fresh heartbeat,
         or a CLI run): give the job back until that row would go stale,
@@ -436,6 +444,13 @@ class Worker:
                         return Outcome("failed", True, f"no world {move_world!r}")
                     if not prepare_move(conn, job.book_id, move_world, now=now):
                         return Outcome(SKIPPED, error="nothing to move")
+                elif (job.payload or {}).get("rebuild"):
+                    # Parks the row at `load` and claims it: the ordinary
+                    # stages then run from there (lore.orchestrator.rebuild).
+                    prepare_rebuild(conn, job.book_id, now=now)
+                    # Done once: a requeued job (a pause, a provider switch)
+                    # continues where the rebuild got to, not from `load`.
+                    self._spent_rebuild(job.id)
                 else:
                     current = jobs.get_job(conn, job.book_id)
                     if current is not None and jobs.is_fresh(current, now):

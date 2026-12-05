@@ -185,6 +185,9 @@ export const api = {
   // A world given by name with `create` is made first; 202 starts the move job, 200 {started:false} means already there.
   moveBook: (id: string, world: string | number, create = false) =>
     sendJson<MoveResult>("POST", `/api/books/${encodeURIComponent(id)}/move`, { world, create }),
+  // Rebuild a processed book's graph from its saved extraction, then its world's profiles; 409 while anything runs.
+  rebuildBook: (id: string) =>
+    sendJson<{ started: true; queued?: boolean }>("POST", `/api/books/${encodeURIComponent(id)}/rebuild`),
   // Free classics: the catalogue's state and languages, a search, and adding one (an upload's reply, or its refusal).
   classics: () => getJson<ClassicsStatus>("/api/classics"),
   searchClassics: (q: string, lang = "") =>
