@@ -13,10 +13,10 @@ from lore.resolve.given_names import (
     BY_ANSWER,
     BY_CHAPTER,
     BY_PASSAGE,
-    BY_STORY,
     Occurrence,
     Passage,
     excerpt,
+    first_name,
     given_name,
     resolve_given_names,
 )
@@ -55,6 +55,8 @@ def test_given_name_and_its_limits() -> None:
     assert given_name("Ann", "Place") is None
     assert given_name("Ann's father", C) is None
     assert given_name("Captain", C) is None
+    assert first_name("Ann Tarn", C) == "ann"
+    assert first_name("young Tarn", C) is None  # a description, not a given name
 
 
 def test_two_people_sharing_a_given_name_are_kept_apart_passage_by_passage() -> None:
@@ -102,13 +104,13 @@ def test_an_answer_attaches_and_none_leaves_it_alone() -> None:
     assert out.decided == {BY_ANSWER: 1}
 
 
-def test_one_person_keeps_the_name_in_their_story_and_loses_it_outside() -> None:
-    # The resolver gave every "Ann" to Ann Tarn (one full name holds it). Inside
-    # her story the bare name stays hers; before she is ever named, it is
-    # someone else's until an answer says otherwise.
+def test_one_person_s_name_outside_the_chapters_naming_them_is_asked() -> None:
+    # The resolver gave every "Ann" to Ann Tarn (one full name holds it). In a
+    # chapter that never names her the bare name is asked; answered none it is
+    # someone else's, answered her it stays hers.
     passages = _passages({
         1: ["Ann was hanged at dawn in the square."],
-        4: ["Ann Tarn came to town."], 5: ["Ann smiled."], 6: ["Ann Tarn left."],
+        4: ["Ann Tarn came to town."], 5: ["Ann smiled at the baker."], 6: ["Ann Tarn left."],
     })
     resolution = _resolution(
         {"Ann": TARN, "Ann Tarn": TARN},
@@ -118,8 +120,14 @@ def test_one_person_keeps_the_name_in_their_story_and_loses_it_outside() -> None
                    Occurrence(f"{BOOK}:4:0", "Ann Tarn", C),
                    Occurrence(f"{BOOK}:5:0", "Ann", C),
                    Occurrence(f"{BOOK}:6:0", "Ann Tarn", C)]
-    out = resolve_given_names(BOOK, occurrences, resolution, passages)
-    assert out.decided == {BY_STORY: 1}
+    asked = []
+
+    def decide(q):
+        asked.append(q)
+        return TARN if "baker" in q.evidence else ""
+
+    out = resolve_given_names(BOOK, occurrences, resolution, passages, decide=decide)
+    assert len(asked) == 2 and out.decided == {BY_ANSWER: 1}
     new = out.passage_map[(f"{BOOK}:1:0", "Ann", C)]
     assert new not in (TARN, ANN)  # ANN is the alias node pointing at Ann Tarn
     assert new == entity_id("ann#1", C)

@@ -19,13 +19,15 @@ with a full name that begins with it (same kind, no conflicting title):
    exactly one candidate by another of its names: that one. Two named there:
    the nearer, or the question below when they are as near.
 2. Else exactly one candidate is named in the chapter: that one.
-3. Else exactly one candidate's story (the chapters from where it is first
-   named in full, or by any other of its names, to where it is last) holds
-   the chapter: that one.
-4. Else a question for the disambiguation path (lore/resolve/disambiguation.py:
+3. Else a question for the disambiguation path (lore/resolve/disambiguation.py:
    recorded on load, asked in a batch by the disambiguate stage, cached): the
    name, the passage around it and every candidate, or none. Until it is
    answered, and when the answer is none, the mention is attached to no one.
+
+There is no rule by the span of a person's part in the story: measured on a
+long novel, one in five of the mentions it attached belonged to someone else
+(a minor figure who shares the name, or a relative who shares the house name),
+so a chapter that names no candidate is left to the question.
 
 A mention attached to no one stays with the bare name's own entity when the
 resolver kept one (it refused the name as ambiguous), or else goes to a new
@@ -65,7 +67,7 @@ ROLE_SHARE = 0.2
 # ones either side, at most this many characters.
 EXCERPT_CHARS = 600
 
-BY_PASSAGE, BY_CHAPTER, BY_STORY, BY_ANSWER = "passage", "chapter", "story", "answer"
+BY_PASSAGE, BY_CHAPTER, BY_ANSWER = "passage", "chapter", "answer"
 
 
 @dataclass(frozen=True)
@@ -94,8 +96,9 @@ class GivenNames:
     the resolution's `mention_map`; `resolution` is the input's with any new
     bare-name entity added (and a bare alias dropped from a person none of its
     mentions went to). `decided` counts mentions by how they were decided
-    (BY_PASSAGE, BY_CHAPTER, BY_STORY, BY_ANSWER), `asked` the questions,
-    `unattached` the mentions attached to no one."""
+    (BY_PASSAGE, BY_CHAPTER, BY_ANSWER), `asked` the questions,
+    `unattached` the mentions attached to no one; `how` each decided mention's
+    rule, keyed as `passage_map`."""
 
     resolution: ResolutionResult
     passage_map: dict[tuple[str, str, str], str] = field(default_factory=dict)
@@ -103,6 +106,7 @@ class GivenNames:
     decided: dict[str, int] = field(default_factory=dict)
     asked: int = 0
     unattached: int = 0
+    how: dict[tuple[str, str, str], str] = field(default_factory=dict)
 
     @property
     def attached(self) -> int:
@@ -129,11 +133,16 @@ def given_name(name: str, kind: str) -> str | None:
 
 def first_name(name: str, kind: str) -> str | None:
     """The first identity word of a person's full name ("Ann Vole" -> "ann"),
-    or None for anything that is not a person's name of two words or more."""
+    or None for anything that is not a person's name of two words or more, or
+    whose first word is not written capitalised ("young Vole")."""
     if kind != KIND or is_description_shaped(name):
         return None
     words = _identity_words(name)
-    return words[0] if len(words) >= 2 else None
+    if len(words) < 2:
+        return None
+    written = next((w for w in re.findall(r"[^\W\d_][\w'’-]*", name)
+                    if w.casefold() == words[0]), None)
+    return words[0] if written is not None and written[0].isupper() else None
 
 
 def _role_words(texts: Iterable[str], words: Iterable[str]) -> set[str]:
@@ -191,7 +200,7 @@ def resolve_given_names(
     `occurrences`: every (passage, name, kind) the book's rows name, with an
     evidence sentence; `resolution`: the book's resolution so far; `passages`:
     the story's passages in story order. `record` and `decide` are the
-    disambiguation store's (`record`, `answer_for`); with neither, rule 4 asks
+    disambiguation store's (`record`, `answer_for`); with neither, rule 3 asks
     nothing and its mentions are attached to no one."""
     order = {p.chunk_id: i for i, p in enumerate(passages)}
     chapter = {p.chunk_id: p.chapter for p in passages}
@@ -260,17 +269,14 @@ def resolve_given_names(
             if p.chunk_id not in anchors[eid] and any(s.search(p.text) for s in said):
                 anchors[eid].add(p.chunk_id)
     in_chapter: dict[str, dict[int, list[int]]] = {}
-    span: dict[str, tuple[int, int]] = {}
     for eid, chunks in anchors.items():
         by_chapter: dict[int, list[int]] = {}
         for c in chunks:
             by_chapter.setdefault(chapter[c], []).append(order[c])
         in_chapter[eid] = by_chapter
-        if by_chapter:
-            span[eid] = (min(by_chapter), max(by_chapter))
 
     def by_rule(o: Occurrence, among: list[str]) -> tuple[str | None, str | None]:
-        """(entity, rule) by rules 1-3; (None, None) when they cannot tell."""
+        """(entity, rule) by rules 1-2; (None, None) when they cannot tell."""
         ch, at = chapter[o.chunk_id], order[o.chunk_id]
         near = {}
         for eid in among:
@@ -282,10 +288,7 @@ def resolve_given_names(
             closest = [eid for eid, gap in near.items() if gap == best]
             return (closest[0], BY_PASSAGE) if len(closest) == 1 else (None, None)
         named = [eid for eid in among if ch in in_chapter[eid]]
-        if named:
-            return (named[0], BY_CHAPTER) if len(named) == 1 else (None, None)
-        story = [eid for eid in among if eid in span and span[eid][0] <= ch <= span[eid][1]]
-        return (story[0], BY_STORY) if len(story) == 1 else (None, None)
+        return (named[0], BY_CHAPTER) if len(named) == 1 else (None, None)
 
     decided: dict[tuple[str, str, str], str | None] = {}
     asked: set[str] = set()
@@ -311,6 +314,7 @@ def resolve_given_names(
         decided[key] = chosen
         if chosen is not None:
             out.decided[rule] = out.decided.get(rule, 0) + 1
+            out.how[key] = rule
         else:
             out.unattached += 1
     out.asked = len(asked)
