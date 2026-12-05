@@ -225,7 +225,7 @@ def resolve_given_names(
                 by_first.setdefault(first, set()).add(eid)
                 full_forms.setdefault(eid, set()).add(name)
 
-    bare = {o.name: given_name(o.name, o.kind) for o in occurrences}
+    bare = {o.name: given_name(o.name, KIND) for o in occurrences if o.kind == KIND}
     words = {w for w in bare.values() if w is not None and w in by_first}
     roles = _role_words(text.values(), words)
 
