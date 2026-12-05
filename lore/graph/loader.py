@@ -82,7 +82,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from itertools import islice
 
 from lore import worlds
@@ -100,6 +100,7 @@ from lore.resolve.entityhood import (
 )
 from lore.resolve.narrator import ResolveFirstPerson, rewrite_first_person
 from lore.resolve.normalize import entity_id, normalize_name
+from lore.resolve import given_names
 from lore.resolve import resolver as resolver_module
 from lore.resolve import synonyms
 from lore.resolve.predicates import normalize_predicates, shown_predicate
@@ -149,6 +150,12 @@ class LoadReport:
     first_person_unresolved: int = 0
     speaker_requests: int = 0
     speaker_mismatches: int = 0
+    # Bare given names decided per passage (lore/resolve/given_names.py):
+    # mentions attached by each rule (passage, chapter, story, answer), those
+    # attached to no one, and the questions recorded for the rest.
+    given_attached: dict[str, int] = field(default_factory=dict)
+    given_unattached: int = 0
+    given_asked: int = 0
 
 
 class WorldInvariantError(RuntimeError):
@@ -1031,6 +1038,17 @@ async def load_book(
             embeddings, disambiguation, set(chapter_of))
         triplets = triplets + claimed_rows
 
+    # Bare given names, one passage at a time (lore/resolve/given_names.py):
+    # after the synonym answers, so a name the ambiguity guard kept out of
+    # them is decided here, mention by mention. Its questions go to the same
+    # store as the others, and answers already paid for apply.
+    given = given_names.resolve_given_names(
+        book_id, given_names.occurrences_from(triplets, _named_kinds), resolution,
+        [given_names.Passage(c.id, c.chapter_seq, c.text) for c in chunks],
+        record=None if disambiguation is None else disambiguation.record,
+        decide=None if disambiguation is None else disambiguation.answer_for)
+    resolution = given.resolution
+
     # A representative context per entity, for adjudicating it against a
     # node another book persisted. Picked in the resolver's own canonical
     # order so it does not depend on artifact read order.
@@ -1043,6 +1061,8 @@ async def load_book(
         )
         if target is not None:
             context_for.setdefault(target, mention.context)
+    for target, context in sorted(given.contexts.items()):
+        context_for.setdefault(target, context)
 
     candidates: list[_NodeCandidate] = [
         _NodeCandidate(
@@ -1127,6 +1147,11 @@ async def load_book(
         key: id_for.get(target, target)
         for key, target in resolution.mention_map.items()
     }
+    # A bare given name's mention decided for its own passage.
+    passage_for = {
+        key: id_for.get(target, target)
+        for key, target in given.passage_map.items()
+    }
     alias_statements: list[Statement] = []
     canonical_ids = {entity.id for entity in resolution.entities}
     for alias in alias_records:
@@ -1172,7 +1197,10 @@ async def load_book(
                         first_person_unresolved=first_person_unresolved,
                         speaker_requests=speakers.requests if speakers else 0,
                         speaker_mismatches=(
-                            speakers.mismatched_chunks if speakers else 0))
+                            speakers.mismatched_chunks if speakers else 0),
+                        given_attached=dict(given.decided),
+                        given_unattached=given.unattached,
+                        given_asked=given.asked)
 
     # Which canonical entities each chunk mentions — the bridge LanceDB
     # rows carry, and the source of the MENTIONS edges.
@@ -1182,7 +1210,8 @@ async def load_book(
         chunk_id = str(row["chunk_id"])
         per_row: dict[str, str] = {}
         for name, kind in _named_kinds(row):
-            target = entity_for.get((name, kind, book_id))
+            target = (passage_for.get((chunk_id, name, kind))
+                      or entity_for.get((name, kind, book_id)))
             if target is None:
                 continue
             per_row.setdefault(name, target)

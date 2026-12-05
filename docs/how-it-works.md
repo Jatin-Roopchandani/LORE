@@ -131,6 +131,20 @@ A bare name that fits **two or more** people (`Sholto` → Major, Thaddeus or
 Bartholomew) is refused rather than guessed: the entities stay separate and
 the question is recorded. Cross-book merges follow stricter rules.
 
+**Bare given names are decided passage by passage** (`lore/resolve/given_names.py`).
+The passes above decide a name once for the whole book, which is the wrong
+grain for a given name two people share, or one that a minor figure has in one
+scene and a main character in the rest. So, after them, every mention of a
+bare given name ("Ann", "M. Ann") is decided on its own, among the book's
+people whose full name begins with it: the one named in the same or a nearby
+passage, else the one named in that chapter, else the one whose part of the
+story (from where it is first named to where it is last) holds the chapter.
+When those rules cannot tell, the passage, the name and the candidates become
+a disambiguation question (asked with the others in the `disambiguate` step,
+cached); until it is answered, and when the answer is none, the mention
+belongs to no one: it stays with the bare name's own entity. A word the text
+mostly writes after an article ("the Count") is a title, never a given name.
+
 **Relationship mapping** maps each extracted verb ("distrusts") to one of ten
 curated predicates (`KILLS`, `OPPOSES`, `LOVES`, …) by embedding similarity.
 The original wording is kept alongside it.
