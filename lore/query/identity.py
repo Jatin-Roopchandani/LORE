@@ -462,6 +462,7 @@ SHARED_PAIRS = 3
 
 class SharedEvent(BaseModel):
     pair: int = 0
+    why: str = ""
     same: str = "unsure"  # "yes", "no" or "unsure"
     conclusion: str = ""
 
@@ -480,7 +481,9 @@ Person: {subject}{names}
 {pairs}
 In each pair, scene A is where the person first appears by a name given above,
 and scene B is a scene elsewhere in the story that shares rare words with it
-(a place, a thing, what is done). For each pair decide:
+(a place, a thing, what is done). For each pair:
+- "why": one or two sentences comparing the two scenes first: where each
+  happens, what is done and to whom, and when.
 - "same": "yes" only when both scenes plainly tell the same event (the same
   place, the same thing done, the same moment), seen from two sides; "no" when
   they tell different events, or the shared words are a coincidence; "unsure"
@@ -492,8 +495,8 @@ and scene B is a scene elsewhere in the story that shares rare words with it
   as scene B's passages name them. Say only what the two scenes together show.
   "" for "no" or "unsure".
 
-Return JSON with "scenes": one item per pair, with "pair" (its number), "same"
-and "conclusion"."""
+Return JSON with "scenes": one item per pair, with "pair" (its number), "why",
+"same" and "conclusion"."""
 
 
 def _cut(ids: Sequence[str], texts: Mapping[str, str], limit: int = SCENE_CHARS) -> list[str]:

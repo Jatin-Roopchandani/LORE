@@ -1226,3 +1226,10 @@ async def test_a_question_asking_where_has_its_short_answer_name_the_place(
     assert short and "The question asks where" not in short[0]
     assert "names no place does not answer a question asking where" in " ".join(
         storymap.DIRECT_PROMPT.split())
+
+
+def test_a_reading_keeps_only_what_it_reads_into_the_story() -> None:
+    text = ("Kit Rowe appears to be Mira's son. The facts do not name his father, and "
+            "they do not say where he was raised.")
+    assert storymap.without_source_talk(text) == "Kit Rowe appears to be Mira's son."
+    assert storymap.without_source_talk("The story never says outright who he is.") == ""
