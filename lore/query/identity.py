@@ -556,3 +556,53 @@ def parse_threads(raw: Sequence[MapThread], resolve: Callable[[Sequence[str]], l
         chain = clean(item.chain) if item.chain and len(beats) >= 2 else ""
         out.append(Thread(name, tuple(beats), chain))
     return out[:limit]
+
+
+# --- the ground of a profile ------------------------------------------------------------------
+# What the codex profiles (lore/codex/build.py) read from this module.
+
+# Ties a profile is shown, and passages stated for each.
+GROUND_TIES = 4
+GROUND_TIE_PASSAGES = 2
+
+
+@dataclass(frozen=True)
+class Ground:
+    """What a profile's identity line may rest on (`profile_ground`): each name
+    the text links to the subject, with the passage that first links it (the
+    subject's own name has none); and the closest ties, each with the tied
+    entity's names and the passages that state the tie, in story order."""
+    subject_id: str
+    names: tuple[tuple[str, str], ...] = ()
+    ties: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = ()
+
+    @property
+    def passages(self) -> tuple[str, ...]:
+        """Every passage named here: the links, then the ties'."""
+        found = [p for _n, p in self.names if p]
+        found += [p for _t, _names, ps in self.ties for p in ps]
+        return tuple(dict.fromkeys(found))
+
+
+def profile_ground(conn: sqlite3.Connection, kuzu, subject_id: str, books,
+                   seed: Sequence[str] = ()) -> Ground:
+    """The ground of the subject's profile, within what `books` lets through
+    (None: the whole story, as a profile is written; its statements are then
+    shown by the passage each is pinned to). Names as the text links them
+    (`identity_of`, seeded by `seed`, the profile's name), each with the
+    passage that first links it to a name already known; the strongest
+    GROUND_TIES ties, each with up to GROUND_TIE_PASSAGES of the passages
+    stating it (the earliest)."""
+    found = identity_of(conn, kuzu, subject_id, books, seed)
+    names = []
+    for i, link in enumerate(found.names):
+        names.append((link.name, "" if i == 0 or not link.passages else link.passages[0]))
+    _tied, _chunks, stated = _ties(kuzu, subject_id, books, about=set(found.met))
+    where = _where(conn, [c for t in found.tied for c in stated.get(t, ())])
+    tie_names = dict(found.tie_names)
+    ties = []
+    for t in found.tied[:GROUND_TIES]:
+        passages = sorted((c for c in stated.get(t, ()) if c in where), key=where.__getitem__)
+        if passages:
+            ties.append((t, tuple(tie_names.get(t, ())), tuple(passages[:GROUND_TIE_PASSAGES])))
+    return Ground(subject_id, tuple(names), tuple(ties))

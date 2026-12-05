@@ -55,7 +55,7 @@ Moments so far, in story order:
 {moments}
 
 Rules:
-- "intro" is 2 or 3 plain sentences, at most 70 words in all. The first says who or what the subject is: for a person, their occupation, status or position and how they stand to the others named; for anything else, what kind of thing, place or group it is. Then say what part the subject has played so far.
+- "intro" is 2 or 3 plain sentences, at most 70 words in all. The first says who or what the subject is: for a person, their occupation, status or position and how they stand to the others named; for anything else, what kind of thing, place or group it is. When a note says who the subject truly is, behind a name or identity it goes by, the first sentence says that. Then say what part the subject has played so far.
 - Use only facts stated in the notes and moments. Add nothing from memory or general knowledge, even if you recognise the story: the reader must not learn anything they have not yet read.
 - Call the subject "{name}" and every other figure by the name the notes use.
 - Neutral words: no opinion, no guess at a motive, no theme, no verdict.

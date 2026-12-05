@@ -20,6 +20,17 @@ the earliest is quoted, so the line is visible from early reading positions;
 earliest decides only which passage, never which fact (spec 2026-11-04). The number of other statements asked for, and
 the passages shown, scale with how central the entity is (`statement_cap`).
 
+Who the entity truly is rests on lore/query/identity.py, the module the
+answers use (`profile_ground`): the names the text links to it, each with the
+passage that first links it, and its closest ties (kin, marriage, love, harm, a
+change of identity), each with the passages that state it. Those passages join
+the pack and are listed in the prompt. When they establish that the entity is
+really someone else than it goes by, the first identity item says so and
+follows the chain ("X is really Y, the foundling ..."), quoting every link; it
+is pinned to its LATEST link, so a profile shows it only to a reader who has
+read every link (statements are shown by their pinned passage, as ever), and
+from there it leads the profile.
+
 Nothing here names a book, a person or a genre. The entity, its books and the
 text arrive as data.
 """
@@ -39,6 +50,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from lore import fs
 from lore.beats.store import Beat, beats_for_entities
 from lore.codex.store import ASPECTS, CodexEntry, Statement
+from lore.query.identity import Ground, profile_ground
 from lore.query.models import BookInfo, Claim, Passage
 from lore.query.position import order_passages
 from lore.query.synthesize import Synthesis, _normalise, _words, verify_claims
@@ -76,7 +88,7 @@ Subject: {name} ({kind}){aliases}
 
 Moments already noted about it, in story order (a guide to where to look; they are not evidence):
 {moments}
-
+{ground}
 Passages, in story order:
 {passages}
 
@@ -84,6 +96,7 @@ Rules:
 - "summary" is one plain sentence of at most 40 words saying what the subject is and what part it plays in the story.
 - "identity" has 1 or 2 items, never none when any passage shows who or what the subject is. Each says plainly what the story ESTABLISHES the subject to be: for a person, their settled occupation, rank, status or role and how they stand to the main figures of the story; for anything else, what kind of thing, place or group it is and what it is in the story. A first impression, a guess, a disguise or a mistaken belief that a later passage corrects is not identity: give what the story settles, even when an earlier passage says otherwise. Give 2 items when the passages establish two distinct facts, such as a person's occupation and their relation to the central figure; give 1 when they establish one.
 - Among the passages that establish the same settled fact, quote the EARLIEST, so that a reader who has only begun the story can see it. Being earliest decides only which passage to quote, never which fact is the identity.
+- When the passages establish that the subject is really someone other than who it goes by (another name or identity behind the one it uses, such as the names it is known by above), the FIRST identity item says who it truly is and follows the chain link by link, in one sentence ("X is really Y, the foundling found by Z and raised as ..."). Mark it "true_identity": true. Its "quote" is the passage that establishes the true identity, and "links" holds one quote for every other link of the chain, each from the passage that establishes that link. Say only what the quoted passages establish. Then give the settled identity it goes by as the second item.
 - "statements" has up to {cap} items; when the passages establish that much, give close to {cap}. Each is one fact that a passage establishes about the subject, under one "aspect": nature (what it is: its look, kind, qualities, status), history (where it came from and what happened to it), abilities (what it can do, or how it works and what its rules are), relationships (how it stands to people, groups, places or things), role (what it does in the events), change (how it differs later from earlier: say what it was and what it became).
 - Cover every aspect the passages give evidence for, and cover the whole span of the passages, not only their opening. A statement that adds something is better than one that repeats another, or an identity item.
 - When several passages establish the same fact, quote the earliest of them.
@@ -102,6 +115,10 @@ class StatementItem(BaseModel):
 class IdentityItem(BaseModel):
     text: str
     quote: str
+    # Who the subject truly is, behind a name or identity it goes by; `links`
+    # quote the chain's other links (see verify_entry).
+    true_identity: bool = False
+    links: list[str] = Field(default_factory=list)
 
 
 def _identity_required(schema: dict) -> None:
@@ -133,11 +150,17 @@ class CodexEntity:
 class Evidence:
     """One entity's pack: `beats` in story order (at most MAX_BEATS) and
     `passages` in story order, numbered from 1, with a `labels` line each.
-    `cap` is the number of statements (besides identity) asked for and kept."""
+    `cap` is the number of statements (besides identity) asked for and kept.
+    `names`: the names the text links to the entity, each with the number of
+    the passage that first links it (None for its own name, or a passage not
+    in the pack); `ties`: each close tie as (the tied entity's names, the
+    numbers of the passages stating it) (`profile_ground`)."""
     beats: tuple[Beat, ...]
     passages: tuple[Passage, ...]
     labels: tuple[str, ...]
     cap: int = MAX_STATEMENTS
+    names: tuple[tuple[str, int | None], ...] = ()
+    ties: tuple[tuple[tuple[str, ...], tuple[int, ...]], ...] = ()
 
 
 def statement_cap(beats: int, mentions: int) -> int:
@@ -200,7 +223,8 @@ def _occurrences(text: str, forms: Sequence[str]) -> int:
 
 def evidence_pack(conn: sqlite3.Connection, kuzu: _Kuzu, entity: CodexEntity,
                   book_ids: Sequence[str],
-                  books: Mapping[str, BookInfo] | None) -> Evidence:
+                  books: Mapping[str, BookInfo] | None,
+                  ground: Ground | None = None) -> Evidence:
     """The entity's beats and passages within `book_ids`, in story order.
 
     Beats: all of its beats in the world, or MAX_BEATS spread evenly over the
@@ -211,8 +235,14 @@ def evidence_pack(conn: sqlite3.Connection, kuzu: _Kuzu, entity: CodexEntity,
     and the chunks that mention it. Passage order follows
     `position.order_passages`, so two books are ordered only when their series
     says how.
+
+    `ground` (default: `profile_ground` over the whole story, seeded by the
+    entity's name) adds, right after the earliest passages, the passages that
+    link each of its names and state its closest ties.
     """
     world = set(book_ids)
+    if ground is None:
+        ground = profile_ground(conn, kuzu, entity.id, None, seed=[entity.name])
     beats = order_beats([b for b in beats_for_entities(conn, [entity.id])
                          if b.book_id in world], books)
     all_beats = len(beats)
@@ -225,12 +255,15 @@ def evidence_pack(conn: sqlite3.Connection, kuzu: _Kuzu, entity: CodexEntity,
         " WHERE c.book_id IN $books RETURN DISTINCT c.id",
         {"id": entity.id, "books": sorted(world)})]
     beat_chunks = list(dict.fromkeys(b.chunk_id for b in beats))
-    rows = _chunk_rows(conn, sorted(set(mention_ids) | set(beat_chunks)))
+    grounded = list(ground.passages)
+    rows = _chunk_rows(conn, sorted(set(mention_ids) | set(beat_chunks) | set(grounded)))
+    rows = {c: r for c, r in rows.items() if r[0] in world}
     texts = {cid: r[2] for cid, r in rows.items()}
     forms = [entity.name, *entity.aliases]
     cap = statement_cap(all_beats, len(set(mention_ids)))
     limit = passage_cap(cap)
     chosen = _earliest(rows, [c for c in set(mention_ids) if c in texts], books)
+    chosen += [c for c in grounded if c in texts and c not in chosen]
     chosen += [c for c in beat_chunks if c in texts and c not in chosen]
     chosen = chosen[:limit]
     rest = sorted((c for c in set(mention_ids) if c in texts and c not in chosen),
@@ -247,8 +280,13 @@ def evidence_pack(conn: sqlite3.Connection, kuzu: _Kuzu, entity: CodexEntity,
         passages.append(Passage(n=number, chunk_id=p.chunk_id, book_id=p.book_id,
                                 chapter_seq=p.chapter_seq, text=p.text))
         labels.append(pos.label())
+    number_of = {p.chunk_id: p.n for p in passages}
+    names = tuple((name, number_of.get(link)) for name, link in ground.names)
+    ties = tuple((tied_names, tuple(sorted(number_of[c] for c in stated if c in number_of)))
+                 for _t, tied_names, stated in ground.ties if tied_names)
+    ties = tuple(t for t in ties if t[1])
     return Evidence(beats=tuple(beats), passages=tuple(passages),
-                    labels=tuple(labels), cap=cap)
+                    labels=tuple(labels), cap=cap, names=names, ties=ties)
 
 
 def _earliest(rows: Mapping[str, tuple[str, int, str]], chunk_ids: Sequence[str],
@@ -286,8 +324,27 @@ def evidence_hash(entity: CodexEntity, evidence: Evidence) -> str:
         entity.name, entity.kind, list(entity.aliases), evidence.cap,
         [b.text for b in evidence.beats],
         [[p.chunk_id, label, p.text]
-         for p, label in zip(evidence.passages, evidence.labels)]])
+         for p, label in zip(evidence.passages, evidence.labels)],
+        [list(n) for n in evidence.names], [[list(a), list(b)] for a, b in evidence.ties]])
     return hashlib.sha256(payload.encode()).hexdigest()[:16]
+
+
+def ground_lines(evidence: Evidence) -> str:
+    """The prompt's lines on the names the text links to the entity and its
+    closest ties, with passage numbers; "" when it has neither (one name, no
+    tie), so such an entity's prompt is as before."""
+    out = []
+    linked = [(n, at) for n, at in evidence.names[1:] if at is not None]
+    if linked:
+        out.append("Names the text gives it besides its own, each with the passage that"
+                   " first ties that name to it:")
+        out += [f"- {n} [{at}]" for n, at in linked]
+    if evidence.ties:
+        out.append("Its closest ties in the story (kin, marriage, love, harm, a change of"
+                   " identity), with the passages that state them:")
+        out += [f"- {' / '.join(names)} [{', '.join(map(str, at))}]"
+                for names, at in evidence.ties]
+    return "\n" + "\n".join(out) + "\n" if out else ""
 
 
 def render_prompt(entity: CodexEntity, evidence: Evidence) -> str:
@@ -298,6 +355,7 @@ def render_prompt(entity: CodexEntity, evidence: Evidence) -> str:
         for p, label in zip(evidence.passages, evidence.labels))
     return CODEX_PROMPT.format(kind=entity.kind, name=entity.name,
                                aliases=aliases, moments=moments,
+                               ground=ground_lines(evidence),
                                passages=passages, cap=evidence.cap)
 
 
@@ -311,57 +369,79 @@ def verify_entry(raw: CodexAnswer, entity: CodexEntity, world_id: int,
     MAX_QUOTE_WORDS words and is found, by the claims matcher (which also
     enforces the minimum length), in one passage of the pack, the first that
     holds it (the earliest in story order), which is the chunk it is pinned
-    to; a repeat of an earlier statement's aspect and quote is dropped. At
-    most MAX_IDENTITY identity statements are kept: the model's identity items
-    first, in its order, then any statement it filed under "identity" (the
-    prompt asks for what the story establishes, so being earliest never picks
-    the fact); and at most `evidence.cap` others. Statements are ordered by aspect (identity
-    first), then story order, then the model's order. The summary is one line
-    of at most MAX_SUMMARY_CHARS characters, or the first kept statement when
-    the model gave none.
+    to; a repeat of an earlier statement's aspect and quote is dropped.
+
+    An identity item marked `true_identity` (who the entity truly is, and the
+    chain to it) must also find every one of its `links` quotes, or it is
+    dropped; it is pinned to the LATEST of its quotes' passages, so it is
+    never shown before every link of its chain has been read. At most
+    MAX_IDENTITY identity statements are kept: a true identity first, then the
+    model's identity items in its order, then any statement it filed under
+    "identity" (the prompt asks for what the story establishes, so being
+    earliest never picks the fact); and at most `evidence.cap` others.
+    Statements are ordered by aspect (identity first, a true identity leading
+    it), then story order, then the model's order. The summary is one line of
+    at most MAX_SUMMARY_CHARS characters, or the first kept statement when the
+    model gave none.
     """
     offered = [StatementItem(aspect="identity", text=i.text, quote=i.quote)
                for i in raw.identity] + list(raw.statements)
-    pending = [s for s in offered
+    extra = {i: (bool(item.true_identity), [q for q in item.links if q.strip()])
+             for i, item in enumerate(raw.identity)}
+    pending = [(oi, s) for oi, s in enumerate(offered)
                if s.aspect in ASPECTS and s.text.strip() and s.quote.strip()
                and _words(_normalise(s.quote)) <= MAX_QUOTE_WORDS]
-    # One claim per (statement, passage): the matcher decides which passage
-    # holds the quote.
+    # One claim per (quote, passage): the matcher decides which passage holds
+    # the quote. Quote 0 is the statement's own, the rest its chain's links.
+    quotes: dict[int, list[str]] = {}
+    for si, (oi, item) in enumerate(pending):
+        true, links = extra.get(oi, (False, []))
+        quotes[si] = [item.quote] + (links if true else [])
     claims: list[Claim] = []
-    owner: dict[int, tuple[int, int]] = {}
-    for si, item in enumerate(pending):
-        for pi, passage in enumerate(evidence.passages):
-            claim = Claim(text="", passage=passage.n, quote=item.quote)
-            owner[id(claim)] = (si, pi)
-            claims.append(claim)
+    owner: dict[int, tuple[int, int, int]] = {}
+    for si, texts in quotes.items():
+        for qi, text in enumerate(texts):
+            if _words(_normalise(text)) > MAX_QUOTE_WORDS:
+                continue
+            for pi, passage in enumerate(evidence.passages):
+                claim = Claim(text="", passage=passage.n, quote=text)
+                owner[id(claim)] = (si, qi, pi)
+                claims.append(claim)
     kept, _dropped = verify_claims(
         Synthesis(claims=claims, can_answer=True), evidence.passages)
-    pinned: dict[int, int] = {}
+    found: dict[tuple[int, int], int] = {}
     for claim in kept:
-        si, pi = owner[id(claim)]
-        pinned[si] = min(pi, pinned.get(si, pi))
+        si, qi, pi = owner[id(claim)]
+        found[(si, qi)] = min(pi, found.get((si, qi), pi))
+    pinned: dict[int, int] = {}
+    for si, texts in quotes.items():
+        at = [found.get((si, qi)) for qi in range(len(texts))]
+        if all(a is not None for a in at):
+            pinned[si] = max(at)  # the chain's latest link (its own quote alone)
 
-    chosen: list[tuple[int, int, int, StatementItem]] = []
+    chosen: list[tuple[int, int, int, StatementItem, bool]] = []
     seen: set[tuple[str, str]] = set()
-    for si, item in enumerate(pending):
+    for si, (oi, item) in enumerate(pending):
         if si not in pinned:
             continue
         key = (item.aspect, _normalise(item.quote))
         if key in seen:
             continue
         seen.add(key)
-        chosen.append((ASPECTS.index(item.aspect), pinned[si], si, item))
+        true = extra.get(oi, (False, []))[0]
+        chosen.append((ASPECTS.index(item.aspect), pinned[si], si, item, true))
     chosen.sort(key=lambda t: t[:3])
     asked = {id(item) for item in offered[:len(raw.identity)]}  # the identity items
     identity = sorted(sorted((c for c in chosen if c[3].aspect == "identity"),
-                             key=lambda c: (id(c[3]) not in asked, c[2]))[:MAX_IDENTITY],
-                      key=lambda c: c[:3])
+                             key=lambda c: (not c[4], id(c[3]) not in asked, c[2])
+                             )[:MAX_IDENTITY],
+                      key=lambda c: (not c[4], *c[:3]))
     others = [c for c in chosen if c[3].aspect != "identity"][:max(evidence.cap, 0)]
     statements = tuple(
         Statement(aspect=item.aspect, text=" ".join(item.text.split()),
                   quote=item.quote.strip(),
                   chunk_id=evidence.passages[pi].chunk_id)
-        for _a, pi, _s, item in identity + others)
+        for _a, pi, _s, item, _t in identity + others)
     if not statements:
         return None
     summary = " ".join(raw.summary.split())[:MAX_SUMMARY_CHARS].rstrip()
