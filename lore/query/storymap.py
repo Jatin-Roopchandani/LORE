@@ -1105,7 +1105,8 @@ RESTATE_PROMPT = """These readings of a story did not stand a check against the 
 each says something the facts do not support (a detail, a name or a link they do
 not give). Restate each one so that it draws the same connection but says only
 what the facts support, still worded as a reading ("appears to", "the story
-strongly suggests"). Keep a link the facts support; leave out what they do not.
+strongly suggests"). Keep a link the facts support; leave out what they do not,
+and never say what the facts do not say or give.
 Return JSON with "readings": the restated readings, one per reading, in order.
 
 Facts:
@@ -1172,11 +1173,24 @@ async def checked_readings(question: str, items: Sequence[Inference], *, conn, s
     out.start = offset + 1
     number = {k: offset + i for i, k in enumerate(used, start=1)}
     for index, reading, good in standing:
+        text = without_source_talk(reading.text)
+        if not text:
+            continue
         mine = tuple(number[k] for k in good)
         out.standing[index] = ProseSentence(
-            text=reading.text, claims=mine, kind="reading",
+            text=text, claims=mine, kind="reading",
             passages=tuple(sorted({registry.claims[n - 1].passage for n in mine})))
     return out
+
+
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z\"'“‘])")
+
+
+def without_source_talk(text: str) -> str:
+    """`text` without its sentences about what the facts or the story do not say
+    (ABOUT_THE_SOURCE): a checked reading keeps only what it reads into the story."""
+    return " ".join(s for s in _SENTENCE_END.split(" ".join(text.split()))
+                    if s and not ABOUT_THE_SOURCE.search(s))
 
 
 async def _restated(failed, kept: Sequence[Claim], passages, models, titles, books):
