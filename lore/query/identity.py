@@ -456,11 +456,8 @@ def same_event(conn: sqlite3.Connection, origins: Sequence[str], books,
 
 # The shared-event question: for each pair, scene A (where one of the subject's
 # names begins) and scene B (a scene elsewhere matched by same_event), each cut
-# to SCENE_CHARS, keeping the passages the two share rare words in (_cut); at
-# most SHARED_PAIRS pairs, the closest first. Measured 2026-12-06 on the free
-# key: gemini-3.6-flash answered a 25k-character question in time and timed
-# out (120 s) on a 35k one, so three pairs stay near 25k.
-SCENE_CHARS = 4_000
+# to SCENE_CHARS around its middle; at most SHARED_PAIRS pairs, the closest first.
+SCENE_CHARS = 6_000
 SHARED_PAIRS = 3
 
 
