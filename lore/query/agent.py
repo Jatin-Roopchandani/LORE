@@ -4,6 +4,7 @@ model does each of the two LLM jobs.
 """
 from __future__ import annotations
 
+import logging
 import re
 import sqlite3
 from dataclasses import dataclass, field, replace
@@ -14,7 +15,7 @@ from pydantic import BaseModel
 
 from lore.config import LoreConfig
 from lore.extract.embed import QUERY_PREFIX
-from lore.inference.gemini import GeminiClient
+from lore.inference.gemini import GeminiClient, GeminiTransportError
 from lore.inference.providers import factory as providers
 from lore.inference.providers import roles
 from lore.inference.ollama import OllamaProvider
@@ -153,6 +154,8 @@ SCOPE_PENALTY = 2.0
 # near 25k -- about a tenth of the Lite tier's free per-minute token
 # allowance, so the 15 RPM ceiling, not tokens, still bounds throughput.
 GEMINI_EVIDENCE_CHARS = 36_000
+
+log = logging.getLogger(__name__)
 
 
 def evidence_budget(provider: str) -> int:
@@ -352,9 +355,17 @@ def make_query_models(
             if verdict_client is None:
                 verdict_client = remote(
                     list(roles.gemini_models("verdict", config.synthesis.models)), "verdict")
-            if avoid and not other:
-                return await verdict_client.generate_json(prompt, schema, avoid=avoid)
-            return await verdict_client.generate_json(prompt, schema)
+            if other:
+                return await verdict_client.generate_json(prompt, schema)
+            try:
+                if avoid:
+                    return await verdict_client.generate_json(prompt, schema, avoid=avoid)
+                return await verdict_client.generate_json(prompt, schema)
+            except GeminiTransportError:
+                # A Flash model that does not answer in time is treated like one
+                # that is overloaded: the synthesis cascade answers instead.
+                log.warning("the verdict model did not answer; asking the synthesis cascade")
+                return await synthesize_with(prompt, schema)
 
         def verdict_model() -> str | None:
             return verdict_client.last_model if verdict_client is not None else None

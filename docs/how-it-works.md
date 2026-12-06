@@ -256,7 +256,8 @@ they are to each other first, anything broader a short gist first.
    that makes the subject to the people of that scene. This one verdict runs on
    the writer model; on Gemini it tries a Flash model first (gemini-3.6-flash,
    then 3.7), whose free tier allows 20 requests a day each, and falls back to
-   the usual Lite cascade when Flash refuses: at most one request per question.
+   the usual Lite cascade when Flash refuses or does not answer in time: at
+   most one Flash request per question.
    A yes is checked like any other reading, but on its own: its own claims and
    check over the passages of its two scenes, so the other readings' facts
    cannot crowd it out. For who someone really is, or everything about them,

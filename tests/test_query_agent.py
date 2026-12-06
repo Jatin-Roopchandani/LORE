@@ -1565,3 +1565,36 @@ async def test_the_verdict_gets_its_own_gemini_client_on_first_use_and_is_closed
     assert models.verdict_model() == roles.GEMINI_FIRST["verdict"][0]
     await models.aclose()
     assert set(closed) == set(built)
+
+
+async def test_a_verdict_model_that_cannot_be_reached_falls_back_to_the_synthesis_cascade(
+        monkeypatch) -> None:
+    """A Flash model that times out is like one that is overloaded: the verdict
+    is asked again on the cascade the rest of the answer uses."""
+    import lore.query.agent as agent
+    from lore.inference.gemini import GeminiTransportError
+
+    asked = []
+
+    class Recording:
+        def __init__(self, api_key, *, models, recorder=None):
+            self.models, self.last_model = tuple(models), None
+
+        async def generate_json(self, prompt, schema, **kw):
+            asked.append(self.models)
+            if self.models != tuple(CONFIG.synthesis.models):
+                raise GeminiTransportError("could not reach the Gemini API: ")
+            self.last_model = self.models[0]
+            return schema()
+
+        async def aclose(self):
+            return None
+
+    monkeypatch.setattr(agent, "GeminiClient", Recording)
+    models = make_query_models(BOTH_GEMINI_CONFIG, "k", ollama=FakeOllama(CHOICE))
+    from pydantic import BaseModel
+
+    class Reply(BaseModel):
+        ok: str = ""
+    assert await models.verdict("p", Reply) == Reply()
+    assert asked[-1] == tuple(CONFIG.synthesis.models) and len(asked) == 2
