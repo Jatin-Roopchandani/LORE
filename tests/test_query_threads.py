@@ -558,3 +558,18 @@ def test_the_shared_event_question_shows_both_scenes_cut_near_their_middle() -> 
     assert "the reader sees no scenes" in prompt
     a, b = shown[0]
     assert "ev:2:3" in a and "ev:9:3" in b  # the middle is kept
+
+
+def test_a_cut_scene_keeps_the_passages_that_share_the_other_scene_s_words() -> None:
+    """A long scene cut to fit keeps what ties it to the other scene (the box,
+    the garden), not merely its middle."""
+    from lore.query.identity import _cut
+    filler = {f"a{i}": " ".join(f"plain{i}x{k} talk" for k in range(40)) for i in range(7)}
+    texts = {**filler, "a0": "the infant lay in a casket under the mulberry " + filler["a0"]}
+    texts.update({f"b{i}": " ".join(f"other{i}x{k} talk" for k in range(40)) for i in range(5)})
+    texts["b4"] = "he dug beneath the mulberry for the casket " + texts["b4"]
+    own, other = [f"a{i}" for i in range(7)], [f"b{i}" for i in range(5)]
+    size = len(texts["a3"]) * 2 + 60
+    kept = _cut(own, texts, size, against=other)
+    assert "a0" in kept and len(kept) == 2
+    assert _cut(other, texts, size, against=own)[-1] == "b4"

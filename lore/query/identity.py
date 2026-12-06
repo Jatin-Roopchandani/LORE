@@ -509,11 +509,22 @@ Return JSON with "scenes": one item per pair, with "pair" (its number), "why",
 "continues" and "conclusion"."""
 
 
-def _cut(ids: Sequence[str], texts: Mapping[str, str], limit: int = SCENE_CHARS) -> list[str]:
-    """The scene's passages nearest its middle, within `limit` characters, in story order."""
+def _cut(ids: Sequence[str], texts: Mapping[str, str], limit: int = SCENE_CHARS,
+         against: Sequence[str] = ()) -> list[str]:
+    """The scene's passages within `limit` characters, in story order: first those
+    sharing the most of the other scene's (`against`) rarer words, the words the
+    two scenes were matched on (in few of the pair's passages), then those
+    nearest the scene's middle."""
+    words = {c: set(_WORD.findall(texts.get(c, "").casefold())) for c in (*ids, *against)}
+    theirs: set[str] = set().union(*(words[c] for c in against)) if against else set()
+    seen = Counter(w for c in (*ids, *against) for w in words[c])
+    rare = max(1, (len(ids) + len(against)) // 3)
+    shared = {w for w in theirs if seen[w] <= rare}
     middle = len(ids) // 2
+    order = sorted(range(len(ids)),
+                   key=lambda i: (-len(words[ids[i]] & shared), abs(i - middle)))
     kept, used = set(), 0
-    for i in sorted(range(len(ids)), key=lambda i: abs(i - middle)):
+    for i in order:
         size = len(texts.get(ids[i], ""))
         if kept and used + size > limit:
             continue
@@ -531,7 +542,7 @@ def shared_event_prompt(conn: sqlite3.Connection, subject: str, names: Sequence[
     texts = _texts(conn, [c for own, other in pairs for c in (*own, *other)])
     shown, blocks = [], []
     for n, (own, other) in enumerate(pairs, start=1):
-        a, b = _cut(list(own), texts), _cut(list(other), texts)
+        a, b = _cut(list(own), texts, against=other), _cut(list(other), texts, against=own)
         shown.append((a, b))
         blocks.append(f"Pair {n}\nScene A:\n" + "\n\n".join(texts[c] for c in a if c in texts)
                       + "\n\nScene B:\n" + "\n\n".join(texts[c] for c in b if c in texts)

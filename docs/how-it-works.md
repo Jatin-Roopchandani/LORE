@@ -259,7 +259,8 @@ they are to each other first, anything broader a short gist first.
    the usual Lite cascade when Flash refuses or does not answer in time: at
    most one Flash request per question.
    A yes is checked like any other reading, but on its own: its own claims and
-   check over the passages of its two scenes, so the other readings' facts
+   check over the passages of its two scenes (a long scene is cut to the
+   passages sharing the other scene's rare words), so the other readings' facts
    cannot crowd it out. For who someone really is, or everything about them,
    it opens the short answer. No match, no call.
    Only a judgement or a comparison the story leaves open gets a position and
