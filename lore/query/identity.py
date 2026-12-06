@@ -493,13 +493,16 @@ different times, from different sides. For each pair:
   found, told of or answered in the other. The passages must show it is the same one: the same
   name, or the same place, the same act and the same thing, so that it can be
   no other. "no" when the scenes concern different people or things, or only
-  ones alike in kind or role, or the shared words are a coincidence; "unsure"
+  ones alike in kind or role, or the shared words are a coincidence; "no" too
+  when scene B only goes on with what the person is plainly doing as the reader
+  knows them, so that putting the scenes together tells nothing new; "unsure"
   when the passages cannot tell.
 - "conclusion": for "yes" only, one sentence saying what that makes the person
   to the people of scene B (whose child, whose victim, who found them, what
   they did to them), worded as an inference ("appears to be", "the story
   strongly suggests"), naming the person by a name given above and the others
-  as scene B's passages name them. Say only what the two scenes together show.
+  as scene B's passages name them. Say only what the two scenes together show,
+  and never "scene A", "scene B" or "pair": the reader sees no scenes.
   "" for "no" or "unsure".
 
 Return JSON with "scenes": one item per pair, with "pair" (its number), "why",

@@ -537,5 +537,7 @@ def test_the_shared_event_question_shows_both_scenes_cut_near_their_middle() -> 
     # whether the two scenes tell one event.
     assert '"continues"' in prompt and "picks up where the other leaves off" in prompt
     assert "same event" not in prompt
+    assert "tells nothing new" in prompt  # a yes must tell the reader something new
+    assert "the reader sees no scenes" in prompt
     a, b = shown[0]
     assert "ev:2:3" in a and "ev:9:3" in b  # the middle is kept
