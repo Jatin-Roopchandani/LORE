@@ -436,7 +436,7 @@ class SharedModels(ThreadModels):
         from lore.query.identity import SharedEvent, SharedEvents
         if schema is SharedEvents:
             self.calls.append(("shared", prompt))
-            return SharedEvents(scenes=[SharedEvent(pair=1, same=self.verdict,
+            return SharedEvents(scenes=[SharedEvent(pair=1, continues=self.verdict,
                                                     conclusion=self.conclusion)])
         return await super().generate(prompt, schema)
 
@@ -513,10 +513,10 @@ async def test_a_shared_event_that_fails_its_check_is_not_told(
 def test_the_shared_event_reply_keeps_yes_answers_naming_the_subject_as_known() -> None:
     from lore.query.identity import SharedEvent, SharedEvents, parse_shared
     reply = SharedEvents(scenes=[
-        SharedEvent(pair=1, same="yes", conclusion="Wren appears to be the lady's son."),
-        SharedEvent(pair=2, same="no", conclusion="Wren is the miller."),
-        SharedEvent(pair=3, same="yes", conclusion="The boy appears to be the lady's son."),
-        SharedEvent(pair=9, same="yes", conclusion="Wren appears to be the lord's son.")])
+        SharedEvent(pair=1, continues="yes", conclusion="Wren appears to be the lady's son."),
+        SharedEvent(pair=2, continues="no", conclusion="Wren is the miller."),
+        SharedEvent(pair=3, continues="yes", conclusion="The boy appears to be the lady's son."),
+        SharedEvent(pair=9, continues="yes", conclusion="Wren appears to be the lord's son.")])
     assert parse_shared(reply, 3, ["Wren", "Wren Hale"]) == {
         0: "Wren appears to be the lady's son."}
     assert parse_shared(None, 3, ["Wren"]) == {}
@@ -533,5 +533,9 @@ def test_the_shared_event_question_shows_both_scenes_cut_near_their_middle() -> 
     assert len(shown) == 3  # SHARED_PAIRS, the closest first
     assert "Person: Wren (also known to the reader as Kit)" in prompt
     assert "Pair 3" in prompt and "Pair 4" not in prompt
+    # Asked whether one person or thing runs from one scene into the other, not
+    # whether the two scenes tell one event.
+    assert '"continues"' in prompt and "picks up where the other leaves off" in prompt
+    assert "same event" not in prompt
     a, b = shown[0]
     assert "ev:2:3" in a and "ev:9:3" in b  # the middle is kept

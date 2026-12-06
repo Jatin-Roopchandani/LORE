@@ -20,8 +20,9 @@ None, whole books, or a reading position's VisibleBooks), it gives:
   scenes elsewhere in the story that tell the same event: they share its rare
   words (the place, the thing, what is done), never naming the subject. One
   scene may give a birth, another who the child's parents were.
-  `shared_event_prompt` asks a model whether each such pair tells one event and,
-  if so, what that makes the subject to the people of the other scene
+  `shared_event_prompt` asks a model whether each such pair follows one person or
+  thing (the same child, box, letter or place) from one scene into the other
+  and, if so, what that makes the subject to the people of the other scene
   (`SharedEvents`); `parse_shared` keeps the yes answers that name the subject
   as the reader knows them. The story map checks each as a reading.
 - Threads and chains: a thread is one thing bound up with the subject's story
@@ -463,7 +464,7 @@ SHARED_PAIRS = 3
 class SharedEvent(BaseModel):
     pair: int = 0
     why: str = ""
-    same: str = "unsure"  # "yes", "no" or "unsure"
+    continues: str = "unsure"  # "yes", "no" or "unsure"
     conclusion: str = ""
 
 
@@ -473,20 +474,26 @@ class SharedEvents(BaseModel):
 
 
 SHARED_EVENT_PROMPT = """You are reading pairs of scenes from a story, from the part a reader has
-read, to see whether the two scenes of a pair tell one event. Use nothing from
-outside these passages.
+read, to see whether the two scenes of a pair follow one person or thing from one
+scene into the other. Use nothing from outside these passages.
 
 Person: {subject}{names}
 
 {pairs}
 In each pair, scene A is where the person first appears by a name given above,
 and scene B is a scene elsewhere in the story that shares rare words with it
-(a place, a thing, what is done). For each pair:
-- "why": one or two sentences comparing the two scenes first: where each
-  happens, what is done and to whom, and when.
-- "same": "yes" only when both scenes plainly tell the same event (the same
-  place, the same thing done, the same moment), seen from two sides; "no" when
-  they tell different events, or the shared words are a coincidence; "unsure"
+(a place, a thing, what is done). The two may be told by different people, at
+different times, from different sides. For each pair:
+- "why": one or two sentences comparing the two scenes first: who or what each
+  scene is about (a person, a child, a thing kept, hidden, sent or found, a
+  place) and what happens to it there.
+- "continues": "yes" when both scenes concern the same person or thing (the same
+  child, the same box, letter, place or object) and one scene
+  picks up where the other leaves off: what is left, hidden or lost in one is
+  found, told of or answered in the other. The passages must show it is the same one: the same
+  name, or the same place, the same act and the same thing, so that it can be
+  no other. "no" when the scenes concern different people or things, or only
+  ones alike in kind or role, or the shared words are a coincidence; "unsure"
   when the passages cannot tell.
 - "conclusion": for "yes" only, one sentence saying what that makes the person
   to the people of scene B (whose child, whose victim, who found them, what
@@ -496,7 +503,7 @@ and scene B is a scene elsewhere in the story that shares rare words with it
   "" for "no" or "unsure".
 
 Return JSON with "scenes": one item per pair, with "pair" (its number), "why",
-"same" and "conclusion"."""
+"continues" and "conclusion"."""
 
 
 def _cut(ids: Sequence[str], texts: Mapping[str, str], limit: int = SCENE_CHARS) -> list[str]:
@@ -535,14 +542,14 @@ def shared_event_prompt(conn: sqlite3.Connection, subject: str, names: Sequence[
 def parse_shared(reply: SharedEvents | None, count: int, names: Sequence[str],
                  clean: Callable[[str], str] = lambda s: " ".join(str(s).split()),
                  ) -> dict[int, str]:
-    """The pairs (0-based) the reply says tell one event, each with its conclusion;
-    one that does not name the subject by a name the reader knows (`names`) is
-    left out: the reader could not follow it."""
+    """The pairs (0-based) the reply says follow one person or thing, each with
+    its conclusion; one that does not name the subject by a name the reader
+    knows (`names`) is left out: the reader could not follow it."""
     said = [_said(n) for n in names if n and n.strip()]
     out: dict[int, str] = {}
     for item in getattr(reply, "scenes", None) or []:
         text = clean(item.conclusion)
-        if (str(item.same).strip().casefold() == "yes" and 1 <= item.pair <= count and text
+        if (str(item.continues).strip().casefold() == "yes" and 1 <= item.pair <= count and text
                 and any(p.search(text) for p in said)):
             out.setdefault(item.pair - 1, text)
     return out

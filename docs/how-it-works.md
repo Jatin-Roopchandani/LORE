@@ -250,9 +250,10 @@ they are to each other first, anything broader a short gist first.
    One that says more than its checked facts is restated once from them and
    checked again. Where one of the subject's names begins, a scene elsewhere
    that shares its rare words (a place, a thing, what is done) and never names
-   the subject may tell the same event from another side: one small call,
-   made alongside the plan, asks whether it does and, if so, what that makes
-   the subject to the people of that scene. A yes is checked like any other
+   the subject may carry the same person or thing on (the same child, box,
+   letter or place, one scene picking up where the other leaves off): one
+   small call, made alongside the plan, asks whether it does and, if so, what
+   that makes the subject to the people of that scene. A yes is checked like any other
    reading; for who someone really is, or everything about them, it opens the
    short answer. No match, no call.
    Only a judgement or a comparison the story leaves open gets a position and

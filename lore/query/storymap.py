@@ -1590,8 +1590,9 @@ def _shared_task(conn: sqlite3.Connection, story: StoryMap, who, books, subject:
 async def _shared_events(conn: sqlite3.Connection, story: StoryMap, who, subject: str,
                          pairs, models) -> list[Inference]:
     """One call asks whether each pair of scenes (identity.same_event: where one of
-    the subject's names begins, and a scene elsewhere) tells one event, and if so
-    what that makes the subject to the people of the other scene. Each yes is an
+    the subject's names begins, and a scene elsewhere) follows one person or thing
+    from one scene into the other, and if so what that makes the subject to the
+    people of the other scene. Each yes is an
     Inference over the beats of both scenes, checked later like any reading (at
     least two passages, restated once); a no or an unsure is dropped. A pair
     whose two scenes do not both hold a beat of the map cannot be checked."""
