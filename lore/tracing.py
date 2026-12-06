@@ -251,18 +251,19 @@ def _name(model_name) -> str | None:
         return None
 
 
-STAGES = ("decompose", "select", "synthesize", "check", "write")
+STAGES = ("decompose", "select", "synthesize", "check", "write", "verdict")
 
 
 def traced_models(models, trace: Trace):
     """The same QueryModels, with every generate call recorded in `trace`."""
     if not dataclasses.is_dataclass(models):
         return models
-    names = {"select": getattr(models, "selection_model", None)}
+    names = {"select": getattr(models, "selection_model", None),
+             "verdict": getattr(models, "verdict_model", None)}
     return dataclasses.replace(models, **{
         stage: _wrap(trace, stage, getattr(models, stage),
-                     names.get(stage, getattr(models, "synthesis_model", None)))
-        for stage in STAGES})
+                     names.get(stage) or getattr(models, "synthesis_model", None))
+        for stage in STAGES if hasattr(models, stage)})
 
 
 def maybe_traced(models):

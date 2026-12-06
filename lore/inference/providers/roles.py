@@ -5,9 +5,12 @@ ROLES. Every call site has a role:
   faithfulness check, extraction, adjudication, the narrator, disambiguation,
   beats, codex, the entity intro);
 - `writer`: the claims an answer is built from and the prose itself, which
-  is also what interpretive and deep answers use.
+  is also what interpretive and deep answers use; also the few verdicts a
+  wrong answer would cost dearly (the check, synonyms, the shared-scene
+  verdict).
 
-Gemini keeps its own measured cascades per site (lore.config), unchanged.
+Gemini keeps its own measured cascades per site (lore.config); a site in
+GEMINI_FIRST tries a stronger Flash model before its cascade.
 Claude: the user's model for both roles (default `claude-sonnet-5-5`), or a
 separate `fast` model. OpenAI: the user picks from their key's model list;
 `suggest_openai_model` proposes the cheapest general chat model it sees.
@@ -51,10 +54,35 @@ SITES: dict[str, Site] = {
     # Whether two names are one thing: a few requests per book, and a wrong
     # "same" merges two things for good, so the writer model answers.
     "synonyms": Site(WRITER, "low"),
+    # The shared-scene verdict (lore/query/identity.py): whether two scenes far
+    # apart follow one person or thing. One request per question, at most, and
+    # a weak model there both misses true links and says yes to empty ones, so
+    # it gets the writer model, and on Gemini a Flash model first
+    # (GEMINI_FIRST).
+    "verdict": Site(WRITER, "medium"),
     "beats": Site(FAST, "medium"),
     "codex": Site(FAST, "medium"),
     "intro": Site(FAST, "low"),
 }
+
+# On Gemini, the models a site tries before the cascade it would otherwise use:
+# a stronger free model where one request matters. The Flash tier allows 20
+# requests a day per model (lore.inference.gemini), so only a site that makes
+# at most one request per question is listed. A refusal (quota, overload, not
+# on this key) falls through to the usual cascade, as any cascade does.
+# gemini-3.6-flash answered the free key on 2026-12-06; 3.7 and 3.8 were
+# overloaded (503) that day, so 3.6 leads.
+GEMINI_FIRST: dict[str, tuple[str, ...]] = {
+    "verdict": ("gemini-3.6-flash", "gemini-3.7-flash"),
+}
+
+
+def gemini_models(site: str, cascade) -> tuple[str, ...]:
+    """The Gemini models `site` tries, in order: its GEMINI_FIRST models, then
+    `cascade` (the step's configured models) without repeating one."""
+    first = GEMINI_FIRST.get(site, ())
+    return first + tuple(m for m in cascade if m not in first)
+
 
 # --- Claude ----------------------------------------------------------------------
 

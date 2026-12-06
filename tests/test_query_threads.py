@@ -510,6 +510,23 @@ async def test_a_shared_event_that_fails_its_check_is_not_told(
     assert "mother of the newborn" not in answer.text
 
 
+async def test_a_shared_event_has_its_own_claims_and_check_apart_from_other_readings(
+        config, threads_on, monkeypatch) -> None:
+    """A link between two scenes is never starved by another reading: its facts
+    are asked for over its own two scenes, in a claims call of its own."""
+    monkeypatch.setattr(storymap, "keyword_candidates", lambda *a, **k: ([], []))
+    _paired(monkeypatch)
+    scripted = SharedModels(only_named)
+    answer, _ = await _ask(config, scripted)
+    asked = [p for k, p in scripted.calls if k == "claims" and "conclusions rest on" in p]
+    flat = [" ".join(p.split()) for p in asked]
+    alone = [p for p in flat if "mother of the newborn" in p]
+    assert len(alone) == 1 and CHAIN[:40] not in alone[0]
+    assert "MARK-hb1-1" in alone[0] and "MARK-hb1-2" in alone[0]  # its own two scenes
+    together = [s for s in answer.sections if s.heading == storymap.PIECE_HEADING]
+    assert any("mother of the newborn" in p.text for p in together[0].prose)
+
+
 def test_the_shared_event_reply_keeps_yes_answers_naming_the_subject_as_known() -> None:
     from lore.query.identity import SharedEvent, SharedEvents, parse_shared
     reply = SharedEvents(scenes=[

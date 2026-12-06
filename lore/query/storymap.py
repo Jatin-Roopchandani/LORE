@@ -92,7 +92,7 @@ import math
 import re
 import sqlite3
 from dataclasses import dataclass, field, replace
-from typing import Mapping, Sequence
+from typing import Collection, Mapping, Sequence
 
 from pydantic import BaseModel, model_validator
 
@@ -1183,6 +1183,41 @@ async def checked_readings(question: str, items: Sequence[Inference], *, conn, s
     return out
 
 
+async def checked_apart(question: str, items: Sequence[Inference], alone: Collection[int], *,
+                        conn, scope: Scope, books: Mapping[str, BookInfo],
+                        titles: Mapping[str, str], models, registry: deep_module.Registry,
+                        max_chars: int = SECTION_CHARS) -> Readings:
+    """checked_readings, with each item in `alone` (indexes) checked on its own:
+    its own claims call over its own beats' passages, its own check and restate,
+    so a link the other readings' facts crowd out is still asked about. The rest
+    are checked together as before. One Readings, in `items`' indexes; the calls
+    run side by side, and the claims they add are the registry's from here on."""
+    alone = sorted(i for i in set(alone) if 0 <= i < len(items))
+    rest = [i for i in range(len(items)) if i not in alone]
+    groups = [[i] for i in alone] + ([rest] if rest else [])
+    claims_before, passages_before = len(registry.claims), len(registry.passages)
+
+    async def one(group: list[int]) -> tuple[list[int], Readings]:
+        try:
+            got = await checked_readings(question, [items[i] for i in group], conn=conn,
+                                         scope=scope, books=books, titles=titles,
+                                         models=models, registry=registry,
+                                         max_chars=max_chars)
+        except Exception:  # noqa: BLE001 -- the other readings stand without it
+            log.exception("a reading could not be checked")
+            got = Readings()
+        return group, got
+
+    out = Readings()
+    for group, got in await asyncio.gather(*(one(g) for g in groups)):
+        for local, sentence in got.standing.items():
+            out.standing[group[local]] = sentence
+    out.claims = list(registry.claims[claims_before:])
+    out.added = list(registry.passages[passages_before:])
+    out.start = claims_before + 1 if out.claims else 0
+    return out
+
+
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z\"'“‘])")
 
 
@@ -1598,7 +1633,8 @@ async def _shared_events(conn: sqlite3.Connection, story: StoryMap, who, subject
     whose two scenes do not both hold a beat of the map cannot be checked."""
     prompt, shown = identity_module.shared_event_prompt(conn, subject, who.names, pairs)
     try:
-        reply = await models.synthesize(prompt, identity_module.SharedEvents)
+        ask = getattr(models, "verdict", None) or models.synthesize
+        reply = await ask(prompt, identity_module.SharedEvents)
     except Exception:  # noqa: BLE001 -- the answer goes on without it
         log.exception("the shared-event question failed")
         return []
@@ -1634,7 +1670,8 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
     spend = deep_module.Spend()
     models = replace(models, synthesize=spend.counted(models.synthesize),
                      write=spend.counted(models.write) if models.write else None,
-                     check=spend.counted(models.check) if models.check else None)
+                     check=spend.counted(models.check) if models.check else None,
+                     verdict=spend.counted(models.verdict) if models.verdict else None)
     day_ok = models.spend_ok
     models = replace(models, spend_ok=deep_module.repair_budget(spend, day_ok, TAIL_REQUESTS))
 
@@ -1814,7 +1851,7 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
             raise failures[-1]  # nothing worked, and not for want of budget: say why
         return None
 
-    # The readings, all checked in one round: the conclusions a reader can piece
+    # The readings, checked in one round (a shared event's apart): the conclusions a reader can piece
     # together that the sections have not already told, and (a judgement or a
     # comparison) the position and the strongest case against it.
     told = _sentences(done)
@@ -1839,9 +1876,12 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
     index = len(arcs)
     if items and (day_ok is None or day_ok()):
         try:
-            got = await checked_readings(question, items, conn=conn, scope=scope, books=books,
-                                         titles=titles, models=models, registry=registry,
-                                         max_chars=min(models.evidence_chars, SECTION_CHARS))
+            # A shared event's link is checked on its own (checked_apart).
+            got = await checked_apart(
+                question, items, [i for i, c in enumerate(conclusions)
+                                  if any(c is s for s in shared)],
+                conn=conn, scope=scope, books=books, titles=titles, models=models,
+                registry=registry, max_chars=min(models.evidence_chars, SECTION_CHARS))
         except Exception:  # noqa: BLE001 -- the sections stand without them
             log.exception("the story-map readings failed")
             got = Readings()
