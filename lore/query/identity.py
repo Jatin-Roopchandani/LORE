@@ -22,9 +22,10 @@ None, whole books, or a reading position's VisibleBooks), it gives:
   scene may give a birth, another who the child's parents were.
   `shared_event_prompt` asks a model whether each such pair follows one person or
   thing (the same child, box, letter or place) from one scene into the other
-  and, if so, what that makes the subject to the people of the other scene
-  (`SharedEvents`); `parse_shared` keeps the yes answers that name the subject
-  as the reader knows them. The story map checks each as a reading.
+  and, if so, what that makes the subject to the people of the other scene, as
+  fields (one of the reader's names for the subject, a relation, the others)
+  (`SharedEvents`); `parse_shared` keeps the yes answers whose subject is one
+  of the reader's names and writes their sentence (`compose_shared`). The story map checks each as a reading.
 - Threads and chains: a thread is one thing bound up with the subject's story
   (a child, a secret, a wrong done, a lost thing, a former name, a victim) with
   every beat about it; its chain follows it to what it became ("whose child,
@@ -465,7 +466,10 @@ class SharedEvent(BaseModel):
     pair: int = 0
     why: str = ""
     continues: str = "unsure"  # "yes", "no" or "unsure"
-    conclusion: str = ""
+    # For "yes" only: code writes the sentence from these (compose_shared).
+    subject: str = ""  # one of the reader-linked names shown in the question
+    relation: str = ""  # "the child of", "the same man as", "the sender of"
+    others: str = ""  # whom or what in the other scene, as that scene names them
 
 
 class SharedEvents(BaseModel):
@@ -490,23 +494,24 @@ different times, from different sides. For each pair:
 - "continues": "yes" when both scenes concern the same person or thing (the same
   child, the same box, letter, place or object) and one scene
   picks up where the other leaves off: what is left, hidden or lost in one is
-  found, told of or answered in the other. The passages must show it is the same one: the same
-  name, or the same place, the same act and the same thing, so that it can be
-  no other. "no" when the scenes concern different people or things, or only
-  ones alike in kind or role, or the shared words are a coincidence; "no" too
-  when scene B only goes on with what the person is plainly doing as the reader
-  knows them, so that putting the scenes together tells nothing new; "unsure"
-  when the passages cannot tell.
-- "conclusion": for "yes" only, one sentence saying what that makes the person
-  to the people of scene B (whose child, whose victim, who found them, what
-  they did to them), worded as an inference ("appears to be", "the story
-  strongly suggests"), naming the person by a name given above and the others
-  as scene B's passages name them. Say only what the two scenes together show,
-  and never "scene A", "scene B" or "pair": the reader sees no scenes.
-  "" for "no" or "unsure".
+  found, told of or answered in the other. The passages must show it is the same
+  one: the same name, or the same place, the same act and the same thing, so
+  that it can be no other. "no" when the scenes concern different people or
+  things, or only ones alike in kind or role, or the shared words are a
+  coincidence; "no" too when scene B only goes on with what the person is
+  plainly doing as the reader knows them, so that putting the scenes together
+  tells nothing new; "unsure" when the passages cannot tell.
+For "yes" only, what that makes the person to scene B's people or things, in
+three fields that complete "<subject> is <relation> <others>":
+- "subject": exactly one of these names of the person: {choices}.
+- "relation": a short phrase, only what the passages support: "the child of",
+  "the same man as", "the sender of", "the one who found".
+- "others": whom or what in scene B it relates to, named as scene B's passages
+  name them ("Lord Ashcombe and his wife", "the letter from the tower").
+Leave all three "" for "no" or "unsure".
 
 Return JSON with "scenes": one item per pair, with "pair" (its number), "why",
-"continues" and "conclusion"."""
+"continues", "subject", "relation" and "others"."""
 
 
 def _cut(ids: Sequence[str], texts: Mapping[str, str], limit: int = SCENE_CHARS,
@@ -547,25 +552,42 @@ def shared_event_prompt(conn: sqlite3.Connection, subject: str, names: Sequence[
         blocks.append(f"Pair {n}\nScene A:\n" + "\n\n".join(texts[c] for c in a if c in texts)
                       + "\n\nScene B:\n" + "\n\n".join(texts[c] for c in b if c in texts)
                       + "\n")
-    prompt = SHARED_EVENT_PROMPT.format(subject=subject, names=names_note(
-        [NameLink(subject, ()), *[n for n in names if n.name.casefold() != subject.casefold()]]),
-        pairs="\n".join(blocks))
+    known = [NameLink(subject, ()),
+             *[n for n in names if n.name.casefold() != subject.casefold()]]
+    prompt = SHARED_EVENT_PROMPT.format(
+        subject=subject, names=names_note(known), pairs="\n".join(blocks),
+        choices=", ".join(f'"{n.name}"' for n in known))
     return prompt, shown
+
+
+_RELATION_LEAD = re.compile(r"^(?:is|was|appears to be|seems to be)\s+", re.I)
+
+
+def compose_shared(subject: str, relation: str, others: str) -> str:
+    """The sentence a shared-scene yes says, written by code from its fields:
+    "So <subject> appears to be <relation> <others>."""
+    relation = _RELATION_LEAD.sub("", " ".join(relation.split())).rstrip(" .")
+    others = " ".join(others.split()).rstrip(" .")
+    return f"So {' '.join(subject.split())} appears to be {relation} {others}."
 
 
 def parse_shared(reply: SharedEvents | None, count: int, names: Sequence[str],
                  clean: Callable[[str], str] = lambda s: " ".join(str(s).split()),
                  ) -> dict[int, str]:
     """The pairs (0-based) the reply says follow one person or thing, each with
-    its conclusion; one that does not name the subject by a name the reader
-    knows (`names`) is left out: the reader could not follow it."""
-    said = [_said(n) for n in names if n and n.strip()]
+    the sentence composed from its fields (compose_shared). A yes whose
+    `subject` is not one of the names the reader links to the subject
+    (`names`), or with no relation or no others, is left out."""
+    known = {" ".join(n.split()).casefold(): " ".join(n.split()) for n in names
+             if n and n.strip()}
     out: dict[int, str] = {}
     for item in getattr(reply, "scenes", None) or []:
-        text = clean(item.conclusion)
-        if (str(item.continues).strip().casefold() == "yes" and 1 <= item.pair <= count and text
-                and any(p.search(text) for p in said)):
-            out.setdefault(item.pair - 1, text)
+        if str(item.continues).strip().casefold() != "yes" or not 1 <= item.pair <= count:
+            continue
+        subject = known.get(" ".join(str(item.subject).split()).casefold())
+        relation, others = clean(item.relation), clean(item.others)
+        if subject and relation and others:
+            out.setdefault(item.pair - 1, compose_shared(subject, relation, others))
     return out
 
 

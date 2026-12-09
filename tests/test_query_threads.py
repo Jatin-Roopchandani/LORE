@@ -409,7 +409,8 @@ def test_a_name_begins_at_its_earliest_passage() -> None:
 
 # --- the inference for a shared event ---------------------------------------------------------
 
-SHARED = "Mira Cole appears to be the mother of the newborn the gardener dug out alive."
+FIELDS = ("Mira Cole", "the mother of", "the newborn the gardener dug out alive")
+SHARED = "So Mira Cole appears to be the mother of the newborn the gardener dug out alive."
 
 
 def _paired(monkeypatch, pairs=((("hb1:1:0",), ("hb1:2:0",)),)):
@@ -428,16 +429,18 @@ def _paired(monkeypatch, pairs=((("hb1:1:0",), ("hb1:2:0",)),)):
 class SharedModels(ThreadModels):
     """The shared-event question answered `verdict` for the first pair."""
 
-    def __init__(self, selection, verdict="yes", conclusion=SHARED, **kw):
+    def __init__(self, selection, verdict="yes", fields=FIELDS, **kw):
         super().__init__(selection, **kw)
-        self.verdict, self.conclusion = verdict, conclusion
+        self.verdict, self.fields = verdict, fields
 
     async def generate(self, prompt, schema):
         from lore.query.identity import SharedEvent, SharedEvents
         if schema is SharedEvents:
             self.calls.append(("shared", prompt))
+            subject, relation, others = self.fields
             return SharedEvents(scenes=[SharedEvent(pair=1, continues=self.verdict,
-                                                    conclusion=self.conclusion)])
+                                                    subject=subject, relation=relation,
+                                                    others=others)])
         return await super().generate(prompt, schema)
 
 
@@ -474,15 +477,16 @@ async def test_a_shared_event_does_not_open_a_short_answer_for_one_fact(
     assert all("mother of the newborn" not in s.text for s in answer.short_answer)
 
 
-@pytest.mark.parametrize("verdict,conclusion", [
-    ("no", ""), ("unsure", ""),
-    # A yes that names the subject by no name the reader knows cannot be followed.
-    ("yes", "The heir of the keep appears to be the newborn's mother.")])
+@pytest.mark.parametrize("verdict,fields", [
+    ("no", ("", "", "")), ("unsure", ("", "", "")),
+    # A yes whose subject is no name the reader links to the subject is dropped.
+    ("yes", ("The heir of the keep", "the mother of", "the newborn")),
+    ("yes", ("Mira Cole", "", "the newborn"))])
 async def test_a_no_an_unsure_or_an_unfollowable_yes_adds_nothing(
-        config, threads_on, monkeypatch, verdict, conclusion) -> None:
+        config, threads_on, monkeypatch, verdict, fields) -> None:
     monkeypatch.setattr(storymap, "keyword_candidates", lambda *a, **k: ([], []))
     _paired(monkeypatch)
-    answer, _ = await _ask(config, SharedModels(_plain_plan, verdict, conclusion))
+    answer, _ = await _ask(config, SharedModels(_plain_plan, verdict, fields))
     assert "newborn" not in answer.text
 
 
@@ -527,15 +531,21 @@ async def test_a_shared_event_has_its_own_claims_and_check_apart_from_other_read
     assert any("mother of the newborn" in p.text for p in together[0].prose)
 
 
-def test_the_shared_event_reply_keeps_yes_answers_naming_the_subject_as_known() -> None:
+def test_a_shared_scene_yes_is_written_by_code_from_its_fields() -> None:
+    """The subject must be one of the reader's names for them; code writes the
+    sentence. A no keeps nothing, whatever its fields say."""
     from lore.query.identity import SharedEvent, SharedEvents, parse_shared
     reply = SharedEvents(scenes=[
-        SharedEvent(pair=1, continues="yes", conclusion="Wren appears to be the lady's son."),
-        SharedEvent(pair=2, continues="no", conclusion="Wren is the miller."),
-        SharedEvent(pair=3, continues="yes", conclusion="The boy appears to be the lady's son."),
-        SharedEvent(pair=9, continues="yes", conclusion="Wren appears to be the lord's son.")])
+        SharedEvent(pair=1, continues="yes", subject=" wren  hale", relation="is the son of",
+                    others="the lady of the mill."),
+        SharedEvent(pair=2, continues="no", subject="Wren", relation="the same man as",
+                    others="the miller"),
+        SharedEvent(pair=3, continues="yes", subject="the boy", relation="the son of",
+                    others="the lady"),
+        SharedEvent(pair=9, continues="yes", subject="Wren", relation="the son of",
+                    others="the lord")])
     assert parse_shared(reply, 3, ["Wren", "Wren Hale"]) == {
-        0: "Wren appears to be the lady's son."}
+        0: "So Wren Hale appears to be the son of the lady of the mill."}
     assert parse_shared(None, 3, ["Wren"]) == {}
 
 
@@ -555,7 +565,9 @@ def test_the_shared_event_question_shows_both_scenes_cut_near_their_middle() -> 
     assert '"continues"' in prompt and "picks up where the other leaves off" in prompt
     assert "same event" not in prompt
     assert "tells nothing new" in prompt  # a yes must tell the reader something new
-    assert "the reader sees no scenes" in prompt
+    flat_prompt = " ".join(prompt.split())
+    assert '"subject": exactly one of these names of the person: "Wren", "Kit"' in flat_prompt
+    assert '"conclusion"' not in prompt  # code writes the sentence
     a, b = shown[0]
     assert "ev:2:3" in a and "ev:9:3" in b  # the middle is kept
 

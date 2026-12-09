@@ -253,7 +253,10 @@ they are to each other first, anything broader a short gist first.
    the subject may carry the same person or thing on (the same child, box,
    letter or place, one scene picking up where the other leaves off): one
    small call, made alongside the plan, asks whether it does and, if so, what
-   that makes the subject to the people of that scene. This one verdict runs on
+   that makes the subject to the people of that scene: not as free text but as
+   one of the reader's names for the subject, a relation and the others it
+   relates to, from which LORE writes "So <subject> appears to be <relation>
+   <others>." (a name the reader does not know drops it). This one verdict runs on
    the writer model; on Gemini it tries a Flash model first (gemini-3.6-flash,
    then 3.7), whose free tier allows 20 requests a day each, and falls back to
    the usual Lite cascade when Flash refuses or does not answer in time: at
