@@ -97,6 +97,7 @@ from typing import Collection, Mapping, Sequence
 from pydantic import BaseModel, model_validator
 
 from lore.beats.store import Beat, beats_for_books
+from lore.inference.gemini import COOLDOWN_SECONDS
 from lore.query import deep as deep_module
 from lore.query import interpret
 from lore.query import identity as identity_module
@@ -1094,6 +1095,9 @@ class Readings:
     claims: list[Claim] = field(default_factory=list)
     added: list[Passage] = field(default_factory=list)
     start: int = 0  # the first claim number added; 0 when none
+    # A call failed (the model refused or could not be reached), so nothing was
+    # checked: not the same as readings that did not stand.
+    failed: bool = False
 
 
 class Restated(BaseModel):
@@ -1153,6 +1157,7 @@ async def checked_readings(question: str, items: Sequence[Inference], *, conn, s
     outcome = await check_answer(kept, evidence.passages, models.check, book_titles=dict(titles),
                                  sentences=[s for _, s in asked], books=dict(books))
     if not outcome.ran or outcome.sentence_ok is None:
+        out.failed = not outcome.ran
         return out
     standing = []
     retry = []
@@ -1183,6 +1188,11 @@ async def checked_readings(question: str, items: Sequence[Inference], *, conn, s
     return out
 
 
+# How long a shared-scene link that could not be checked waits before it is
+# asked again: the Gemini client's cool-down for a model that refused.
+RETRY_AFTER = COOLDOWN_SECONDS
+
+
 async def checked_apart(question: str, items: Sequence[Inference], alone: Collection[int], *,
                         conn, scope: Scope, books: Mapping[str, BookInfo],
                         titles: Mapping[str, str], models, registry: deep_module.Registry,
@@ -1197,15 +1207,25 @@ async def checked_apart(question: str, items: Sequence[Inference], alone: Collec
     groups = [[i] for i in alone] + ([rest] if rest else [])
     claims_before, passages_before = len(registry.claims), len(registry.passages)
 
-    async def one(group: list[int]) -> tuple[list[int], Readings]:
+    async def once(group: list[int]) -> Readings:
         try:
-            got = await checked_readings(question, [items[i] for i in group], conn=conn,
-                                         scope=scope, books=books, titles=titles,
-                                         models=models, registry=registry,
-                                         max_chars=max_chars)
+            return await checked_readings(question, [items[i] for i in group], conn=conn,
+                                          scope=scope, books=books, titles=titles,
+                                          models=models, registry=registry,
+                                          max_chars=max_chars)
         except Exception:  # noqa: BLE001 -- the other readings stand without it
             log.exception("a reading could not be checked")
-            got = Readings()
+            return Readings(failed=True)
+
+    async def one(group: list[int]) -> tuple[list[int], Readings]:
+        got = await once(group)
+        spend_ok = getattr(models, "spend_ok", None)
+        if got.failed and group[0] in alone and (spend_ok is None or spend_ok()):
+            # A link between two scenes lost to a passing refusal (both models
+            # of the cascade overloaded) is asked once more after the cool-down.
+            log.warning("a shared-scene link could not be checked; asking again")
+            await asyncio.sleep(RETRY_AFTER)
+            got = await once(group)
         return group, got
 
     out = Readings()

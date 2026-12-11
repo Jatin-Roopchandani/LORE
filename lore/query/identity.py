@@ -506,8 +506,9 @@ three fields that complete "<subject> is <relation> <others>":
 - "subject": exactly one of these names of the person: {choices}.
 - "relation": a short phrase, only what the passages support: "the child of",
   "the same man as", "the sender of", "the one who found".
-- "others": whom or what in scene B it relates to, named as scene B's passages
-  name them ("Lord Ashcombe and his wife", "the letter from the tower").
+- "others": whom or what in scene B it relates to, every one of them (both
+  parents when the passages give both), named as scene B's passages name them
+  ("Lord Ashcombe and his wife", "the letter from the tower").
 Leave all three "" for "no" or "unsure".
 
 Return JSON with "scenes": one item per pair, with "pair" (its number), "why",
@@ -552,12 +553,33 @@ def shared_event_prompt(conn: sqlite3.Connection, subject: str, names: Sequence[
         blocks.append(f"Pair {n}\nScene A:\n" + "\n\n".join(texts[c] for c in a if c in texts)
                       + "\n\nScene B:\n" + "\n\n".join(texts[c] for c in b if c in texts)
                       + "\n")
-    known = [NameLink(subject, ()),
-             *[n for n in names if n.name.casefold() != subject.casefold()]]
+    forms = reader_forms([subject, *(n.name for n in names)])
     prompt = SHARED_EVENT_PROMPT.format(
-        subject=subject, names=names_note(known), pairs="\n".join(blocks),
-        choices=", ".join(f'"{n.name}"' for n in known))
+        subject=forms[0], names=names_note([NameLink(f, ()) for f in forms]),
+        pairs="\n".join(blocks), choices=", ".join(f'"{f}"' for f in forms))
     return prompt, shown
+
+
+_SMALL = frozenset("of the a an and de du des la le les di da del van von d".split())
+
+
+def reader_forms(names: Sequence[str]) -> list[str]:
+    """The names once each (case aside), in first-seen order, each in the book's
+    casing: a form with capitals wins over a lower-case alias of the graph, and
+    a name known only in lower case is capitalised (small linking words kept
+    small)."""
+    groups: dict[str, list[str]] = {}
+    for name in names:
+        name = " ".join(str(name).split())
+        if name:
+            groups.setdefault(name.casefold(), []).append(name)
+    out = []
+    for forms in groups.values():
+        cased = next((f for f in forms if any(ch.isupper() for ch in f)), None)
+        out.append(cased or " ".join(
+            w if i and w in _SMALL else w[:1].upper() + w[1:]
+            for i, w in enumerate(forms[0].split())))
+    return out
 
 
 _RELATION_LEAD = re.compile(r"^(?:is|was|appears to be|seems to be)\s+", re.I)
@@ -578,8 +600,7 @@ def parse_shared(reply: SharedEvents | None, count: int, names: Sequence[str],
     the sentence composed from its fields (compose_shared). A yes whose
     `subject` is not one of the names the reader links to the subject
     (`names`), or with no relation or no others, is left out."""
-    known = {" ".join(n.split()).casefold(): " ".join(n.split()) for n in names
-             if n and n.strip()}
+    known = {n.casefold(): n for n in reader_forms(names)}
     out: dict[int, str] = {}
     for item in getattr(reply, "scenes", None) or []:
         if str(item.continues).strip().casefold() != "yes" or not 1 <= item.pair <= count:

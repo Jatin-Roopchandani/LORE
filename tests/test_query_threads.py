@@ -585,3 +585,51 @@ def test_a_cut_scene_keeps_the_passages_that_share_the_other_scene_s_words() -> 
     kept = _cut(own, texts, size, against=other)
     assert "a0" in kept and len(kept) == 2
     assert _cut(other, texts, size, against=own)[-1] == "b4"
+
+
+# --- from the gate traces: case, the others, a passing overload ---------------------------
+
+def test_the_reader_s_names_are_offered_once_each_in_the_book_s_casing() -> None:
+    """A graph alias in lower case ("wren hale") is the same name as the book's
+    "Wren Hale": offered once, in the book's form; one known only in lower case
+    is capitalised, small linking words kept small."""
+    from lore.query.identity import reader_forms
+    assert reader_forms(["Wren", "wren hale", "Wren Hale", "wren", "kit of the mill"]) == [
+        "Wren", "Wren Hale", "Kit of the Mill"]
+
+
+def test_a_yes_in_lower_case_is_written_with_the_name_as_the_book_has_it() -> None:
+    from lore.query.identity import SharedEvent, SharedEvents, parse_shared
+    reply = SharedEvents(scenes=[SharedEvent(pair=1, continues="yes", subject="kit",
+                                             relation="the child of", others="Lady Ashby")])
+    assert parse_shared(reply, 1, ["Wren", "kit", "Count Kit"]) == {
+        0: "So Kit appears to be the child of Lady Ashby."}
+
+
+def test_the_question_asks_for_every_one_the_subject_relates_to() -> None:
+    from lore.query.identity import SHARED_EVENT_PROMPT
+    flat = " ".join(SHARED_EVENT_PROMPT.split())
+    assert "every one of them" in flat
+
+
+async def test_a_shared_link_lost_to_a_passing_overload_is_asked_once_more(
+        config, threads_on, monkeypatch) -> None:
+    """Both cascade models overloaded at the check: the link is checked once more
+    after the cool-down, not silently lost."""
+    monkeypatch.setattr(storymap, "keyword_candidates", lambda *a, **k: ([], []))
+    monkeypatch.setattr(storymap, "RETRY_AFTER", 0)
+    _paired(monkeypatch)
+
+    class Overloaded(SharedModels):
+        failed = False
+
+        async def generate(self, prompt, schema):
+            if not self.failed and "sentence (reading): So Mira" in prompt:
+                self.failed = True
+                raise RuntimeError("every configured model refused the request (503)")
+            return await super().generate(prompt, schema)
+    scripted = Overloaded(_plain_plan)
+    answer, _ = await _ask(config, scripted)
+    assert scripted.failed
+    together = [s for s in answer.sections if s.heading == storymap.PIECE_HEADING]
+    assert together and any("mother of the newborn" in p.text for p in together[0].prose)

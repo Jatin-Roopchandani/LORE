@@ -256,7 +256,9 @@ they are to each other first, anything broader a short gist first.
    that makes the subject to the people of that scene: not as free text but as
    one of the reader's names for the subject, a relation and the others it
    relates to, from which LORE writes "So <subject> appears to be <relation>
-   <others>." (a name the reader does not know drops it). This one verdict runs on
+   <others>." (a name the reader does not know drops it; the name is written
+   as the book writes it). If both models of the cascade refuse while that
+   link is checked, it is asked once more after the cool-down. This one verdict runs on
    the writer model; on Gemini it tries a Flash model first (gemini-3.6-flash,
    then 3.7), whose free tier allows 20 requests a day each, and falls back to
    the usual Lite cascade when Flash refuses or does not answer in time: at
