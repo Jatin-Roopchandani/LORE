@@ -8,6 +8,10 @@ your key, or a model you run yourself, such as a Qwen model on llama.cpp.
 Everything runs in Docker. Nothing is sent anywhere except to the AI provider
 you choose: no sign-up, no mail service, no outside login.
 
+Rather not run a machine at all? [Deploying LORE on Floo](deploy/floo.md)
+runs the multi-user mode on Floo hosting with managed Postgres, as a hosted
+alternative to the Docker and VPS setups below.
+
 - [Requirements](#requirements)
 - [Quick start](#quick-start)
 - [Choosing the AI model](#choosing-the-ai-model) (with a [llama.cpp
