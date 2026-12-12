@@ -54,6 +54,8 @@ the freshly rebuilt two-novel graph (431 entities):
 """
 from __future__ import annotations
 
+from lore.resolve.titles import is_compound_person
+
 import re
 
 # A name that is nothing but one of these is not an entity, however
@@ -129,6 +131,11 @@ def is_probable_entity(name: str) -> bool:
     # the name has no cased characters at all, so an uncased string ("221 43")
     # falls through to the ordinary rule below rather than being caught here.
     if len(tokens) > 1 and name.isupper():
+        return False
+
+    # Two people named in one breath ("M. and Madame Danglars", "Mr. and Mrs.
+    # Smith") are no one entity; their edges name neither of them alone.
+    if is_compound_person(name):
         return False
 
     if tokens[0].casefold() in _DETERMINERS:

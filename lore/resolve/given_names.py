@@ -46,6 +46,7 @@ from dataclasses import dataclass, field, replace
 
 from lore.resolve.disambiguation import Candidate, Question
 from lore.resolve.normalize import leading_titles, match_name, normalize_name
+from lore.resolve.titles import titles_conflict
 from lore.resolve.resolver import (
     AliasRecord,
     CanonicalEntity,
@@ -246,7 +247,7 @@ def resolve_given_names(
             mine = leading_titles(name)
             among_of[name] = [] if word is None or word not in by_first or word in roles \
                 else sorted(eid for eid in by_first[word]
-                            if not (mine and titles.get(eid) and not mine & titles[eid]))
+                            if not titles_conflict(mine, titles.get(eid, ())))
         return among_of[name]
 
     pending = [o for o in occurrences if o.kind == KIND and candidates(o.name)]

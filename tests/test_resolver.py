@@ -1688,7 +1688,7 @@ async def test_a_bridged_question_is_about_the_name_asked_not_the_given_name() -
     """`Charpentier` meeting {arthur, arthur charpentier} is a question about
     `Charpentier`, never about `Arthur` (which has one superset and is not
     ambiguous at all)."""
-    names = ("Arthur", "Arthur Charpentier", "Madame Charpentier", "Charpentier")
+    names = ("Arthur", "Arthur Charpentier", "Bernard Charpentier", "Charpentier")
     recorded = []
     await resolve_mentions(
         [Mention(name, "Character", "b1", "ev") for name in names],

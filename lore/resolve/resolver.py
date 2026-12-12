@@ -29,6 +29,9 @@ from lore.resolve.normalize import (
     HONORIFICS, entity_id, leading_titles, match_name, normalize_name,
 )
 from lore.resolve.predicates import cosine
+from lore.resolve.titles import (
+    _TITLE_ARTICLES, is_compound_person, split_maiden, titles_conflict,
+)
 from lore.resolve.unify import Equivalence, fold_map, majority_kinds
 
 Embed = Callable[[list[str]], Awaitable[list[list[float]]]]
@@ -211,7 +214,7 @@ def is_bare_title(normalized: str) -> bool:
     which many people hold, so it never joins a longer name by nesting or
     similarity ("King" was merged into "Artur the High King"); pass 1 still
     joins its exact repeats."""
-    tokens = normalized.split()
+    tokens = [t for t in normalized.split() if t not in _TITLE_ARTICLES]
     return bool(tokens) and all(token in HONORIFICS for token in tokens)
 
 
@@ -496,8 +499,34 @@ async def _resolve_core(
     # data in a different order would produce different ids.
     ordered_mentions = sorted(
         mentions,
-        key=lambda m: (m.book_id, normalize_name(m.name), m.kind, m.context),
+        key=lambda m: (m.book_id, normalize_name(m.name), m.kind,
+                       not leading_titles(m.name), m.context),
     )
+    # Titled forms of a name sort before its untitled ones, so the people a
+    # surname names are minted (each with its title) before a bare mention
+    # of it looks for one: the bare form can then see that it is ambiguous
+    # instead of becoming the magnet that the first titled form must join.
+    # Task 11a (titles): the title sets of every raw form of a normalized
+    # name, over the whole mention set. A bare "Eugénie Danglars" whose
+    # other spelling is "Mademoiselle Eugénie Danglars" is that title's
+    # person, so `effective_titles` lends the bare form the titles its name
+    # carries — but only when they agree with each other: a surname borne by
+    # a baron, his wife and his daughter lends nothing to a bare "Danglars".
+    title_sets_by_name: dict[tuple[str, str, str], set[frozenset[str]]] = {}
+    for m in ordered_mentions:
+        found = leading_titles(m.name)
+        if found:
+            title_sets_by_name.setdefault(
+                (m.book_id, m.kind, normalize_name(m.name)), set()).add(found)
+
+    def name_titles(book_id: str, kind: str, normalized: str) -> frozenset[str]:
+        sets = title_sets_by_name.get((book_id, kind, normalized), set())
+        if any(titles_conflict(a, b) for a in sets for b in sets):
+            return frozenset()
+        return frozenset().union(*sets)
+
+    def effective_titles(m: Mention, normalized: str) -> frozenset[str]:
+        return leading_titles(m.name) or name_titles(m.book_id, m.kind, normalized)
     # How many distinct longer names each name nests inside — the ambiguity
     # gate on pass 2a below. Computed over the whole mention set up front,
     # because the streaming loop cannot see it: a bare surname sorts BEFORE
@@ -544,6 +573,27 @@ async def _resolve_core(
     display_by_name = {
         name_key: display_name(raws) for name_key, raws in raw_by_name.items()
     }
+
+    def title_aware_unambiguous(
+        normalized: str, alias: str, mine: frozenset[str] | set[str],
+        theirs: frozenset[str] | set[str], book_id: str, kind: str,
+    ) -> bool:
+        """`unambiguous_nesting`, counting only the longer names whose titles
+        agree with the SHORTER side's. A bare "Danglars" borne by a baron, a
+        baroness and a mademoiselle nests in "Eugénie Danglars" and in
+        "Hermine Danglars", but the mademoiselle (titled so) nests in only
+        the one a mademoiselle can be."""
+        left, right = name_tokens(normalized), name_tokens(alias)
+        if not (left < right or right < left):
+            return True
+        shorter, shorter_titles = (
+            (normalized, mine) if left < right else (alias, theirs))
+        rivals = superset_map.get((book_id, kind, shorter), ())
+        if shorter_titles:
+            rivals = tuple(
+                r for r in rivals
+                if not titles_conflict(shorter_titles, name_titles(book_id, kind, r)))
+        return len(rivals) <= 1
 
     def grouped_question(bare: str, kind: str, book_id: str) -> Question:
         """The one question a bare name deserves: ALL of its rivals.
@@ -604,21 +654,23 @@ async def _resolve_core(
             continue
         mention_tokens = name_tokens(normalized)
         key = (mention.name, mention.kind, mention.book_id)
-        mention_titles = leading_titles(mention.name)
+        mention_titles = effective_titles(mention, normalized)
         matched = match_name(mention.name)
 
         def title_conflict(cid: str) -> bool:
-            """Task 11a — this surface form and the entity carry only
-            DIFFERENT titles, so they are not one person by name alone.
+            """Task 11a — this surface form and the entity carry titles that
+            rule out one person (`titles.titles_conflict`): another gender,
+            a married and an unmarried woman, two offices, an office and
+            a civil or noble title, two noble ranks.
 
             `normalize_name` strips titles, so "Major Sholto" and "Mr.
             Sholto" are one name, and every decision about `sholto` used to
-            apply to both. Measured on the two novels, exactly three names
-            carry two different titles and each is two people: Major/Mr.
-            Sholto (the father, and a son: "Tonga KILLS Major John Sholto"
-            was Bartholomew), Captain/Miss Morstan (father and daughter),
-            Mr./Mrs. Smith. An untitled form conflicts with nothing, so
-            "Sholto" and "Holmes" still join by name.
+            apply to both: Major Sholto the father, a son; Captain Morstan
+            and Miss Morstan; Mr. and Mrs. Smith; Madame and Mademoiselle
+            Danglars. Different SPELLINGS of one title are compatible
+            ("Baron" and "M." are a man, "Baronne" and "Madame" a married
+            woman), so one person's forms still meet. An untitled form
+            conflicts with nothing, so "Sholto" and "Holmes" still join.
 
             Applied at every NAME-based door — pass 1, the pass-2a subset
             shortcut, a disambiguation answer — and to the similarity path
@@ -626,25 +678,27 @@ async def _resolve_core(
             own surname share evidence, so the embedding would bring the
             refused merge straight back.
             """
-            theirs = titles[cid]
-            return bool(mention_titles) and bool(theirs) and not (
-                mention_titles & theirs
-            )
+            return titles_conflict(mention_titles, titles[cid])
 
         # Pass 1 — exact or alias match, same kind, same book. Restricted to
         # a book the canonical already spans: a normalized-name match across
         # books ("the Captain" in two novels) must not skip adjudication.
-        hit = next(
-            (
-                cid
-                for cid, aliases in alias_sets.items()
-                if kinds[cid] == mention.kind
-                and mention.book_id in books[cid]
-                and (normalized in aliases or matched in match_keys[cid])
-                and not title_conflict(cid)
-            ),
-            None,
-        )
+        hits = [
+            cid
+            for cid, aliases in alias_sets.items()
+            if kinds[cid] == mention.kind
+            and mention.book_id in books[cid]
+            and (normalized in aliases or matched in match_keys[cid])
+            and not title_conflict(cid)
+        ]
+        # A name several people answer to ("Danglars": the baron, his wife,
+        # his daughter) joins one of them only through its titles; a form
+        # that cannot tell them apart joins none, and falls through to the
+        # later passes that treat such a name as ambiguous.
+        if len(hits) > 1 and mention_titles:
+            hits = [cid for cid in hits if mention_titles & titles[cid]] or hits[:1]
+        hit = hits[0] if len(hits) == 1 else None
+        candidates_blocked = set(hits) if len(hits) > 1 else set()
         if hit is not None:
             raw_names[hit].add(mention.name)
             titles[hit] |= mention_titles
@@ -681,6 +735,7 @@ async def _resolve_core(
             for cid in alias_sets
             if kinds[cid] == mention.kind and alias_tokens[cid] & mention_tokens
             and not title_conflict(cid)
+            and cid not in candidates_blocked
             # a role ("King") is no one's name (`is_bare_title`): it meets
             # only the same role (in another book, for adjudication)
             and (normalized in alias_sets[cid] or not (
@@ -776,10 +831,8 @@ async def _resolve_core(
             cid
             for cid in nests
             if all(
-                unambiguous_nesting(
-                    normalized, alias, mention.book_id, mention.kind,
-                    nesting_counts,
-                )
+                title_aware_unambiguous(normalized, alias, mention_titles, titles[cid],
+                                        mention.book_id, mention.kind)
                 for alias in alias_sets[cid]
             )
         ]
@@ -791,6 +844,9 @@ async def _resolve_core(
         # nested are untouched — the ambiguity is about one pair of names,
         # not about this mention.
         refused = {cid for cid in nests if cid not in subset_matches}
+        # A bare name several titled entities answer to is refused the same
+        # way, and asked about with the same grouped question.
+        refused |= candidates_blocked
         if refused:
             candidates = [cid for cid in candidates if cid not in refused]
 
@@ -993,7 +1049,7 @@ async def _resolve_core(
 UNIFY = True
 
 
-async def resolve_mentions(
+async def _resolve_unified(
     mentions: list[Mention],
     embed: Embed,
     adjudicate: Adjudicate,
@@ -1111,3 +1167,36 @@ async def resolve_mentions(
         for e in core.entities
     ]
     return core
+
+
+async def resolve_mentions(mentions: list[Mention], embed: Embed, adjudicate: Adjudicate,
+                           **kwargs) -> ResolutionResult:
+    """`_resolve_unified` over mentions whose "née" clause is set aside.
+
+    "Baronne Danglars, née Hermine de Servieux" is Baronne Danglars: the
+    clause names her before her marriage, and must not let a stranger's name
+    ("M. de Servieux", her father) look like hers. She resolves as the head;
+    the full name answers for her in `mention_map`, and the maiden name is
+    kept as an alias of her entity."""
+    maiden: dict[tuple[str, str, str], tuple[str, str]] = {}
+    heads: list[Mention] = []
+    for m in mentions:
+        split = split_maiden(m.name)
+        if split is not None and normalize_name(split[0]):
+            maiden[(m.name, m.kind, m.book_id)] = split
+            m = replace(m, name=split[0])
+        heads.append(m)
+    result = await _resolve_unified(list(dict.fromkeys(heads)), embed, adjudicate, **kwargs)
+    extra: dict[str, set[str]] = {}
+    for (name, kind, book_id), (head, clause) in maiden.items():
+        target = result.mention_map.get((head, kind, book_id))
+        if target is None:
+            continue
+        result.mention_map[(name, kind, book_id)] = target
+        extra.setdefault(target, set()).update(
+            n for n in (normalize_name(name), normalize_name(clause)) if n)
+    if extra:
+        result.entities = [
+            replace(e, aliases=tuple(sorted(set(e.aliases) | extra.get(e.id, set()))))
+            for e in result.entities]
+    return result
