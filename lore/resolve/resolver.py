@@ -30,7 +30,8 @@ from lore.resolve.normalize import (
 )
 from lore.resolve.predicates import cosine
 from lore.resolve.titles import (
-    _TITLE_ARTICLES, is_compound_person, split_maiden, titles_conflict,
+    _TITLE_ARTICLES, is_compound_person, split_maiden, split_titles, title_class,
+    titles_conflict,
 )
 from lore.resolve.unify import Equivalence, fold_map, majority_kinds
 
@@ -590,9 +591,14 @@ async def _resolve_core(
             (normalized, mine) if left < right else (alias, theirs))
         rivals = superset_map.get((book_id, kind, shorter), ())
         if shorter_titles:
+            # A TITLED short name already says which bearer of the surname it
+            # is, so a description ("the attendant of Madame Danglars") is no
+            # rival of it; for a bare name a description still is one, as it
+            # is evidence of another bearer ("Small's father").
             rivals = tuple(
                 r for r in rivals
-                if not titles_conflict(shorter_titles, name_titles(book_id, kind, r)))
+                if r not in descriptive_names
+                and not titles_conflict(shorter_titles, name_titles(book_id, kind, r)))
         return len(rivals) <= 1
 
     def grouped_question(bare: str, kind: str, book_id: str) -> Question:
@@ -695,8 +701,22 @@ async def _resolve_core(
         # his daughter) joins one of them only through its titles; a form
         # that cannot tell them apart joins none, and falls through to the
         # later passes that treat such a name as ambiguous.
-        if len(hits) > 1 and mention_titles:
-            hits = [cid for cid in hits if mention_titles & titles[cid]] or hits[:1]
+        # The key is (name, title class): a title class is the gender and,
+        # for a woman, the married flag (`title_class`). Several entities
+        # answering to one name are told apart by class, so a titled form
+        # joins the one of its own class, and an untitled form joins the
+        # entity that has no title, or else the only class there is.
+        if len(hits) > 1:
+            mine = title_class(mention_titles)
+            same = [cid for cid in hits if mine and title_class(titles[cid]) & mine]
+            bare = [cid for cid in hits if not titles[cid]]
+            classes = {frozenset(title_class(titles[cid])) for cid in hits}
+            if same:
+                hits = same[:1]
+            elif not mine and bare:
+                hits = bare[:1]
+            elif not mine and len(classes) == 1:
+                hits = hits[:1]
         hit = hits[0] if len(hits) == 1 else None
         candidates_blocked = set(hits) if len(hits) > 1 else set()
         if hit is not None:
@@ -952,6 +972,30 @@ async def _resolve_core(
                 subset_matches,
                 key=lambda cid: (-len(alias_tokens[cid] & mention_tokens), cid),
             )
+            # Every other entity this name nests in unambiguously, whose titles
+            # agree, is the same person written in a shorter form ("Mademoiselle
+            # Danglars" and "Eugénie" meeting "Mademoiselle Eugénie Danglars").
+            for other in sorted(subset_matches):
+                if other == chosen or titles_conflict(titles[other], titles[chosen]) \
+                        or titles_conflict(mention_titles, titles[other]):
+                    continue
+                alias_sets[chosen] |= alias_sets.pop(other)
+                alias_tokens[chosen] |= alias_tokens.pop(other)
+                books[chosen] |= books.pop(other)
+                raw_names[chosen] |= raw_names.pop(other)
+                titles[chosen] |= titles.pop(other)
+                match_keys[chosen] |= match_keys.pop(other)
+                for table in (names, kinds, contexts, vectors):
+                    table.pop(other, None)
+                result.aliases = [
+                    replace(a, canonical_id=chosen) if a.canonical_id == other else a
+                    for a in result.aliases]
+                result.aliases.append(AliasRecord(
+                    alias_id=other, alias_name=display_name(raw_names[chosen]),
+                    kind=mention.kind, canonical_id=chosen))
+                for mapped, target in list(result.mention_map.items()):
+                    if target == other:
+                        result.mention_map[mapped] = chosen
         elif verdict is not None:
             chosen = verdict
         elif candidates:
@@ -1171,32 +1215,56 @@ async def _resolve_unified(
 
 async def resolve_mentions(mentions: list[Mention], embed: Embed, adjudicate: Adjudicate,
                            **kwargs) -> ResolutionResult:
-    """`_resolve_unified` over mentions whose "née" clause is set aside.
+    """`_resolve_unified` over mentions whose "née" clause is made explicit.
 
-    "Baronne Danglars, née Hermine de Servieux" is Baronne Danglars: the
-    clause names her before her marriage, and must not let a stranger's name
-    ("M. de Servieux", her father) look like hers. She resolves as the head;
-    the full name answers for her in `mention_map`, and the maiden name is
-    kept as an alias of her entity."""
-    maiden: dict[tuple[str, str, str], tuple[str, str]] = {}
-    heads: list[Mention] = []
+    "Baronne Danglars, née Hermine de Servieux" says the baroness and Hermine
+    de Servieux are one woman. The head ("Baronne Danglars") and the maiden
+    name, written with the head's own titles ("Baronne Hermine de Servieux":
+    a woman, so "M. de Servieux", her father, cannot join it) resolve as two
+    mentions, so a bare "Hermine" finds the maiden name by the ordinary
+    rules; the two entities are then joined, the text having said so. The
+    full name answers for her in `mention_map`."""
+    pairs: dict[tuple[str, str, str], tuple[str, str]] = {}
+    out: list[Mention] = []
     for m in mentions:
         split = split_maiden(m.name)
         if split is not None and normalize_name(split[0]):
-            maiden[(m.name, m.kind, m.book_id)] = split
-            m = replace(m, name=split[0])
-        heads.append(m)
-    result = await _resolve_unified(list(dict.fromkeys(heads)), embed, adjudicate, **kwargs)
-    extra: dict[str, set[str]] = {}
-    for (name, kind, book_id), (head, clause) in maiden.items():
+            head, clause = split
+            _, rest, before = split_titles(head)
+            prefix = " ".join(head.split()[: max(0, len(before) - len(rest))])
+            maiden = f"{prefix} {clause}".strip()
+            pairs[(m.name, m.kind, m.book_id)] = (head, maiden)
+            out.append(replace(m, name=head))
+            out.append(replace(m, name=maiden))
+        else:
+            out.append(m)
+    result = await _resolve_unified(list(dict.fromkeys(out)), embed, adjudicate, **kwargs)
+    joined: dict[str, str] = {}
+    for (name, kind, book_id), (head, maiden) in pairs.items():
         target = result.mention_map.get((head, kind, book_id))
+        source = result.mention_map.get((maiden, kind, book_id))
         if target is None:
             continue
         result.mention_map[(name, kind, book_id)] = target
-        extra.setdefault(target, set()).update(
-            n for n in (normalize_name(name), normalize_name(clause)) if n)
-    if extra:
-        result.entities = [
-            replace(e, aliases=tuple(sorted(set(e.aliases) | extra.get(e.id, set()))))
-            for e in result.entities]
+        if source is not None and source != target:
+            joined[source] = target
+    if joined:
+        def final(cid: str) -> str:
+            while cid in joined:
+                cid = joined[cid]
+            return cid
+        by_id = {e.id: e for e in result.entities}
+        for source in joined:
+            if source in by_id:
+                host = final(source)
+                h, e = by_id[host], by_id[source]
+                by_id[host] = replace(
+                    h, aliases=tuple(sorted(set(h.aliases) | set(e.aliases))),
+                    book_ids=tuple(sorted(set(h.book_ids) | set(e.book_ids))))
+                result.aliases.append(AliasRecord(
+                    alias_id=source, alias_name=e.name, kind=e.kind, canonical_id=host))
+        result.entities = [by_id[e.id] for e in result.entities if e.id not in joined]
+        result.mention_map = {k: final(v) for k, v in result.mention_map.items()}
+        result.aliases = [replace(a, canonical_id=final(a.canonical_id))
+                          for a in result.aliases]
     return result

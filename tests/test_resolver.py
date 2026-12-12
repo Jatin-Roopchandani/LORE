@@ -1579,16 +1579,11 @@ async def test_a_bare_surname_joins_a_full_name_that_already_took_the_given_name
     }
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Known residual, not present in either graphed book: when TWO bare names"
-    " (`brown`, `john`) each made their own entity before `john brown` arrived,"
-    " the full name joins only one of them and the other is stranded. Folding"
-    " entities together mid-stream is a bigger change than this fix; the"
-    " measured data has no instance of it."
-))
 @pytest.mark.asyncio
-async def test_two_bare_names_that_both_precede_the_full_name_are_stranded() -> None:
-    """Documents the residual: `Brown` sorts before `John`."""
+async def test_two_bare_names_that_both_precede_the_full_name_are_folded() -> None:
+    """Was a known residual: `Brown` sorts before `John`, each made its own
+    entity, and the full name joined only one. Every entity the full name
+    nests in unambiguously, with agreeing titles, now joins it."""
     names = ("Brown", "John", "John Brown")
     result = await resolve_mentions(
         [Mention(name, "Character", "b1", "ev") for name in names],

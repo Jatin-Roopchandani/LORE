@@ -148,3 +148,29 @@ async def test_father_and_son_of_different_ranks_stay_apart():
     names = ["Count Velmor", "Vicomte Velmor", "Comte Velmor"]
     result = await resolve_mentions(_mentions(*names), _embed, _never)
     assert _groups(result, *names) == [["Comte Velmor", "Count Velmor"], ["Vicomte Velmor"]]
+
+
+@pytest.mark.asyncio
+async def test_a_given_name_joins_the_maiden_name_clause_but_not_her_father():
+    names = ["Baronne Velmor, née Ysolde de Quillan", "Madame Velmor", "Ysolde",
+             "M. de Quillan"]
+    result = await resolve_mentions(_mentions(*names), _embed, _never)
+    ids = {n: result.mention_map[(n, "Character", "b1")] for n in names}
+    assert ids[names[0]] == ids["Madame Velmor"] == ids["Ysolde"] != ids["M. de Quillan"]
+
+
+@pytest.mark.asyncio
+async def test_a_short_titled_form_and_a_given_name_meet_in_the_full_name():
+    names = ["Mademoiselle Velmor", "Ysolde", "Mademoiselle Ysolde Velmor", "Baron Velmor"]
+    result = await resolve_mentions(_mentions(*names), _embed, _never)
+    assert _groups(result, *names) == [
+        ["Baron Velmor"], ["Mademoiselle Velmor", "Mademoiselle Ysolde Velmor", "Ysolde"]]
+
+
+@pytest.mark.asyncio
+async def test_a_description_is_no_rival_of_a_titled_short_name():
+    names = ["Mademoiselle Velmor", "Mademoiselle Ysolde Velmor",
+             "the maid of Madame Velmor"]
+    result = await resolve_mentions(_mentions(*names), _embed, _never)
+    assert result.mention_map[(names[0], "Character", "b1")] == \
+        result.mention_map[(names[1], "Character", "b1")]

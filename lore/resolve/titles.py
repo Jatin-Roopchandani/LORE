@@ -237,3 +237,13 @@ def split_maiden(name: str) -> tuple[str, str] | None:
     head = name[:found.start()].strip(" ,")
     maiden = found.group("maiden").strip()
     return (head, maiden) if head and maiden else None
+
+
+def title_class(canonicals: Iterable[str]) -> frozenset[tuple[str | None, bool | None]]:
+    """The (gender, married) classes of a set of titles: the part of a title
+    that tells the members of one family apart. A baron and an M. are one
+    class (male), a baroness and a madame one (married woman), a
+    mademoiselle another. Titles with neither gender nor marital state
+    (Captain) have no class."""
+    return frozenset((t.gender, t.married) for c in canonicals
+                     if (t := TITLES.get(c)) and (t.gender or t.married is not None))
