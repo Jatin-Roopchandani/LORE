@@ -303,3 +303,24 @@ def test_claude_answers_a_question_end_to_end(clean_env, monkeypatch):
     assert calls == [(roles.CLAUDE_HAIKU, "low"), (roles.CLAUDE_HAIKU, "low"),
                      (roles.CLAUDE_SONNET, "low"), (roles.CLAUDE_SONNET, "medium"),
                      (roles.CLAUDE_SONNET, "medium")]
+
+
+def test_on_claude_the_shared_scene_verdict_keeps_the_writer_model(clean_env, monkeypatch,
+                                                                   built) -> None:
+    monkeypatch.setenv("LORE_MULTI_USER", "1")
+    cfg = _config(clean_env)
+    scope = KeyScope("alice", ALICE_CLAUDE, provider="anthropic",
+                     model=roles.CLAUDE_OPUS, fast_model=roles.CLAUDE_HAIKU)
+
+    async def reply(self, prompt, schema, **kw):
+        return schema()
+    monkeypatch.setattr(AnthropicTextModel, "generate_json", reply)
+
+    class Reply(BaseModel):
+        ok: str = ""
+    with key_scope.bound(scope):
+        models = _sites(cfg)["query models"]()
+        built.clear()
+        asyncio.run(models.verdict("p", Reply))
+    assert [(b[0], b[2], b[3]) for b in built] == [
+        ("AnthropicTextModel", roles.CLAUDE_OPUS, roles.SITES["verdict"].effort)]

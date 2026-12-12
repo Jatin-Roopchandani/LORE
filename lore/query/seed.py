@@ -238,6 +238,13 @@ def _entities(kuzu: _Kuzu, entity_ids: list[str], best: dict[str, float],
 # --- Task 10d: entities the question names outright ---------------------------
 
 _TOKEN = re.compile(r"\w+")
+# Abbreviated titles, read as the whole word, in names and in questions alike:
+# "mme danglars" names "Madame Danglars".
+_ABBREVIATED = {"mme": "madame", "mlle": "mademoiselle", "dr": "doctor"}
+
+
+def _words(text: str) -> tuple[str, ...]:
+    return tuple(_ABBREVIATED.get(w, w) for w in _TOKEN.findall(text.lower()))
 # Stripped from the front of a name before it is indexed, so "The Aurora"
 # is also found as "Aurora". Never a name on their own.
 _ARTICLES = frozenset({"the", "a", "an"})
@@ -276,7 +283,7 @@ class NameIndex:
         phrases: dict[tuple[str, ...], list[str]] = {}
         for entity_id, name, aliases in rows:
             for text in (name, *(aliases or ())):
-                tokens = tuple(_TOKEN.findall(str(text or "").lower()))
+                tokens = _words(str(text or ""))
                 forms = {tokens}
                 while tokens and tokens[0] in _ARTICLES:
                     tokens = tokens[1:]
@@ -293,7 +300,7 @@ class NameIndex:
         """The entity ids whose name or alias is the whole of `phrase`, or of
         `phrase` without its leading article: "The Lord of Ashmere" is the
         name "the Lord of Ashmere" or "Lord of Ashmere"."""
-        tokens = tuple(_TOKEN.findall(phrase.lower()))
+        tokens = _words(phrase)
         while tokens:
             if tokens in self.phrases:
                 return self.phrases[tokens]
@@ -331,7 +338,7 @@ def named_entity_ids(text: str, index: NameIndex) -> list[str]:
     In an all-lower-case question casing says nothing, so it still counts.
     """
     words = list(_TOKEN.finditer(text))
-    lowered = [w.group().lower() for w in words]
+    lowered = [_ABBREVIATED.get(w, w) for w in (w.group().lower() for w in words)]
     cased = any(ch.isupper() for ch in text)
     spans: list[tuple[int, int, tuple[str, ...]]] = []
     for size in range(min(index.longest, len(words)), 0, -1):

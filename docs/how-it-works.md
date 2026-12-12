@@ -248,7 +248,26 @@ they are to each other first, anything broader a short gist first.
    rest on at least two checked passages, among them each thread's chain
    (whose child, found by whom, raised as whom, who it appears to be now).
    One that says more than its checked facts is restated once from them and
-   checked again.
+   checked again. Where one of the subject's names begins, a scene elsewhere
+   that shares its rare words (a place, a thing, what is done) and never names
+   the subject may carry the same person or thing on (the same child, box,
+   letter or place, one scene picking up where the other leaves off): one
+   small call, made alongside the plan, asks whether it does and, if so, what
+   that makes the subject to the people of that scene: not as free text but as
+   one of the reader's names for the subject, a relation and the others it
+   relates to, from which LORE writes "So <subject> appears to be <relation>
+   <others>." (a name the reader does not know drops it; the name is written
+   as the book writes it). If both models of the cascade refuse while that
+   link is checked, it is asked once more after the cool-down. This one verdict runs on
+   the writer model; on Gemini it tries a Flash model first (gemini-3.6-flash,
+   then 3.7), whose free tier allows 20 requests a day each, and falls back to
+   the usual Lite cascade when Flash refuses or does not answer in time: at
+   most one Flash request per question.
+   A yes is checked like any other reading, but on its own: its own claims and
+   check over the passages of its two scenes (a long scene is cut to the
+   passages sharing the other scene's rare words), so the other readings' facts
+   cannot crowd it out. For who someone really is, or everything about them,
+   it opens the short answer. No match, no call.
    Only a judgement or a comparison the story leaves open gets a position and
    the case against it; a question asking the reader to judge someone is open
    unless the story itself gives the verdict as plain fact.

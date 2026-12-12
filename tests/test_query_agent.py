@@ -1520,3 +1520,81 @@ async def test_the_books_series_reaches_the_writer_and_the_check(tmp_path: Path)
     conn.close()
     assert "book 2 of The Saga, chapter 1" in prompts["write"][0]
     assert "book 2 of The Saga, chapter 2" in prompts["check"][0]
+
+
+def test_the_shared_scene_verdict_is_a_writer_site_with_flash_first_on_gemini() -> None:
+    from lore.inference.providers import roles
+    assert roles.SITES["verdict"].role == roles.WRITER
+    lite = ("gemini-3.1-flash-lite", "gemini-3.5-flash-lite")
+    assert roles.gemini_models("verdict", lite) == (*roles.GEMINI_FIRST["verdict"], *lite)
+    assert roles.gemini_models("verdict", ("gemini-3.6-flash", *lite))[:1] == (
+        "gemini-3.6-flash",)  # never listed twice
+    assert roles.gemini_models("synthesize", lite) == lite  # every other site: unchanged
+
+
+async def test_the_verdict_gets_its_own_gemini_client_on_first_use_and_is_closed(
+        monkeypatch) -> None:
+    """Built only when asked (most questions never are): Flash first, then the
+    synthesis cascade, so a refusal falls back to it; closed with the rest."""
+    import lore.query.agent as agent
+    from lore.inference.providers import roles
+
+    built, closed = [], []
+
+    class Recording:
+        def __init__(self, api_key, *, models, recorder=None):
+            self.models, self.last_model = tuple(models), None
+            built.append(self.models)
+
+        async def generate_json(self, prompt, schema, **kw):
+            self.last_model = self.models[0]
+            return schema()
+
+        async def aclose(self):
+            closed.append(self.models)
+
+    monkeypatch.setattr(agent, "GeminiClient", Recording)
+    models = make_query_models(BOTH_GEMINI_CONFIG, "k", ollama=FakeOllama(CHOICE))
+    assert built == [tuple(CONFIG.synthesis.models)]
+    from pydantic import BaseModel
+
+    class Reply(BaseModel):
+        ok: str = ""
+    await models.verdict("p", Reply)
+    assert built[-1] == roles.gemini_models("verdict", CONFIG.synthesis.models)
+    assert models.verdict_model() == roles.GEMINI_FIRST["verdict"][0]
+    await models.aclose()
+    assert set(closed) == set(built)
+
+
+async def test_a_verdict_model_that_cannot_be_reached_falls_back_to_the_synthesis_cascade(
+        monkeypatch) -> None:
+    """A Flash model that times out is like one that is overloaded: the verdict
+    is asked again on the cascade the rest of the answer uses."""
+    import lore.query.agent as agent
+    from lore.inference.gemini import GeminiTransportError
+
+    asked = []
+
+    class Recording:
+        def __init__(self, api_key, *, models, recorder=None):
+            self.models, self.last_model = tuple(models), None
+
+        async def generate_json(self, prompt, schema, **kw):
+            asked.append(self.models)
+            if self.models != tuple(CONFIG.synthesis.models):
+                raise GeminiTransportError("could not reach the Gemini API: ")
+            self.last_model = self.models[0]
+            return schema()
+
+        async def aclose(self):
+            return None
+
+    monkeypatch.setattr(agent, "GeminiClient", Recording)
+    models = make_query_models(BOTH_GEMINI_CONFIG, "k", ollama=FakeOllama(CHOICE))
+    from pydantic import BaseModel
+
+    class Reply(BaseModel):
+        ok: str = ""
+    assert await models.verdict("p", Reply) == Reply()
+    assert asked[-1] == tuple(CONFIG.synthesis.models) and len(asked) == 2
