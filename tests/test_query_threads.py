@@ -775,3 +775,15 @@ def test_the_subject_is_the_entity_whose_names_cover_most_of_the_question() -> N
     assert got[0] == "h_wife" and "Hermine" in got[1]
     assert storymap.question_subject(story, ["h_husband"], "who is vane?")[0] == "h_husband"
     assert storymap.question_subject(story, ["h_gone"], "who?") is None
+
+
+def test_one_person_held_as_two_entities_is_found_under_both_names_the_question_uses() -> None:
+    from types import SimpleNamespace
+    def beat(i, name, eid):
+        return Beat(id=f"q{i}", book_id="hb1", chapter_seq=i, chunk_id=f"hb1:{i}:0",
+                    entities=(name,), entity_ids=(eid,), kind="action", text="t", quote="q")
+    story = SimpleNamespace(beats=(beat(1, "M. Vane", "h_husband"), beat(2, "Madame Vane", "h_wife"),
+                                   beat(3, "Hermine", "h_given"), beat(4, "Ren", "h_ren")))
+    got = storymap.question_subjects(story, ["h_husband", "h_wife", "h_given", "h_ren"],
+                                     "the timeline of madame vane (hermine)")
+    assert [g[0] for g in got] == ["h_wife", "h_given"]  # not the husband, not Ren

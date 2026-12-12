@@ -934,24 +934,41 @@ def pair_names(story: StoryMap, named_ids: Sequence[str]) -> list[tuple[str, lis
     return out
 
 
-def question_subject(story: StoryMap, named_ids: Sequence[str],
-                     question: str) -> tuple[str, list[str]] | None:
-    """The entity the question is about, of those it names that the map's beats
-    name: the one whose names (as the beats give them) cover most of the question's
-    words, so "mme danglars (hermine)" is the wife, not the banker whose name is
-    among her words; the first named wins a tie."""
+def question_subjects(story: StoryMap, named_ids: Sequence[str],
+                      question: str) -> list[tuple[str, list[str]]]:
+    """The entities the question is about, of those it names that the map's beats
+    name, each with the names the beats give it. The first is the one whose names
+    cover most of the question's words, so "mme danglars (hermine)" is the wife,
+    not the banker whose surname is among her words (the first named wins a tie).
+    Then any other that covers a word of the question the ones before leave
+    uncovered: the graph may hold one person as two entities (her married name and
+    her given name), and the question names her both ways."""
     asked = set(re.findall(r"\w+", question.casefold()))
-    best, score = None, -1
+    found = []
     for entity_id in dict.fromkeys(named_ids):
         names = list(dict.fromkeys(
             name for b in story.beats for name, e in zip(b.entities, b.entity_ids)
             if e == entity_id and name))
-        if not names:
-            continue
-        covered = len(asked & set(re.findall(r"\w+", " ".join(names).casefold())))
-        if covered > score:
-            best, score = (entity_id, names), covered
-    return best
+        if names:
+            found.append((entity_id, names,
+                          asked & set(re.findall(r"\w+", " ".join(names).casefold()))))
+    out: list[tuple[str, list[str]]] = []
+    covered: set[str] = set()
+    while found:
+        best = max(found, key=lambda f: len(f[2] - covered))  # the first wins a tie
+        if out and not best[2] - covered:
+            break
+        found.remove(best)
+        out.append((best[0], best[1]))
+        covered |= best[2]
+    return out
+
+
+def question_subject(story: StoryMap, named_ids: Sequence[str],
+                     question: str) -> tuple[str, list[str]] | None:
+    """The first of question_subjects: the entity the question is most about."""
+    got = question_subjects(story, named_ids, question)
+    return got[0] if got else None
 
 
 def _name_terms(names: Sequence[str]) -> set[str]:
@@ -1880,6 +1897,12 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
                 # the names: found by code, so the plan need not find them.
                 own = identity_module.named_beats(story.beats, subject_id,
                                                   [n.name for n in who.names] or subject_names[:1])
+                for other_id, other_names in question_subjects(
+                        story, named_ids, question)[1:]:
+                    # The same person under another entity (see question_subjects).
+                    own += identity_module.named_beats(story.beats, other_id, other_names)
+                at_ = {b.id: i for i, b in enumerate(story.beats)}
+                own = sorted({b.id: b for b in own}.values(), key=lambda b: at_[b.id])
             # Scenes elsewhere that may tell the event where one of the subject's
             # names begins: asked about alongside the selection, one small call.
             shared_task = _shared_task(conn, story, who, scope.books,
