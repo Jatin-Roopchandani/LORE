@@ -91,6 +91,7 @@ import logging
 import math
 import re
 import sqlite3
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from typing import Collection, Mapping, Sequence
 
@@ -507,7 +508,8 @@ def selection_prompt(question: str, story: StoryMap, max_sections: int = MAX_SEC
                      kind: str = FACTUAL, *, found: Sequence[str] = (),
                      together: Sequence[str] = (), pair: Sequence[str] = (),
                      tied: Sequence[str] = (), subject: str = "",
-                     tie_names: Sequence[str] = ()) -> str:
+                     tie_names: Sequence[str] = (), course: bool = False,
+                     scenes: Sequence[str] = ()) -> str:
     """The selection's prompt. `found`: ids of the beats in the passages the
     keyword search found for the question's rarer words; `together`: ids of the
     beats that name both people of a relationship question (`pair`, their
@@ -522,6 +524,10 @@ def selection_prompt(question: str, story: StoryMap, max_sections: int = MAX_SEC
     if tied and subject:
         names = f" ({', '.join(tie_names)})" if tie_names else ""
         hints += TIES_HINT.format(subject=subject, names=names, ids=", ".join(tied))
+    if course:
+        hints += COURSE_NOTE
+        if scenes and subject:
+            hints += COURSE_HINT.format(subject=subject, ids=", ".join(sampled(scenes)))
     return SELECTION_PROMPT.format(thinned=THINNED_NOTE if story.thinned else "", map=story.text,
                                    question=question, max_sections=max_sections, hints=hints,
                                    threads=THREADS_FIELD)
@@ -536,6 +542,40 @@ TIES_HINT = ("\nThese beats are about people and things tied to {subject}{names}
              "{subject} is not named; follow them as threads: {ids}\n")
 MAX_HINT_IDS = 40
 
+# A question for the whole course of a story (a timeline, everything about
+# someone): told as consecutive stretches of the story, never as themes.
+_COURSE = re.compile(r"\btimeline\b|\bchronolog\w*|\bin (?:story |chronological )?order\b"
+                     r"|\bsequence of events\b|\bwhole (?:story|life|arc)\b|\blife story\b"
+                     r"|\beverything\b|\ball (?:about|we know|you know)\b|\btell me about\b"
+                     r"|\b(?:complete|full|entire) (?:history|account|story|arc)\b", re.I)
+COURSE_NOTE = ("\nThe question asks for the course of a story, so the sections are consecutive "
+               "stretches of the story, in story order (periods, such as \"The first weeks in "
+               "the city\"), never themes: each holds the beats of its own stretch, and no two "
+               "stretches overlap. The first begins where the story begins for the subject and "
+               "the last ends where it ends.\n")
+COURSE_HINT = ("\n{subject}'s own scenes, first to last: every stretch of the story needs the ones "
+               "that fall in it, the earliest and the latest above all: {ids}\n")
+COURSE_IDS = 150
+# A stretch the plan left out: this many chapters from every beat it tells, and the
+# most beats put back for stretches (the subject's first and last scenes aside).
+COURSE_GAP = 4
+COURSE_ADDED = 12
+
+
+def asks_course(question: str) -> bool:
+    """Whether the question asks for the whole course of a story: a timeline, or
+    everything about someone."""
+    return bool(_COURSE.search(question))
+
+
+def sampled(ids: Sequence[str], limit: int = COURSE_IDS) -> list[str]:
+    """`ids` evenly thinned to at most `limit`, the first and the last kept."""
+    ids = list(ids)
+    if len(ids) <= limit:
+        return ids
+    step = (len(ids) - 1) / (limit - 1)
+    return [ids[round(i * step)] for i in range(limit)]
+
 
 @dataclass(frozen=True)
 class Arc:
@@ -549,6 +589,9 @@ class Arc:
 class Inference:
     conclusion: str
     beats: tuple[Beat, ...]
+    # Passages beyond its beats' that also ground it (a shared event's two scenes,
+    # as the verdict read them): they are read for its claims and count for it.
+    chunks: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -891,6 +934,26 @@ def pair_names(story: StoryMap, named_ids: Sequence[str]) -> list[tuple[str, lis
     return out
 
 
+def question_subject(story: StoryMap, named_ids: Sequence[str],
+                     question: str) -> tuple[str, list[str]] | None:
+    """The entity the question is about, of those it names that the map's beats
+    name: the one whose names (as the beats give them) cover most of the question's
+    words, so "mme danglars (hermine)" is the wife, not the banker whose name is
+    among her words; the first named wins a tie."""
+    asked = set(re.findall(r"\w+", question.casefold()))
+    best, score = None, -1
+    for entity_id in dict.fromkeys(named_ids):
+        names = list(dict.fromkeys(
+            name for b in story.beats for name, e in zip(b.entities, b.entity_ids)
+            if e == entity_id and name))
+        if not names:
+            continue
+        covered = len(asked & set(re.findall(r"\w+", " ".join(names).casefold())))
+        if covered > score:
+            best, score = (entity_id, names), covered
+    return best
+
+
 def _name_terms(names: Sequence[str]) -> set[str]:
     return set().union(*(deep_module._name_words(n) for n in names)) if names else set()
 
@@ -995,6 +1058,76 @@ def with_retrieved(arcs: Sequence[Arc], retrieved: Sequence[tuple[str, str, int]
     new = [r for r in dict.fromkeys(retrieved) if r[0] not in held][:limit]
     if new:
         arcs[0] = replace(arcs[0], extra=(*new, *arcs[0].extra))
+    return arcs
+
+
+def course_periods(arcs: Sequence[Arc], order: Mapping[str, int]) -> list[Arc]:
+    """The sections of a course (a timeline, everything about someone) as periods:
+    consecutive stretches of the story, each with its beats in story order, the
+    sections in the order of their first beats. Sections that planned themes (their
+    stretches overlap) are cut afresh: all their beats in story order, in as many
+    even stretches as there were sections, each headed by the planned section that
+    gave it most."""
+    arcs = [a for a in arcs if a.beats]
+    if not arcs:
+        return []
+    key = lambda b: order.get(b.id, len(order))  # noqa: E731
+    arcs = sorted((replace(a, beats=tuple(sorted(a.beats, key=key))) for a in arcs),
+                  key=lambda a: key(a.beats[0]))
+    if any(key(a.beats[-1]) > key(b.beats[0]) for a, b in zip(arcs, arcs[1:])):
+        home = {b.id: i for i, a in enumerate(arcs) for b in a.beats}
+        every = sorted({b.id: b for a in arcs for b in a.beats}.values(), key=key)
+        count = min(len(arcs), len(every))
+        cuts = [every[i * len(every) // count:(i + 1) * len(every) // count]
+                for i in range(count)]
+        used: set[int] = set()
+        fresh = []
+        for cut in cuts:
+            votes = Counter(home[b.id] for b in cut if home[b.id] not in used)
+            if votes:
+                best = votes.most_common(1)[0][0]
+                used.add(best)
+                fresh.append(replace(arcs[best], beats=tuple(cut)))
+            else:
+                first, last = cut[0].chapter_seq, cut[-1].chapter_seq
+                span = f"Chapter {first}" if first == last else f"Chapters {first} to {last}"
+                fresh.append(Arc(span, f"what happens in {span.lower()}", tuple(cut)))
+        arcs = fresh
+    return arcs
+
+
+def course_covered(arcs: Sequence[Arc], own: Sequence[Beat], order: Mapping[str, int],
+                   periods: Collection[str]) -> list[Arc]:
+    """The stretches of a course the plan left out, put back from `own` (the
+    subject's beats): their first and last, and any that lie COURSE_GAP chapters
+    from every beat told (at most COURSE_ADDED), each into the period (one of the
+    sections headed `periods`) it falls in."""
+    arcs = list(arcs)
+    key = lambda b: order.get(b.id, len(order))  # noqa: E731
+    homes = [i for i, a in enumerate(arcs) if a.heading in periods and a.beats]
+    if not homes:
+        return arcs
+    # A beat whose passage a section already reads is told.
+    read = {b.chunk_id for a in arcs for b in a.beats}
+    told = {b.id for a in arcs for b in a.beats} | {b.id for b in own if b.chunk_id in read}
+    mine = sorted(own, key=key)
+    if mine:
+        added = [b for b in (mine[0], mine[-1]) if b.id not in told]
+        chapters = {(b.book_id, b.chapter_seq) for a in arcs for b in a.beats}
+        chapters |= {(b.book_id, b.chapter_seq) for b in added}
+        for b in mine:
+            if len(added) >= COURSE_ADDED + 2 or b.id in told or b in added:
+                continue
+            if all(book != b.book_id or abs(ch - b.chapter_seq) >= COURSE_GAP
+                   for book, ch in chapters):
+                added.append(b)
+                chapters.add((b.book_id, b.chapter_seq))
+        for b in sorted(added, key=key):
+            if b.id in told:
+                continue
+            told.add(b.id)
+            at = max((i for i in homes if key(arcs[i].beats[0]) <= key(b)), default=homes[0])
+            arcs[at] = replace(arcs[at], beats=tuple(sorted((*arcs[at].beats, b), key=key)))
     return arcs
 
 
@@ -1135,7 +1268,11 @@ async def checked_readings(question: str, items: Sequence[Inference], *, conn, s
     if not items or models.check is None:
         return out
     beats = list(dict.fromkeys(b for item in items for b in item.beats))
-    evidence = arc_evidence(conn, beats, scope=scope, books=books, max_chars=max_chars)
+    own_chunks = {b.chunk_id for b in beats}
+    extra = [(c, "", 0) for c in dict.fromkeys(c for item in items for c in item.chunks)
+             if c not in own_chunks]
+    evidence = arc_evidence(conn, beats, scope=scope, books=books, max_chars=max_chars,
+                            extra=extra)
     if len(evidence.passages) < MIN_INFERENCE_PASSAGES:
         return out
     focus = "the facts these conclusions rest on: " + "; ".join(i.conclusion for i in items)
@@ -1146,12 +1283,15 @@ async def checked_readings(question: str, items: Sequence[Inference], *, conn, s
     chunk_of = {p.n: p.chunk_id for p in evidence.passages}
     asked: list[tuple[int, Sentence]] = []
     for index, item in enumerate(items):
-        mine = {b.chunk_id for b in item.beats}
+        mine = {b.chunk_id for b in item.beats} | set(item.chunks)
         mine |= {c for b in item.beats for c in _neighbours(b.chunk_id)}
         cited = [k for k, c in enumerate(kept, start=1) if chunk_of.get(c.passage) in mine]
         if len({kept[k - 1].passage for k in cited}) >= MIN_INFERENCE_PASSAGES:
             asked.append((index, Sentence(text=hedged(item.conclusion), claims=cited,
                                           kind="reading")))
+        else:
+            log.info("a reading was not asked: its claims cite %d of its passages (%r)",
+                     len({kept[k - 1].passage for k in cited}), item.conclusion[:80])
     if not asked:
         return out
     outcome = await check_answer(kept, evidence.passages, models.check, book_titles=dict(titles),
@@ -1668,7 +1808,7 @@ async def _shared_events(conn: sqlite3.Connection, story: StoryMap, who, subject
         here = [b for b in story.beats if b.chunk_id in own]
         there = [b for b in story.beats if b.chunk_id in other]
         if here and there:
-            out.append(Inference(conclusion, tuple(here + there)))
+            out.append(Inference(conclusion, tuple(here + there), tuple(own | other)))
     return out
 
 
@@ -1718,8 +1858,11 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
     # things the graph ties to the subject (identity.py).
     subject, tied, tie_names = "", [], []
     shared_task = None
+    course = asks_course(question) and kind != COMPARISON
+    own: list[Beat] = []
+    periods: set[str] = set()
     if named_ids:
-        named = pair[:1] or pair_names(story, named_ids)[:1]
+        named = pair[:1] or [q for q in [question_subject(story, named_ids, question)] if q]
         if named:
             subject_id, subject_names = named[0]
             # The reader's names for the subject start from those the question uses.
@@ -1732,6 +1875,11 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
                 known_as=[n.name for n in who.names] or subject_names[:1],
                 tied_as=dict(who.tie_names))
             tied = [sid_of[b.id] for b in beats_tied][:MAX_HINT_IDS]
+            if course:
+                # The subject's own scenes, first to last, as the reader has met
+                # the names: found by code, so the plan need not find them.
+                own = identity_module.named_beats(story.beats, subject_id,
+                                                  [n.name for n in who.names] or subject_names[:1])
             # Scenes elsewhere that may tell the event where one of the subject's
             # names begins: asked about alongside the selection, one small call.
             shared_task = _shared_task(conn, story, who, scope.books,
@@ -1748,7 +1896,8 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
             selection_prompt(question, story, MAX_SECTIONS, found=found,
                              together=[sid_of[b.id] for b in together][:MAX_HINT_IDS],
                              pair=[names[0] for _, names in pair], tied=tied, subject=subject,
-                             tie_names=tie_names),
+                             tie_names=tie_names, course=course,
+                             scenes=[sid_of[b.id] for b in own]),
             MapSelection)
         selection = validate_selection(raw, story, MAX_SECTIONS)
         if selection is None:
@@ -1773,6 +1922,11 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
         # comparison's sides keep the planned order.)
         at = {b.id: i for i, b in enumerate(story.beats)}
         arcs.sort(key=lambda a: min((at[b.id] for b in a.beats), default=len(at)))
+        if course:
+            # A timeline, or everything about someone: the planned sections are
+            # periods in story order (the threads that follow add their own).
+            arcs = course_periods(arcs, at)
+            periods = {a.heading for a in arcs}
     unsettled = selection.unsettled
     if not arcs and hits:
         # Nothing in the map, but the books name the question's words: those passages.
@@ -1801,6 +1955,8 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
         # joins the section nearest it in the story.
         arcs = with_threads(arcs, [Thread("the answer", selection.answer_beats)], order,
                             len(arcs), story_order=not weighing)
+    if course and not weighing:
+        arcs = course_covered(arcs, own, order, periods)
     emit(on_event, "step", name="plan", state="done", part=None,
          detail=f"{len(arcs)} section" + ("s" if len(arcs) != 1 else ""))
     if not arcs:

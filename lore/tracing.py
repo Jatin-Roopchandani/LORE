@@ -17,7 +17,7 @@ bound trace (`note_attempt`).
 Secrets never enter a trace: every prompt, reply and error text is passed
 through `lore.auth.redact.redact_keys` (any Google-key-shaped string, and the
 bound user's key whatever its shape) while the user's key scope is still
-bound, and capped at 64 KB with a marker.
+bound, and capped at 512 KB with a marker.
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ import uuid
 from collections.abc import Iterator
 from typing import Any
 
-MAX_TEXT_BYTES = 64 * 1024
+MAX_TEXT_BYTES = 512 * 1024
 TRUNCATED = "\n…[truncated: {n} more bytes]"
 # Step events: everything the stream shows except the answer itself, which
 # the trace keeps once, as `answer`.

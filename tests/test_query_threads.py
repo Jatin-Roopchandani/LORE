@@ -479,9 +479,8 @@ async def test_a_shared_event_does_not_open_a_short_answer_for_one_fact(
 
 @pytest.mark.parametrize("verdict,fields", [
     ("no", ("", "", "")), ("unsure", ("", "", "")),
-    # A yes whose subject is no name the reader links to the subject is dropped.
-    ("yes", ("The heir of the keep", "the mother of", "the newborn")),
-    ("yes", ("Mira Cole", "", "the newborn"))])
+    # A yes with no relation, or no others, says nothing.
+    ("yes", ("Mira Cole", "", "the newborn")), ("yes", ("Mira Cole", "the mother of", ""))])
 async def test_a_no_an_unsure_or_an_unfollowable_yes_adds_nothing(
         config, threads_on, monkeypatch, verdict, fields) -> None:
     monkeypatch.setattr(storymap, "keyword_candidates", lambda *a, **k: ([], []))
@@ -532,20 +531,19 @@ async def test_a_shared_event_has_its_own_claims_and_check_apart_from_other_read
 
 
 def test_a_shared_scene_yes_is_written_by_code_from_its_fields() -> None:
-    """The subject must be one of the reader's names for them; code writes the
-    sentence. A no keeps nothing, whatever its fields say."""
+    """Code writes the sentence, about the subject's display name, whichever of
+    its names the reply used. A no keeps nothing, whatever its fields say."""
     from lore.query.identity import SharedEvent, SharedEvents, parse_shared
     reply = SharedEvents(scenes=[
         SharedEvent(pair=1, continues="yes", subject=" wren  hale", relation="is the son of",
                     others="the lady of the mill."),
         SharedEvent(pair=2, continues="no", subject="Wren", relation="the same man as",
                     others="the miller"),
-        SharedEvent(pair=3, continues="yes", subject="the boy", relation="the son of",
-                    others="the lady"),
+        SharedEvent(pair=3, continues="yes", subject="", relation="", others="the lady"),
         SharedEvent(pair=9, continues="yes", subject="Wren", relation="the son of",
                     others="the lord")])
     assert parse_shared(reply, 3, ["Wren", "Wren Hale"]) == {
-        0: "So Wren Hale appears to be the son of the lady of the mill."}
+        0: "So Wren appears to be the son of the lady of the mill."}
     assert parse_shared(None, 3, ["Wren"]) == {}
 
 
@@ -603,7 +601,20 @@ def test_a_yes_in_lower_case_is_written_with_the_name_as_the_book_has_it() -> No
     reply = SharedEvents(scenes=[SharedEvent(pair=1, continues="yes", subject="kit",
                                              relation="the child of", others="Lady Ashby")])
     assert parse_shared(reply, 1, ["Wren", "kit", "Count Kit"]) == {
+        0: "So Wren appears to be the child of Lady Ashby."}
+    assert parse_shared(reply, 1, ["kit", "Count Kit"]) == {
         0: "So Kit appears to be the child of Lady Ashby."}
+
+
+def test_a_yes_in_an_unlisted_name_still_says_it_of_the_display_name() -> None:
+    """A trace case: the reply named the subject by a lower-case alias and gave
+    the one other party; the sentence is about the display name all the same."""
+    from lore.query.identity import SharedEvent, SharedEvents, parse_shared
+    reply = SharedEvents(scenes=[SharedEvent(pair=2, continues="yes", subject="mr. kit",
+                                             relation="the child of",
+                                             others="Lady Ashby and Sir Orm")])
+    assert parse_shared(reply, 2, ["M. Wren", "wren", "kit"]) == {
+        1: "So M. Wren appears to be the child of Lady Ashby and Sir Orm."}
 
 
 def test_the_question_asks_for_every_one_the_subject_relates_to() -> None:
@@ -633,3 +644,134 @@ async def test_a_shared_link_lost_to_a_passing_overload_is_asked_once_more(
     assert scripted.failed
     together = [s for s in answer.sections if s.heading == storymap.PIECE_HEADING]
     assert together and any("mother of the newborn" in p.text for p in together[0].prose)
+
+
+async def test_a_shared_reading_reads_its_two_scenes_even_where_the_map_holds_part() -> None:
+    """A trace case: the claims for a shared link cited the scenes' passages, but
+    only a beat or two of the map sat on them, so the reading was never asked.
+    Its scenes' own passages are read for it and count as its grounds."""
+    from types import SimpleNamespace
+    seen = {}
+
+    def fake_evidence(conn, beats, *, scope, books, max_chars, extra=()):
+        seen["extra"] = list(extra)
+        return SimpleNamespace(passages=[])  # too few: stops before any model call
+
+    orig = storymap.arc_evidence
+    storymap.arc_evidence = fake_evidence
+    try:
+        item = storymap.Inference("So Mira appears to be the mother of Ann.", (),
+                                  ("hb1:1:0", "hb1:1:1", "hb1:2:0"))
+        # no beats at all: every scene chunk is extra
+        out = await storymap.checked_readings(
+            "q", [item], conn=None, scope=None, books={}, titles={},
+            models=SimpleNamespace(check=object()), registry=None)
+    finally:
+        storymap.arc_evidence = orig
+    assert [c for c, _, _ in seen["extra"]] == ["hb1:1:0", "hb1:1:1", "hb1:2:0"]
+    assert not out.standing
+
+
+# --- a course (timeline, everything about someone) is told as periods ------------------------
+
+def _scene(i: int, chapter: int, text: str = "A thing happens", who=("h_mira",)):
+    return Beat(id=f"c{i}", book_id="hb1", chapter_seq=chapter, chunk_id=f"hb1:{chapter}:{i}",
+                entities=("Mira",) * len(who), entity_ids=tuple(who), kind="action",
+                text=text, quote="q")
+
+
+def test_a_question_for_a_course_is_found_by_its_words() -> None:
+    for q in ("the complete timeline of Mira Cole", "tell me everything about Mira",
+              "Mira's life story", "list her scenes in chronological order",
+              "what is all about Mira"):
+        assert storymap.asks_course(q), q
+    for q in ("Who is Mira really?", "Where did Mira meet Ren?", "Why did Ren leave?"):
+        assert not storymap.asks_course(q), q
+
+
+def test_the_subject_s_own_beats_are_those_that_name_it_by_a_name_the_reader_knows() -> None:
+    from lore.query.identity import named_beats
+    beats = [_scene(1, 1, "Mira Cole waits"), _scene(2, 2, "The baroness frowns"),
+             _scene(3, 3, "Mira Cole leaves", who=("h_other",)), _scene(4, 4, "Madame Cole sings")]
+    got = named_beats(beats, "h_mira", ["Mira Cole", "Madame Cole"])
+    assert [b.id for b in got] == ["c1", "c4"]  # the baroness is no linked name; c3 is another's
+
+
+def test_a_scene_list_is_thinned_evenly_keeping_its_first_and_last() -> None:
+    ids = [f"b{i}" for i in range(1000)]
+    got = storymap.sampled(ids, 50)
+    assert len(got) == 50 and got[0] == "b0" and got[-1] == "b999" and got == sorted(
+        got, key=lambda s: int(s[1:]))
+    assert storymap.sampled(ids[:5], 50) == ids[:5]
+
+
+def test_the_selection_prompt_asks_a_course_for_periods_and_lists_the_scenes() -> None:
+    from types import SimpleNamespace
+    story = SimpleNamespace(text="MAPTEXT", thinned=False)
+    plain = storymap.selection_prompt("Where?", story)
+    assert "consecutive stretches" not in plain
+    asked = storymap.selection_prompt("the timeline of Mira", story, course=True,
+                                      scenes=["b1", "b9"], subject="Mira")
+    assert "consecutive stretches" in asked and "never themes" in asked
+    assert "b1, b9" in asked and "Mira's own scenes, first to last" in asked
+
+
+def _arc(heading, *beats):
+    return storymap.Arc(heading, heading.lower(), tuple(beats))
+
+
+def test_planned_periods_stay_and_are_put_in_story_order() -> None:
+    b = [_scene(i, i) for i in range(1, 7)]
+    order = {x.id: i for i, x in enumerate(b)}
+    got = storymap.course_periods([_arc("Late", b[4], b[3], b[5]), _arc("Early", b[1], b[0], b[2])],
+                                  order)
+    assert [a.heading for a in got] == ["Early", "Late"]
+    assert [x.id for x in got[0].beats] == ["c1", "c2", "c3"]
+
+
+def test_themes_that_span_the_story_are_cut_into_stretches_in_order() -> None:
+    b = [_scene(i, i) for i in range(1, 13)]
+    order = {x.id: i for i, x in enumerate(b)}
+    themes = [_arc("Her money", b[0], b[4], b[8], b[11]), _arc("Her marriage", b[1], b[5], b[9]),
+              _arc("Her secret", b[2], b[3], b[6], b[7], b[10])]
+    got = storymap.course_periods(themes, order)
+    assert len(got) == 3
+    flat = [x.id for a in got for x in a.beats]
+    assert flat == [x.id for x in b]  # every beat once, in story order, no overlap
+    assert len({a.heading for a in got}) == 3
+
+
+def test_a_stretch_the_plan_left_out_is_put_back_from_the_subject_s_beats() -> None:
+    """The plan told chapters 10 to 12 and 40 to 42; the subject's first scene
+    (chapter 2), her last (chapter 60) and a middle stretch (chapter 25) were
+    left out: each joins the period it falls in (the first and last, the nearest)."""
+    told = [_scene(i, ch) for i, ch in enumerate((10, 11, 12), 1)]
+    later = [_scene(i, ch) for i, ch in enumerate((40, 41, 42), 4)]
+    first, middle, last = _scene(7, 2), _scene(8, 25), _scene(9, 60)
+    near = _scene(10, 11)  # the same chapter as one told: no stretch is missing
+    allb = sorted([*told, *later, first, middle, last, near], key=lambda x: x.chapter_seq)
+    order = {x.id: i for i, x in enumerate(allb)}
+    arcs = storymap.course_periods([_arc("Start", *told), _arc("End", *later)], order)
+    theme = _arc("Her secret", near)  # a thread's section is no period; it tells c10
+    got = storymap.course_covered([*arcs, theme], [first, *told, middle, near, *later, last],
+                                  order, {"Start", "End"})
+    held = {a.heading: [x.id for x in a.beats] for a in got}
+    assert "c7" in held["Start"] and held["Start"][0] == "c7"  # the earliest, ahead of the rest
+    assert "c9" in held["End"] and held["End"][-1] == "c9"  # the latest, at the end
+    assert "c8" in held["Start"]  # chapter 25: it falls in the first period
+    assert "c10" not in held["Start"] + held["End"] and held["Her secret"] == ["c10"]
+
+
+def test_the_subject_is_the_entity_whose_names_cover_most_of_the_question() -> None:
+    """A trace case: "mme danglars (hermine)" named the banker first (his surname
+    is among her words), but the wife's names cover more of the question."""
+    from types import SimpleNamespace
+    def beat(i, name, eid):
+        return Beat(id=f"q{i}", book_id="hb1", chapter_seq=i, chunk_id=f"hb1:{i}:0",
+                    entities=(name,), entity_ids=(eid,), kind="action", text="t", quote="q")
+    story = SimpleNamespace(beats=(beat(1, "M. Vane", "h_husband"), beat(2, "Madame Vane", "h_wife"),
+                                   beat(3, "Hermine", "h_wife")))
+    got = storymap.question_subject(story, ["h_husband", "h_wife"], "timeline of mme vane (hermine)")
+    assert got[0] == "h_wife" and "Hermine" in got[1]
+    assert storymap.question_subject(story, ["h_husband"], "who is vane?")[0] == "h_husband"
+    assert storymap.question_subject(story, ["h_gone"], "who?") is None

@@ -114,7 +114,7 @@ async def test_no_trace_bound_means_nothing_is_noted():
 
 
 def test_long_text_is_capped_with_a_marker():
-    text = "é" * 100_000  # two bytes each
+    text = "é" * 400_000  # two bytes each
     out = tracing.cap(text)
     assert len(out.encode()) < tracing.MAX_TEXT_BYTES + 100
     assert out.endswith(f"more bytes]") and "truncated" in out
@@ -124,7 +124,7 @@ def test_long_text_is_capped_with_a_marker():
 async def test_prompts_and_replies_over_the_cap_are_cut():
     trace = tracing.Trace()
     models = tracing.traced_models(fake_models(), trace)
-    await models.select("x" * 200_000, Reply)
+    await models.select("x" * 700_000, Reply)
     (call,) = trace.calls_out()
     assert len(call["prompt"].encode()) < tracing.MAX_TEXT_BYTES + 100
     assert len(call["reply"].encode()) < tracing.MAX_TEXT_BYTES + 100

@@ -24,8 +24,9 @@ None, whole books, or a reading position's VisibleBooks), it gives:
   thing (the same child, box, letter or place) from one scene into the other
   and, if so, what that makes the subject to the people of the other scene, as
   fields (one of the reader's names for the subject, a relation, the others)
-  (`SharedEvents`); `parse_shared` keeps the yes answers whose subject is one
-  of the reader's names and writes their sentence (`compose_shared`). The story map checks each as a reading.
+  (`SharedEvents`); `parse_shared` keeps the yes answers and writes their sentence
+  (`compose_shared`) about the subject under its display name. The story map
+  checks each as a reading, with both scenes' passages as its grounds.
 - Threads and chains: a thread is one thing bound up with the subject's story
   (a child, a secret, a wrong done, a lost thing, a former name, a victim) with
   every beat about it; its chain follows it to what it became ("whose child,
@@ -309,6 +310,22 @@ def tied_beats(beats: Sequence[Beat], subject_id: str, tied: Sequence[str],
         if theirs or said & words or beat.chunk_id in chunks:
             (others if mine else hits).append(beat)
     return hits + others, names
+
+
+def named_beats(beats: Sequence[Beat], subject_id: str, names: Sequence[str]) -> list[Beat]:
+    """The beats (of `beats`, in their order) that are the subject's own: the graph
+    puts the subject in them and they use one of `names`, the subject's names the
+    reader has linked to it (so a title or a surname the text does not tie to the
+    subject, nor a name the reader has not met, makes none)."""
+    known = [_said(n) for n in names if n and n.strip()]
+    out = []
+    for beat in beats:
+        if subject_id not in beat.entity_ids:
+            continue
+        blob = f"{beat.text} {' '.join(beat.entities)}"
+        if not known or any(p.search(blob) for p in known):
+            out.append(beat)
+    return out
 
 
 # --- the whole picture ------------------------------------------------------------------------
@@ -597,18 +614,18 @@ def parse_shared(reply: SharedEvents | None, count: int, names: Sequence[str],
                  clean: Callable[[str], str] = lambda s: " ".join(str(s).split()),
                  ) -> dict[int, str]:
     """The pairs (0-based) the reply says follow one person or thing, each with
-    the sentence composed from its fields (compose_shared). A yes whose
-    `subject` is not one of the names the reader links to the subject
-    (`names`), or with no relation or no others, is left out."""
-    known = {n.casefold(): n for n in reader_forms(names)}
+    the sentence composed from its fields (compose_shared), about the subject
+    under its display name (the first of `names`, in the book's casing), whichever
+    of its names the reply used, however cased. A yes with no relation or no
+    others is left out."""
+    forms = reader_forms(names)
     out: dict[int, str] = {}
     for item in getattr(reply, "scenes", None) or []:
         if str(item.continues).strip().casefold() != "yes" or not 1 <= item.pair <= count:
             continue
-        subject = known.get(" ".join(str(item.subject).split()).casefold())
         relation, others = clean(item.relation), clean(item.others)
-        if subject and relation and others:
-            out.setdefault(item.pair - 1, compose_shared(subject, relation, others))
+        if forms and relation and others:
+            out.setdefault(item.pair - 1, compose_shared(forms[0], relation, others))
     return out
 
 
