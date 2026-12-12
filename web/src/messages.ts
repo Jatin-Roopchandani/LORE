@@ -103,6 +103,12 @@ export const PROCESSING = {
   askCount: (done: number, total: number) => `${done.toLocaleString("en")}/${total.toLocaleString("en")}`,
 };
 
+// A question naming a book whose title is also a name in the story: the other reading, one click away.
+export const ALTERNATE = {
+  noteLabel: "Another reading of this question",
+  separator: " \u00b7 ",
+};
+
 export const POSITION = {
   label: "Reading progress",
   heading: (world: string) => `Your progress \u00b7 ${world}`,
@@ -1328,6 +1334,9 @@ export const LEGAL = {
 
 // Settings → AI providers in local mode: a self-hosted model on an OpenAI-compatible server (lore/web/local_model.py).
 export const LOCAL_MODEL = {
+  reasoningLabel: "Reasoning",
+  reasoningChoices: { auto: "Automatic (off on OpenRouter)", off: "Off", low: "Low", default: "The model's default" } as Record<string, string>,
+  reasoningHint: "A thinking model can spend its whole reply on reasoning and be cut off. Off (or Low) avoids that.",
   nowUsing: "Now using",
   source: { saved: "chosen here", "lore.toml": "from lore.toml" } as Record<string, string>,
   activeLine: (name: string, model: string | null, where: string | null) =>
@@ -1436,6 +1445,9 @@ export const SELFHOST = {
   addressLabel: "Server address",
   addressHint: "An OpenAI-compatible server, for example llama.cpp's llama-server. From inside Docker, a server on this computer is http://host.docker.internal:<its port>/v1 (llama-server must listen on 0.0.0.0).",
   localModelHint: "The model name as the server knows it (llama-server: any name works).",
+  reasoningLabel: "Reasoning",
+  reasoningChoices: { auto: "Automatic (off on OpenRouter)", off: "Off", low: "Low", default: "The model's default" } as Record<string, string>,
+  reasoningHint: "A thinking model can spend its whole reply on reasoning and be cut off. Off (or Low) avoids that.",
   localKeyLabel: "API key (optional)",
   test: "Test connection",
   testing: "Testing…",

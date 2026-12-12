@@ -148,10 +148,43 @@ def doctor() -> None:
         ok &= _report("ollama", False, str(exc))
 
     if healthy:
-        ok &= _report(*_embedding_check(config))
+        embeddings_ok = _report(*_embedding_check(config))
+        ok &= embeddings_ok
+        if embeddings_ok:
+            ok &= _embedding_norm_check(config)
     ok &= _report(*_model_check(config))
 
     raise typer.Exit(0 if ok else 1)
+
+
+def _embedding_norm_check(config) -> bool:
+    """Embed one string and report the length of the vector the server sent.
+
+    LORE normalizes every embedding (lore/db/unit_vectors.py), so a server
+    that does not is fine; the line says so, naming the server, because a
+    raw norm far from 1 explains scores from an older LORE, or from any
+    other tool reading the same server. Only a failed embed fails."""
+    import math
+
+    host = config.ollama.embed_base_url or config.ollama.host
+    model = config.extraction.embed_model_ollama
+
+    async def _raw() -> list[float]:
+        provider = OllamaProvider(config.ollama)
+        try:
+            return (await provider.embed_raw(["search_query: lore doctor"], model))[0]
+        finally:
+            await provider.aclose()
+
+    try:
+        norm = math.sqrt(sum(float(x) ** 2 for x in asyncio.run(_raw())))
+    except Exception as exc:  # noqa: BLE001 - reported, not raised
+        return _report("embedding norm", False, f"could not embed with {model} on {host}: {exc}")
+    if abs(norm - 1.0) <= 1e-3:
+        return _report("embedding norm", True, f"{host} returns unit vectors")
+    typer.echo(f"[warn] embedding norm — {host} returns vectors of length {norm:.4g}, not 1"
+               " (it does not normalize); LORE normalizes every vector, so search works")
+    return True
 
 
 def _embedding_check(config) -> tuple[str, bool, str]:
@@ -1796,6 +1829,32 @@ def migrate_command() -> None:
     url = database_url(LoreConfig.load())
     upgrade(url)
     typer.echo("central database is up to date")
+
+
+@app.command(name="diagnose")
+def diagnose_command(
+    question: str = typer.Argument(..., help="a question that gets no passages"),
+    user: str | None = typer.Option(
+        None, "--user", help="whose library (an email), in a self-hosted install;"
+                             " default: the only user, else the admin"),
+) -> None:
+    """Show why a question finds no passages: the settings in effect, each
+    book's stored vectors, the reading position, and the answer path's own
+    retrieval (nearest chunks, the relevance floor, the starting entities).
+    Makes no LLM call and prints no keys. In Docker:
+    docker compose exec lore lore diagnose "who is vin"."""
+    from lore import diagnose as diagnosing
+
+    if not question.strip():
+        typer.echo("diagnose failed: the question is blank.")
+        raise typer.Exit(2)
+    base = LoreConfig.load()
+    try:
+        config = diagnosing.resolve_library(base, user, typer.echo)
+    except diagnosing.NoLibrary as exc:
+        typer.echo(f"diagnose failed: {exc}")
+        raise typer.Exit(1)
+    diagnosing.diagnose(config, question, out=typer.echo)
 
 
 @app.command(name="pull-models")
