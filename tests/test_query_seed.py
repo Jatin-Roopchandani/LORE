@@ -443,3 +443,10 @@ async def test_linked_seeds_are_capped(monkeypatch) -> None:
     lance = FakeLance([{"chunk_id": "b:1:1", "entity_ids": ["a"], "_distance": 0.2}])
     seeds = await seed_entities("q", lance, kuzu, _embed)
     assert [s.id for s in seeds] == ["a", "x"]
+
+
+def test_an_abbreviated_title_names_the_same_entity_as_the_whole_word() -> None:
+    from lore.query.seed import NameIndex, named_entity_ids
+    index = NameIndex.from_rows([("w", "Madame Vane", ["Hermine"]), ("h", "Vane", [])])
+    assert named_entity_ids("the timeline of mme vane (hermine)", index) == ["w"]
+    assert index.ids_named("Mme Vane") == ("w",)

@@ -400,7 +400,7 @@ class Trace(Base):
     order (stage, model, prompt, reply, latency, ok or error, and its HTTP
     attempts), the answer or the error, timings and requests per model.
 
-    Built by lore.tracing; prompts and replies are capped at 64 KB and every
+    Built by lore.tracing; prompts and replies are capped at 512 KB and every
     text is redacted (no API key, cookie or session id can enter). Kept 30
     days (lore.central.traces.purge_expired); deleting the chat or the
     account deletes it. Readable only by admins and `lore trace`.

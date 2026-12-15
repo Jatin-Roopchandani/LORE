@@ -17,7 +17,7 @@ bound trace (`note_attempt`).
 Secrets never enter a trace: every prompt, reply and error text is passed
 through `lore.auth.redact.redact_keys` (any Google-key-shaped string, and the
 bound user's key whatever its shape) while the user's key scope is still
-bound, and capped at 64 KB with a marker.
+bound, and capped at 512 KB with a marker.
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ import uuid
 from collections.abc import Iterator
 from typing import Any
 
-MAX_TEXT_BYTES = 64 * 1024
+MAX_TEXT_BYTES = 512 * 1024
 TRUNCATED = "\n…[truncated: {n} more bytes]"
 # Step events: everything the stream shows except the answer itself, which
 # the trace keeps once, as `answer`.
@@ -251,18 +251,19 @@ def _name(model_name) -> str | None:
         return None
 
 
-STAGES = ("decompose", "select", "synthesize", "check", "write")
+STAGES = ("decompose", "select", "synthesize", "check", "write", "verdict")
 
 
 def traced_models(models, trace: Trace):
     """The same QueryModels, with every generate call recorded in `trace`."""
     if not dataclasses.is_dataclass(models):
         return models
-    names = {"select": getattr(models, "selection_model", None)}
+    names = {"select": getattr(models, "selection_model", None),
+             "verdict": getattr(models, "verdict_model", None)}
     return dataclasses.replace(models, **{
         stage: _wrap(trace, stage, getattr(models, stage),
-                     names.get(stage, getattr(models, "synthesis_model", None)))
-        for stage in STAGES})
+                     names.get(stage) or getattr(models, "synthesis_model", None))
+        for stage in STAGES if hasattr(models, stage)})
 
 
 def maybe_traced(models):

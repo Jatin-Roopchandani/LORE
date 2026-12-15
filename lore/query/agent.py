@@ -4,6 +4,7 @@ model does each of the two LLM jobs.
 """
 from __future__ import annotations
 
+import logging
 import re
 import sqlite3
 from dataclasses import dataclass, field, replace
@@ -14,8 +15,9 @@ from pydantic import BaseModel
 
 from lore.config import LoreConfig
 from lore.extract.embed import QUERY_PREFIX
-from lore.inference.gemini import GeminiClient
+from lore.inference.gemini import GeminiClient, GeminiTransportError
 from lore.inference.providers import factory as providers
+from lore.inference.providers import roles
 from lore.inference.ollama import OllamaProvider
 from lore.ingest.registry import book_rows, list_books
 from lore.query import deep as deep_module
@@ -153,6 +155,8 @@ SCOPE_PENALTY = 2.0
 # allowance, so the 15 RPM ceiling, not tokens, still bounds throughput.
 GEMINI_EVIDENCE_CHARS = 36_000
 
+log = logging.getLogger(__name__)
+
 
 def evidence_budget(provider: str) -> int:
     """Characters of passages synthesis may read, by who writes the answer."""
@@ -197,6 +201,11 @@ class QueryModels:
     # Deep answers (deep.py): False when the day's requests have reached the
     # answer reserve, so no further section is started. None: never asked.
     spend_ok: Callable[[], bool] | None = field(default=None)
+    # The shared-scene verdict (identity.SharedEvents): the "verdict" call site
+    # (lore.inference.providers.roles), on Gemini a Flash model before the
+    # synthesis cascade. None: the synthesis callable answers it.
+    verdict: Generate | None = field(default=None)
+    verdict_model: Callable[[], str | None] | None = field(default=None)
 
 
 @dataclass(frozen=True)
@@ -336,6 +345,30 @@ def make_query_models(
 
         def synthesis_model() -> str | None:
             return writer.last_model
+
+        # Built on its first use: most questions never ask it.
+        verdict_client = None
+
+        async def verdict_with(prompt: str, schema: type[BaseModel], *,
+                               avoid: str | None = None) -> BaseModel:
+            nonlocal verdict_client
+            if verdict_client is None:
+                verdict_client = remote(
+                    list(roles.gemini_models("verdict", config.synthesis.models)), "verdict")
+            if other:
+                return await verdict_client.generate_json(prompt, schema)
+            try:
+                if avoid:
+                    return await verdict_client.generate_json(prompt, schema, avoid=avoid)
+                return await verdict_client.generate_json(prompt, schema)
+            except GeminiTransportError:
+                # A Flash model that does not answer in time is treated like one
+                # that is overloaded: the synthesis cascade answers instead.
+                log.warning("the verdict model did not answer; asking the synthesis cascade")
+                return await synthesize_with(prompt, schema)
+
+        def verdict_model() -> str | None:
+            return verdict_client.last_model if verdict_client is not None else None
     else:
         async def synthesize_with(prompt: str, schema: type[BaseModel], *,
                                   avoid: str | None = None) -> BaseModel:
@@ -345,15 +378,17 @@ def make_query_models(
             # A short prompt, deterministic like selection.
             return await local.generate(prompt, schema, options=SELECTION_OPTIONS)
 
-        check_with = write_with = synthesize_with
+        check_with = write_with = verdict_with = synthesize_with
 
         def synthesis_model() -> str | None:
             return config.ollama.model
 
-    opened = ([gemini] if gemini is not None and remote_steps
-              else list(remotes.values()) + list(sites.values()))
+        verdict_model = synthesis_model
 
     async def aclose() -> None:
+        # Read at close: the verdict's client is built on its first use.
+        opened = ([gemini] if gemini is not None and remote_steps
+                  else list(remotes.values()) + list(sites.values()))
         try:
             for client in opened:
                 await client.aclose()
@@ -371,7 +406,8 @@ def make_query_models(
                        # client, same cascade, same temperature 0, and so the
                        # same request bookkeeping. On Claude or OpenAI, each
                        # its own call site (role and effort).
-                       check=check_with, write=write_with)
+                       check=check_with, write=write_with,
+                       verdict=verdict_with, verdict_model=verdict_model)
 
 
 def _json_call(model):
