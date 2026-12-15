@@ -276,6 +276,13 @@ def parse_batch_answers(
         number = int(match.group(1))
         body = match.group(2).strip().strip("*").strip()
         pieces = _ARROW.split(body)
+        if len(pieces) == 1 and len(questions) == 1 and number == 1:
+            # One question cannot be answered against the wrong one, so the
+            # echo that guards a batch's mapping proves nothing here. Flash-
+            # Lite answers a lone question "1. 1" (46 refusals in one Monte
+            # Cristo rebuild, each a paid question thrown away and a split
+            # left in the graph); read the bare verdict instead.
+            pieces = [questions[0].mention, body]
         if len(pieces) != 2:
             raise AnswerMismatchError(
                 f"answer {number} is not in the required"

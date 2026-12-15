@@ -563,3 +563,16 @@ def test_an_echo_that_repeats_the_kind_label_still_maps() -> None:
         parse_batch_answers(questions, _answer_text([
             (1, "Sholto (Place)", "1"), (2, "Ferrier", "none"), (3, "Smith", "2"),
         ]))
+
+
+def test_a_lone_question_may_be_answered_by_its_verdict_alone() -> None:
+    # One question cannot be answered against the wrong one.
+    q = _question("the vintner", "Ada Brune", "Oskar Brune")
+    assert parse_batch_answers([q], "1. 1") == {q.key: "id-ada-brune"}
+    assert parse_batch_answers([q], "1. Oskar Brune") == {q.key: "id-oskar-brune"}
+
+
+def test_a_batch_still_needs_each_answer_to_echo_its_question() -> None:
+    qs = _corpus()
+    with pytest.raises(AnswerMismatchError):
+        parse_batch_answers(qs, "\n".join(f"{i}. 1" for i in range(1, len(qs) + 1)))
