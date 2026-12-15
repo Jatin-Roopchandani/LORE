@@ -101,7 +101,7 @@ from lore.resolve.entityhood import (
 )
 from lore.resolve.narrator import ResolveFirstPerson, rewrite_first_person
 from lore.resolve.normalize import entity_id, normalize_name
-from lore.resolve import given_names
+from lore.resolve import families, given_names
 from lore.resolve import resolver as resolver_module
 from lore.resolve import synonyms
 from lore.resolve.predicates import normalize_predicates, shown_predicate
@@ -402,6 +402,29 @@ def _apply_synonyms(book_id: str, triplets: list[dict], resolution, chunks, vect
             "entity_kinds": [alias_kind, target_kind],
         })
     return synonyms.merge_resolution(resolution, applied.merged), rows
+
+
+def _apply_families(book_id: str, triplets: list[dict], resolution, chunks,
+                    store: DisambiguationStore):
+    """Record this book's family questions; merge the cached groupings that
+    pass the code checks (families.plan_family); a refused one is logged and
+    the family stays as it is."""
+    entities, edges = _synonym_inputs(book_id, triplets, resolution)
+    by_id = {e.id: e for e in entities}
+    weight: dict[str, int] = {}
+    for edge in edges:
+        for eid in (edge.subject, edge.object):
+            weight[eid] = weight.get(eid, 0) + 1
+    kin = families.kin_pairs(edges)
+    merged: dict[str, list[str]] = {}
+    for question in families.families_for(book_id, entities, edges, chunks):
+        store.record_family(question)
+        answer = store.family_answer(question)
+        plan, why = families.plan_family(question, answer, by_id, edges, weight, kin=kin)
+        if why:
+            log.warning("family %s left as it is: %s", question.surname, why)
+        merged.update(plan)
+    return synonyms.merge_resolution(resolution, merged) if merged else resolution
 
 
 def _centroid(vectors: list[list[float]]) -> list[float]:
@@ -1041,6 +1064,15 @@ async def load_book(
             [(c.id, c.text) for c in chunks_for_book(conn, book_id, story_only=False)],
             embeddings, disambiguation, set(chapter_of))
         triplets = triplets + claimed_rows
+
+    # Families that share a surname (lore/resolve/families.py): one question
+    # per family, answered by the disambiguate stage and checked by code here
+    # before anything merges. Only with a store, like the synonyms.
+    if config.resolver.families and disambiguation is not None:
+        resolution = _apply_families(
+            book_id, triplets, resolution,
+            [(c.id, c.text) for c in chunks_for_book(conn, book_id, story_only=False)],
+            disambiguation)
 
     # Bare given names, one passage at a time (lore/resolve/given_names.py):
     # after the synonym answers, so a name the ambiguity guard kept out of

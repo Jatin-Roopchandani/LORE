@@ -53,6 +53,7 @@ from lore.resolve.disambiguation import (
     DisambiguationStore,
     ask as ask_disambiguation,
 )
+from lore.resolve.families import ask_family
 from lore.resolve.synonyms import SYNONYM_BATCH, ask_synonyms
 
 log = logging.getLogger(__name__)
@@ -252,16 +253,31 @@ class DisambiguateStage:
         todo = store.unanswered(pending)
         synonyms = store.pending_synonyms()
         synonyms_todo = store.unanswered_synonyms(synonyms)
+        families = store.pending_families()
+        families_todo = store.unanswered_families(families)
         batches = ([("names", todo[i:i + MAX_BATCH]) for i in range(0, len(todo), MAX_BATCH)]
                    + [("synonyms", synonyms_todo[i:i + SYNONYM_BATCH])
-                      for i in range(0, len(synonyms_todo), SYNONYM_BATCH)])
-        total = -(-len(pending) // MAX_BATCH) + -(-len(synonyms) // SYNONYM_BATCH)
+                      for i in range(0, len(synonyms_todo), SYNONYM_BATCH)]
+                   + [("families", [q]) for q in families_todo])
+        total = (-(-len(pending) // MAX_BATCH) + -(-len(synonyms) // SYNONYM_BATCH)
+                 + len(families))
         return batches, total, total - len(batches)
 
     def total(self, ctx: StageContext) -> int:
         return self._counts(ctx)[1]
 
     def run(self, ctx: StageContext, job_ctl: JobCtl) -> None:
+        # Applying one round's answers changes the entities, so the families
+        # the reload records can differ from the ones just asked: go again
+        # while a round got answers and new family questions are open.
+        for _ in range(3):
+            if not self._round(ctx, job_ctl):
+                return
+            if not any(kind == "families" for kind, _ in self._counts(ctx)[0]):
+                return
+
+    def _round(self, ctx: StageContext, job_ctl: JobCtl) -> bool:
+        """One pass over the pending questions; whether it got answers."""
         self.note = None
         todo, _total, already = self._counts(ctx)
         job_ctl.advance(already)
@@ -273,7 +289,7 @@ class DisambiguateStage:
         if not todo:
             # Answers saved by an earlier run may never have been applied.
             self._apply(ctx)
-            return
+            return False
         store = self._store(ctx)
         client = self._client_factory(ctx.config)
         synonym_client = None
@@ -291,6 +307,10 @@ class DisambiguateStage:
             if kind == "names":
                 answers = await _ask_names_softly(client, batch)
                 store.save_answers(answers)
+            elif kind == "families":
+                # One family per request, to the same model as the names.
+                answers = await _ask_family_softly(client, batch[0])
+                store.save_family_answers(answers)
             else:
                 if synonym_client is None:
                     synonym_client = (client if self._synonym_client_factory
@@ -324,6 +344,7 @@ class DisambiguateStage:
             raise quota_stop_from(exc) from exc
         if got_new:
             self._apply(ctx)
+        return got_new
 
     def _apply(self, ctx: StageContext) -> None:
         """Reload if answers await it; clear the marker only after success."""
@@ -343,6 +364,17 @@ async def _ask_synonyms_softly(client, batch) -> dict[str, str]:
             return await ask_synonyms(client, batch)
         except AnswerMismatchError as exc:
             log.warning("synonym answers unreadable (attempt %d of 2): %s", attempt, exc)
+    return {}
+
+
+async def _ask_family_softly(client, question) -> dict[str, str]:
+    """One family's grouping, asked twice at most; an unusable reply leaves
+    the family unanswered (and as it is) for a later run."""
+    for attempt in (1, 2):
+        try:
+            return await ask_family(client, question)
+        except ValueError as exc:
+            log.warning("family answer unreadable (attempt %d of 2): %s", attempt, exc)
     return {}
 
 

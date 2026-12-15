@@ -389,6 +389,9 @@ class DisambiguationStore:
         # Kept in files of their own, so neither kind can break the other's read.
         self._synonyms: dict[str, dict[str, object]] = {}
         self._synonym_answers: dict[str, str] | None = None
+        # Family questions (lore/resolve/families.py): own files again.
+        self._families: dict[str, dict[str, object]] = {}
+        self._family_answers: dict[str, str] | None = None
 
     # -- paths ------------------------------------------------------------
     @property
@@ -418,7 +421,9 @@ class DisambiguationStore:
         for recorded, path in (
                 (self._recorded.get(book_id, {}), self.pending_path(book_id)),
                 (self._synonyms.get(book_id, {}),
-                 self.synonym_pending_dir / f"{_safe_name(book_id)}.json")):
+                 self.synonym_pending_dir / f"{_safe_name(book_id)}.json"),
+                (self._families.get(book_id, {}),
+                 self.family_pending_dir / f"{_safe_name(book_id)}.json")):
             if not recorded:
                 path.unlink(missing_ok=True)
                 continue
@@ -567,3 +572,64 @@ class DisambiguationStore:
         merged.update(answers)
         _atomic_write(self.synonym_answers_path, merged)
         self._synonym_answers = merged
+
+    # -- family questions (lore/resolve/families.py) ----------------------
+    @property
+    def family_pending_dir(self) -> Path:
+        return self.directory / "pending_families"
+
+    @property
+    def family_answers_path(self) -> Path:
+        return self.directory / "family_answers.json"
+
+    def record_family(self, question) -> None:
+        """Note a family question. Written by `flush`, like `record`."""
+        self._families.setdefault(question.book_id, {})[question.key] = question
+
+    def pending_families(self) -> list:
+        """Every recorded family question, deduplicated by key; a corrupt
+        file is skipped."""
+        from lore.resolve.families import FamilyQuestion
+
+        found: dict[str, FamilyQuestion] = {}
+        if not self.family_pending_dir.is_dir():
+            return []
+        for path in sorted(self.family_pending_dir.glob("*.json")):
+            try:
+                rows = json.loads(path.read_text())
+                if not isinstance(rows, list):
+                    continue
+                for raw in rows:
+                    question = FamilyQuestion.from_dict(raw)
+                    found[question.key] = question
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                continue
+        return [found[key] for key in sorted(found)]
+
+    def family_answers(self) -> dict[str, str]:
+        if self._family_answers is None:
+            self._family_answers = self._read_family_answers()
+        return self._family_answers
+
+    def _read_family_answers(self) -> dict[str, str]:
+        try:
+            raw = json.loads(self.family_answers_path.read_text())
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(raw, dict):
+            return {}
+        return {str(k): v for k, v in raw.items() if isinstance(v, str)}
+
+    def family_answer(self, question) -> str | None:
+        """The cached grouping (encoded), or None when not asked yet."""
+        return self.family_answers().get(question.key)
+
+    def unanswered_families(self, questions: Iterable) -> list:
+        cached = self.family_answers()
+        return [q for q in questions if q.key not in cached]
+
+    def save_family_answers(self, answers: dict[str, str]) -> None:
+        merged = self._read_family_answers()
+        merged.update(answers)
+        _atomic_write(self.family_answers_path, merged)
+        self._family_answers = merged

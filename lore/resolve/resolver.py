@@ -30,7 +30,7 @@ from lore.resolve.normalize import (
 )
 from lore.resolve.predicates import cosine
 from lore.resolve.titles import (
-    _TITLE_ARTICLES, is_compound_person, split_maiden, split_titles, title_class,
+    _TITLE_ARTICLES, is_compound_person, classes_overlap, split_maiden, split_titles, title_class,
     titles_conflict,
 )
 from lore.resolve.unify import Equivalence, fold_map, majority_kinds
@@ -548,6 +548,11 @@ async def _resolve_core(
     # name happens to be in hand: two raw forms can normalize to one name,
     # and if either of them is a description the name is treated as one —
     # the conservative direction, since the guard can only under-merge.
+    possessive_names = {
+        normalize_name(m.name)
+        for m in ordered_mentions
+        if any(_POSSESSIVE_SUFFIX.search(t) for t in m.name.split())
+    }
     descriptive_names = {
         normalize_name(m.name)
         for m in ordered_mentions
@@ -708,7 +713,7 @@ async def _resolve_core(
         # entity that has no title, or else the only class there is.
         if len(hits) > 1:
             mine = title_class(mention_titles)
-            same = [cid for cid in hits if mine and title_class(titles[cid]) & mine]
+            same = [cid for cid in hits if mine and classes_overlap(title_class(titles[cid]), mine)]
             bare = [cid for cid in hits if not titles[cid]]
             classes = {frozenset(title_class(titles[cid])) for cid in hits}
             if same:
@@ -762,6 +767,17 @@ async def _resolve_core(
                 is_bare_title(normalized)
                 or all(is_bare_title(alias) for alias in alias_sets[cid])))
         ]
+        # Two possessive descriptions ("Villefort's daughter", "Villefort's
+        # wife") name two different relations of one person: they share the
+        # owner and every sentence about the family, so the embedding would
+        # fuse them. A possessive description merges with another only on
+        # its exact name (pass 1 above), never by nesting or similarity.
+        if normalized in possessive_names:
+            candidates = [
+                cid for cid in candidates
+                if not any(alias != normalized and alias in possessive_names
+                           for alias in alias_sets[cid])
+            ]
         chosen: str | None = None
         vector: list[float] | None = None
 

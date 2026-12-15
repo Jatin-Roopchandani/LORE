@@ -247,3 +247,16 @@ def title_class(canonicals: Iterable[str]) -> frozenset[tuple[str | None, bool |
     (Captain) have no class."""
     return frozenset((t.gender, t.married) for c in canonicals
                      if (t := TITLES.get(c)) and (t.gender or t.married is not None))
+
+
+def classes_overlap(left: Iterable[tuple[str | None, bool | None]],
+                    right: Iterable[tuple[str | None, bool | None]]) -> bool:
+    """Whether two title classes share a member. A class with an unknown
+    marital state (Ms., Lady, "the Baroness" in a text that never says) is
+    compatible with the married or unmarried class of the same gender."""
+    right = list(right)
+    for gender, married in left:
+        for g2, m2 in right:
+            if gender == g2 and (married == m2 or married is None or m2 is None):
+                return True
+    return False
