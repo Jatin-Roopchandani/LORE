@@ -108,7 +108,7 @@ def test_a_relation_conflict_refuses():
 
 
 def test_a_description_is_not_merged_into_its_owner():
-    entities = [_entity("a", "Bram Hollin", "Hollin"), _entity("d", "Hollin’s daughter"),
+    entities = [_entity("a", "Hollin"), _entity("d", "Hollin’s daughter"),
                 _entity("e", "Ada Hollin")]
     (question,) = families.families_for("b1", entities, [])
     why = families.validate_groups([["a", "d"], ["e"]], question,

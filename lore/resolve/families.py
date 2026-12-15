@@ -155,8 +155,9 @@ def _owner_is(owner: str | None, member: Entity) -> bool:
     """Whether `member` is the person a possessive description belongs to."""
     if not owner:
         return False
-    wanted = normalize_name(owner)
-    return any(normalize_name(n) == wanted for n in (member.name, *member.names))
+    # The member's own name only: a person's entity also answers to a bare
+    # surname alias ("villefort"), which says nothing about who is meant.
+    return normalize_name(member.name) == normalize_name(owner)
 
 
 def conflict(a: Entity, b: Entity, kin: frozenset[frozenset[str]]) -> str | None:
