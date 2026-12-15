@@ -45,6 +45,7 @@ _PARTICLES = frozenset({
     "de", "du", "des", "of", "von", "van", "der", "den", "di", "da", "del", "della",
     "la", "le", "les", "el", "al", "the", "and", "d", "l", "y", "zu", "af", "av",
 })
+_ROMAN = re.compile(r"[IVXLCDM]+")
 _SENTENCE = re.compile(r"[^.!?]*[.!?]+[\"”’]?|[^.!?]+$")
 # A predicate that says two people are kin: one cannot be the other.
 _KIN = re.compile(
@@ -114,6 +115,13 @@ def surname_of(raw: str) -> str | None:
         return None
     last = tokens[-1]
     if len(last) < 2 or last in TITLE_WORDS or last in _PARTICLES:
+        return None
+    # A family name is capitalised where the book writes it ("the fisherman"
+    # is a common noun), and a numeral after a king's name is no surname.
+    written = [w for w in re.findall(r"[^\W\d_]+", owner if owner is not None else raw)
+               if w.casefold() == last]
+    if not any(w[:1].isupper() for w in written) \
+            or any(w.isupper() and _ROMAN.fullmatch(w) for w in written):
         return None
     return last
 
@@ -231,7 +239,10 @@ def families_for(book_id: str, entities: Iterable[Entity], edges: Iterable[Edge]
     evidence = _evidence(edges)
     out = []
     for surname, family in sorted(by_surname.items()):
-        if len(family) < 2:
+        # a family is people with a given name and a surname; a bare name
+        # alone ("Ali", "Napoleon") shares nothing but itself
+        if len(family) < 2 or not any(len(normalize_name(e.name).split()) > 1
+                                      for e in family):
             continue
         family = sorted(family, key=lambda e: (-weight.get(e.id, 0), e.id))[:MAX_MEMBERS]
         if not worth_asking(family, kin):

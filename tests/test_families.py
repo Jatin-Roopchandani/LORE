@@ -171,3 +171,10 @@ async def test_possessive_descriptions_of_different_relations_stay_apart():
         [Mention(n, "Character", "b1", "The Hollin household gathered.") for n in names],
         _embed, _never)
     assert len({result.mention_map[(n, "Character", "b1")] for n in names}) == 3
+
+
+def test_common_nouns_numerals_and_bare_names_are_no_family():
+    entities = [_entity("a", "a Greek fisherman"), _entity("b", "the fisherman"),
+                _entity("c", "Louis XVI"), _entity("d", "Louis XVIII"),
+                _entity("e", "Ali"), _entity("f", "Ali Pasha")]
+    assert [q.surname for q in families.families_for("b1", entities, [])] == []
