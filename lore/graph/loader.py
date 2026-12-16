@@ -1082,7 +1082,10 @@ async def load_book(
         book_id, given_names.occurrences_from(triplets, _named_kinds), resolution,
         [given_names.Passage(c.id, c.chapter_seq, c.text) for c in chunks],
         record=None if disambiguation is None else disambiguation.record,
-        decide=None if disambiguation is None else disambiguation.answer_for)
+        decide=None if disambiguation is None else disambiguation.answer_for,
+        refused=None if disambiguation is None
+        else (lambda q: disambiguation.answers().get(q.key) == ""),
+        question_budget=config.resolver.given_name_questions)
     resolution = given.resolution
 
     # A representative context per entity, for adjudicating it against a

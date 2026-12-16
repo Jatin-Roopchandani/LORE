@@ -11,25 +11,38 @@ which keeps the people apart but leaves every "Ann" attached to no one; and
 when only one full name holds it, the subset rule hands every "Ann" in the
 book to that one person, wherever it was said.
 
-So, after the resolver and the synonym answers, each passage's mention of a
-bare given name is decided on its own. Its candidates are the book's people
-with a full name that begins with it (same kind, no conflicting title):
+So, after the resolver and the synonym answers, each bare given name is
+decided where it is said. Its candidates are the book's people with a full
+name that begins with it (same kind, no conflicting title):
 
 1. A nearby passage (the same one, or NEAR either side in its chapter) names
    exactly one candidate by another of its names: that one. Two named there:
-   the nearer, or the question below when they are as near.
+   the nearer, or rule 3 when they are as near.
 2. Else exactly one candidate is named in the chapter: that one.
-3. Else a question for the disambiguation path (lore/resolve/disambiguation.py:
-   recorded on load, asked in a batch by the disambiguate stage, cached): the
-   name, the passage around it and every candidate, or none. Until it is
-   answered, and when the answer is none, the mention is attached to no one.
+3. Else the mention joins the group of the same name in the same chapter, and
+   the group gets ONE question for the disambiguation path
+   (lore/resolve/disambiguation.py: recorded on load, asked in a batch by the
+   disambiguate stage, cached): the name, two or three of the group's
+   passages, and every candidate, or none. An answer applies to every
+   undecided mention of that name in that chapter. A book spends at most
+   `question_budget` such questions, on the largest groups first.
+
+A mention is never left floating. Until its group is answered, and when the
+group is not asked (over budget, or no store), it goes to the candidate the
+resolver gave that name at book level, as it did before this module existed,
+or else to the candidate with the most anchors in the book. Only an answer
+that is explicitly "none" attaches it to no one.
+
+A word that is mostly the LAST word of people's full names in the book (a
+surname, as in "Ann Vole" and "Vole senior") is not a given name, however it
+sits in one person's other names; the resolver keeps its book-level decision.
 
 There is no rule by the span of a person's part in the story: measured on a
 long novel, one in five of the mentions it attached belonged to someone else
 (a minor figure who shares the name, or a relative who shares the house name),
 so a chapter that names no candidate is left to the question.
 
-A mention attached to no one stays with the bare name's own entity when the
+A mention explicitly refused stays with the bare name's own entity when the
 resolver kept one (it refused the name as ambiguous), or else goes to a new
 entity for the bare name, minted at the next free id of that name's
 collision chain (`resolver.disambiguated_entity_id`), so no existing id moves.
@@ -40,6 +53,7 @@ a name or a language.
 """
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -58,6 +72,8 @@ from lore.resolve.resolver import (
     name_tokens,
 )
 
+logger = logging.getLogger(__name__)
+
 KIND = "Character"
 # Passages either side of a mention (same chapter) that count as nearby.
 NEAR = 2
@@ -68,7 +84,10 @@ ROLE_SHARE = 0.2
 # ones either side, at most this many characters.
 EXCERPT_CHARS = 600
 
-BY_PASSAGE, BY_CHAPTER, BY_ANSWER = "passage", "chapter", "answer"
+BY_PASSAGE, BY_CHAPTER, BY_ANSWER, BY_DEFAULT = "passage", "chapter", "answer", "default"
+# Passages shown per question, and the characters each one may take.
+QUESTION_PASSAGES = 3
+PASSAGE_CHARS = 300
 
 
 @dataclass(frozen=True)
@@ -97,7 +116,8 @@ class GivenNames:
     the resolution's `mention_map`; `resolution` is the input's with any new
     bare-name entity added (and a bare alias dropped from a person none of its
     mentions went to). `decided` counts mentions by how they were decided
-    (BY_PASSAGE, BY_CHAPTER, BY_ANSWER), `asked` the questions,
+    (BY_PASSAGE, BY_CHAPTER, BY_ANSWER, BY_DEFAULT), `asked` the questions
+    put to the store, `defaulted` the groups that took the default,
     `unattached` the mentions attached to no one; `how` each decided mention's
     rule, keyed as `passage_map`."""
 
@@ -106,6 +126,7 @@ class GivenNames:
     contexts: dict[str, str] = field(default_factory=dict)
     decided: dict[str, int] = field(default_factory=dict)
     asked: int = 0
+    defaulted: int = 0
     unattached: int = 0
     how: dict[tuple[str, str, str], str] = field(default_factory=dict)
 
@@ -195,14 +216,17 @@ def resolve_given_names(
     *,
     record: Callable[[Question], None] | None = None,
     decide: Callable[[Question], str | None] | None = None,
+    refused: Callable[[Question], bool] | None = None,
+    question_budget: int | None = None,
 ) -> GivenNames:
     """Decide each passage's mention of a bare given name (module docstring).
 
     `occurrences`: every (passage, name, kind) the book's rows name, with an
     evidence sentence; `resolution`: the book's resolution so far; `passages`:
     the story's passages in story order. `record` and `decide` are the
-    disambiguation store's (`record`, `answer_for`); with neither, rule 3 asks
-    nothing and its mentions are attached to no one."""
+    disambiguation store's (`record`, `answer_for`); `refused(question)` is true
+    for a cached "none". With no store rule 3 asks nothing and its mentions
+    take the default. `question_budget` caps the questions (None: no cap)."""
     order = {p.chunk_id: i for i, p in enumerate(passages)}
     chapter = {p.chunk_id: p.chapter for p in passages}
     text = {p.chunk_id: p.text for p in passages}
@@ -235,8 +259,24 @@ def resolve_given_names(
                 by_first.setdefault(first, set()).add(eid)
                 full_forms.setdefault(eid, set()).add(name)
 
+    # A word that closes more people's full names than it opens is a surname.
+    opens: dict[str, set[str]] = {}
+    closes: dict[str, set[str]] = {}
+    for eid, names in forms.items():
+        entity = entities.get(eid)
+        if entity is None or entity.kind != KIND:
+            continue
+        for name in names:
+            if is_description_shaped(name):
+                continue
+            ws = _identity_words(name)
+            if len(ws) >= 2:
+                opens.setdefault(ws[0], set()).add(eid)
+                closes.setdefault(ws[-1], set()).add(eid)
+    surnames = {w for w, e in closes.items() if len(e) > len(opens.get(w, ()))}
+
     bare = {o.name: given_name(o.name, KIND) for o in occurrences if o.kind == KIND}
-    words = {w for w in bare.values() if w is not None and w in by_first}
+    words = {w for w in bare.values() if w is not None and w in by_first and w not in surnames}
     roles = _role_words(text.values(), words)
 
     among_of: dict[str, list[str]] = {}
@@ -245,7 +285,7 @@ def resolve_given_names(
         if name not in among_of:
             word = bare.get(name)
             mine = leading_titles(name)
-            among_of[name] = [] if word is None or word not in by_first or word in roles \
+            among_of[name] = [] if word is None or word not in by_first or word in roles or word in surnames \
                 else sorted(eid for eid in by_first[word]
                             if not titles_conflict(mine, titles.get(eid, ())))
         return among_of[name]
@@ -291,34 +331,68 @@ def resolve_given_names(
         named = [eid for eid in among if ch in in_chapter[eid]]
         return (named[0], BY_CHAPTER) if len(named) == 1 else (None, None)
 
+    def default_for(name: str, kind: str, among: list[str]) -> str:
+        """The candidate the book most strongly ties `name` to."""
+        base = target(name, kind)
+        if base in among:
+            return base
+        return max(among, key=lambda eid: (len(anchors[eid]), tuple(-ord(c) for c in eid)))
+
     decided: dict[tuple[str, str, str], str | None] = {}
-    asked: set[str] = set()
+    groups: dict[tuple[str, int], list[Occurrence]] = {}
     for o in pending:
         key = (o.chunk_id, o.name, o.kind)
         if key in decided:
             continue
-        among = candidates(o.name)
-        chosen, rule = by_rule(o, among)
-        if chosen is None:
-            question = Question(
-                mention=o.name, kind=o.kind, book_id=book_id,
-                evidence=excerpt(text[o.chunk_id], o.name, o.evidence),
-                candidates=tuple(Candidate(id=eid, name=entities[eid].name)
-                                 for eid in among))
-            if record is not None:
-                record(question)
-            if question.key not in asked:
-                asked.add(question.key)
-            answer = decide(question) if decide is not None else None
-            if answer in among:
-                chosen, rule = answer, BY_ANSWER
+        chosen, rule = by_rule(o, candidates(o.name))
         decided[key] = chosen
         if chosen is not None:
             out.decided[rule] = out.decided.get(rule, 0) + 1
             out.how[key] = rule
         else:
-            out.unattached += 1
+            groups.setdefault((o.name, chapter[o.chunk_id]), []).append(o)
+
+    # Rule 3: one question per (name, chapter), largest groups first.
+    ranked = sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0][1], kv[0][0]))
+    asked: set[str] = set()
+    refusals = 0
+    for rank, ((name, _), items) in enumerate(ranked):
+        among = candidates(name)
+        chosen, rule, none = None, BY_DEFAULT, False
+        if (record is not None or decide is not None) and (
+                question_budget is None or rank < question_budget):
+            picks = [items[i] for i in sorted({0, len(items) // 2, len(items) - 1})]
+            shown = [excerpt(text[o.chunk_id], name, o.evidence)[:PASSAGE_CHARS]
+                     for o in picks[:QUESTION_PASSAGES]]
+            question = Question(
+                mention=name, kind=KIND, book_id=book_id,
+                evidence=" || ".join(dict.fromkeys(x for x in shown if x)),
+                candidates=tuple(Candidate(id=eid, name=entities[eid].name)
+                                 for eid in among))
+            if record is not None:
+                record(question)
+            asked.add(question.key)
+            answer = decide(question) if decide is not None else None
+            if answer in among:
+                chosen, rule = answer, BY_ANSWER
+            elif refused is not None and refused(question):
+                none = True
+                refusals += 1
+        if chosen is None and not none:
+            chosen = default_for(name, KIND, among)
+            out.defaulted += 1
+        for o in items:
+            key = (o.chunk_id, o.name, o.kind)
+            decided[key] = chosen
+            if chosen is not None:
+                out.decided[rule] = out.decided.get(rule, 0) + 1
+                out.how[key] = rule
+            else:
+                out.unattached += 1
     out.asked = len(asked)
+    if ranked:
+        logger.info("given names: %d groups, %d asked, %d defaulted, %d refused",
+                    len(ranked), len(asked), out.defaulted, refusals)
 
     # Where the mentions attached to no one go: the bare name's own entity, or
     # a new one when the resolver gave the name to a candidate.
