@@ -33,7 +33,7 @@ resolver gave that name at book level, as it did before this module existed,
 or else to the candidate with the most anchors in the book. Only an answer
 that is explicitly "none" attaches it to no one.
 
-A word that is mostly the LAST word of people's full names in the book (a
+A word that closes at least as many full names as it opens in the book (a
 surname, as in "Ann Vole" and "Vole senior") is not a given name, however it
 sits in one person's other names; the resolver keeps its book-level decision.
 
@@ -135,6 +135,16 @@ class GivenNames:
         return sum(self.decided.values())
 
 
+_PLURAL_POSSESSIVE = re.compile(r"\w['’](?:\s|$)|[(,]")
+
+
+def _describes(name: str) -> bool:
+    """A description rather than a name: the resolver's test, plus a plural
+    possessive ("Vole’ father") or a parenthesis or comma ("Vole (the old man)",
+    "Mme Vole, née Brun"), which the resolver's does not see."""
+    return is_description_shaped(name) or bool(_PLURAL_POSSESSIVE.search(name))
+
+
 def _identity_words(name: str) -> list[str]:
     """The name's identity tokens in order, titles stripped (`match_name`)."""
     matched = match_name(name)
@@ -145,7 +155,7 @@ def _identity_words(name: str) -> list[str]:
 def given_name(name: str, kind: str) -> str | None:
     """The bare given name `name` is ("M. Ann" -> "ann"), or None: one identity
     word, a person, not a bare title and not a description."""
-    if kind != KIND or is_description_shaped(name):
+    if kind != KIND or _describes(name):
         return None
     words = _identity_words(name)
     if len(words) != 1 or len(match_name(name).split()) != 1:
@@ -157,7 +167,7 @@ def first_name(name: str, kind: str) -> str | None:
     """The first identity word of a person's full name ("Ann Vole" -> "ann"),
     or None for anything that is not a person's name of two words or more, or
     whose first word is not written capitalised ("young Vole")."""
-    if kind != KIND or is_description_shaped(name):
+    if kind != KIND or _describes(name):
         return None
     words = _identity_words(name)
     if len(words) < 2:
@@ -259,7 +269,8 @@ def resolve_given_names(
                 by_first.setdefault(first, set()).add(eid)
                 full_forms.setdefault(eid, set()).add(name)
 
-    # A word that closes more people's full names than it opens is a surname.
+    # A word that closes at least as many people's full names as it opens (not
+    # counting titled forms) is a surname.
     opens: dict[str, set[str]] = {}
     closes: dict[str, set[str]] = {}
     for eid, names in forms.items():
@@ -267,13 +278,14 @@ def resolve_given_names(
         if entity is None or entity.kind != KIND:
             continue
         for name in names:
-            if is_description_shaped(name):
+            if _describes(name):
                 continue
             ws = _identity_words(name)
             if len(ws) >= 2:
-                opens.setdefault(ws[0], set()).add(eid)
+                if not leading_titles(name):  # "Baroness Vole" does not open with Vole
+                    opens.setdefault(ws[0], set()).add(eid)
                 closes.setdefault(ws[-1], set()).add(eid)
-    surnames = {w for w, e in closes.items() if len(e) > len(opens.get(w, ()))}
+    surnames = {w for w, e in closes.items() if len(e) >= len(opens.get(w, ()))}
 
     bare = {o.name: given_name(o.name, KIND) for o in occurrences if o.kind == KIND}
     words = {w for w in bare.values() if w is not None and w in by_first and w not in surnames}

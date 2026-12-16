@@ -235,6 +235,22 @@ def test_a_surname_is_not_a_given_name() -> None:
     assert recorded == [] and out.passage_map == {} and out.asked == 0
 
 
+def test_possessive_and_parenthesised_forms_do_not_make_a_surname_a_given_name() -> None:
+    # "Vole’ father" and "Vole (the old man)" are descriptions of Ann Vole's
+    # kin, and a titled "Baroness Vole" does not open with the word either.
+    old, baron = entity_id("vole old", C), entity_id("baroness vole", C)
+    passages = _passages({1: ["Ann Vole sang.", "Vole spoke."]})
+    resolution = _resolution(
+        {"Vole": old, "Vole’ father": old, "Vole (the old man)": old, "Ann Vole": VOLE,
+         "Baroness Vole": baron},
+        [(old, "Vole’ father", {"vole"}), (VOLE, "Ann Vole", {"ann vole"}),
+         (baron, "Baroness Vole", {"baroness vole"})])
+    out = resolve_given_names(BOOK, [Occurrence(f"{BOOK}:1:1", "Vole", C),
+                                     Occurrence(f"{BOOK}:1:0", "Ann Vole", C)],
+                              resolution, passages, record=lambda q: None)
+    assert out.asked == 0 and out.passage_map == {}
+
+
 def test_a_title_written_after_an_article_is_not_a_given_name() -> None:
     passages = _passages({1: ["The Warden Holt spoke.", "the Warden nodded.",
                               "Then the Warden left."]})
