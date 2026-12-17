@@ -38,7 +38,7 @@ def build_context(base: LoreConfig, *, auth: AuthSettings | None = None,
                                    reply_to=settings.mail_reply_to)
                       if settings.resend_api_key else UnconfiguredMailer())
     if providers is None:
-        providers = default_providers(settings.google, settings.github)
+        providers = default_providers(settings.google, settings.github, settings.oidc)
     install_log_redaction()
     return AuthContext(
         settings=settings, sessions=sessions, mailer=mailer, providers=providers,

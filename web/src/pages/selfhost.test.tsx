@@ -4,7 +4,7 @@ import Router from "../Router";
 import { nav } from "../api";
 import { ServerProviderSettings } from "../components/ServerProviderSettings";
 import { ChangePassword } from "../components/settings/AccountTab";
-import { ADMIN, GEMINI_GUIDE, SELFHOST } from "../messages";
+import { ADMIN, AUTH, GEMINI_GUIDE, SELFHOST } from "../messages";
 import { pageFor } from "../routing";
 import { AddPerson, Admin } from "./Admin";
 import { PasswordSignIn } from "./PasswordSignIn";
@@ -111,7 +111,31 @@ describe("password sign-in", () => {
     const calls = serve(() => ({ body: { ok: true, redirect: "/app" } }));
     await signIn();
     await waitFor(() => expect(went).toEqual(["/app"]));
-    expect(calls[0]).toMatchObject({ url: "/auth/password", body: { email: "me@example.org", password: "my password" } });
+    expect(calls.find((c) => c.url === "/auth/password"))
+      .toMatchObject({ body: { email: "me@example.org", password: "my password" } });
+  });
+
+  test("with no OpenID Connect provider there is no button and no divider", async () => {
+    const calls = serve(() => ({ body: { providers: [], email: false, invite_only: true, password: true, selfhost: true } }));
+    render(<PasswordSignIn search="" />);
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(screen.queryByRole("link", { name: /Continue with/ })).toBeNull();
+    expect(screen.queryByText(SELFHOST.orPassword)).toBeNull();
+  });
+
+  test("an OpenID Connect provider gets a button with the server's name for it, above the password form", async () => {
+    serve(() => ({ body: { providers: ["oidc"], oidc_name: "Pocket ID", email: false, invite_only: true, password: true, selfhost: true } }));
+    render(<PasswordSignIn search="" />);
+    const button = await screen.findByRole("link", { name: AUTH.withOidc("Pocket ID") });
+    expect(button).toHaveAttribute("href", "/auth/oidc/start");
+    expect(screen.getByText(SELFHOST.orPassword)).toBeInTheDocument();
+    expect(screen.getByLabelText(SELFHOST.passwordLabel)).toBeInTheDocument();
+  });
+
+  test.each(["not_allowed", "no_account", "email_unverified"])("a sign-in there that failed (%s) says why", async (code) => {
+    serve(() => ({ body: { providers: ["oidc"], email: false, invite_only: true } }));
+    render(<PasswordSignIn search={`?error=${code}`} />);
+    expect(screen.getByRole("alert")).toHaveTextContent(AUTH.errors[code]);
   });
 
   test("a wrong password says so and clears the field", async () => {

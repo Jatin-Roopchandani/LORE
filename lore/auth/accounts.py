@@ -5,7 +5,10 @@ that says it is verified, or a magic link that was opened):
 
 1. The identity (provider, provider id) is known: that user, if active.
 2. A user with that email exists: link the identity to that user, so the same
-   verified email across providers is one account. If active.
+   verified email across providers is one account. If active, and only if the
+   user has no identity from this provider yet: a second, different id from
+   the same provider is somebody else there who was given the same address,
+   and is refused.
 3. Otherwise a NEW user. While the beta is invite-only that needs a valid
    unused invite, which this sign-in then consumes. Without one the person
    goes to the waitlist and nothing is created.
@@ -37,6 +40,7 @@ class Outcome(Enum):
     OK = "ok"
     NEEDS_INVITE = "needs_invite"
     DISABLED = "disabled"
+    CONFLICT = "conflict"  # the email's account is another person's at this provider
 
 
 @dataclass(frozen=True)
@@ -149,6 +153,10 @@ def sign_in_with_identity(db: Session, provider: str, subject: str, email: str,
     if user is not None:
         if user.status != "active":
             return SignIn(Outcome.DISABLED)
+        taken = db.scalars(sa.select(Identity.id).where(
+            Identity.user_id == user.id, Identity.provider == provider)).first()
+        if taken is not None:
+            return SignIn(Outcome.CONFLICT)
         db.add(Identity(provider=provider, provider_user_id=subject,
                         user_id=user.id, created_at=now))
         if not user.name and name:
