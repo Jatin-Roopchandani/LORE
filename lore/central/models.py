@@ -197,7 +197,7 @@ class Identity(Base):
 
     __table_args__ = (
         sa.UniqueConstraint("provider", "provider_user_id", name="uq_identity"),
-        sa.CheckConstraint("provider IN ('google', 'github', 'email')",
+        sa.CheckConstraint("provider IN ('google', 'github', 'email', 'oidc')",
                            name="ck_identities_provider"),
         sa.Index("ix_identities_user", "user_id"),
     )

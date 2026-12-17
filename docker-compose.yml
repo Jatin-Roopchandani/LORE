@@ -31,6 +31,15 @@ x-lore-env: &lore-env
   LORE_ALLOWED_HOSTS: ${LORE_ALLOWED_HOSTS:-}
   LORE_COOKIE_SECURE: ${LORE_COOKIE_SECURE:-}
   LORE_TRUST_PROXY: ${LORE_TRUST_PROXY:-0}
+  # Sign-in through your own OpenID Connect provider (docs/self-hosting.md).
+  LORE_OIDC_ISSUER: ${LORE_OIDC_ISSUER:-}
+  LORE_OIDC_CLIENT_ID: ${LORE_OIDC_CLIENT_ID:-}
+  LORE_OIDC_CLIENT_SECRET: ${LORE_OIDC_CLIENT_SECRET:-}
+  LORE_OIDC_NAME: ${LORE_OIDC_NAME:-}
+  LORE_OIDC_SCOPES: ${LORE_OIDC_SCOPES:-}
+  LORE_OIDC_AUTO_CREATE: ${LORE_OIDC_AUTO_CREATE:-0}
+  LORE_OIDC_ALLOWED_GROUPS: ${LORE_OIDC_ALLOWED_GROUPS:-}
+  LORE_OIDC_GROUPS_CLAIM: ${LORE_OIDC_GROUPS_CLAIM:-}
   # Embeddings: the bundled Ollama below, or yours (then start only
   # `lore worker`; see the top of this file).
   LORE_OLLAMA_HOST: ${LORE_OLLAMA_HOST:-http://ollama:11434}

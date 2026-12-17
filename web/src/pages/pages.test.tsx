@@ -50,6 +50,14 @@ describe("SignIn", () => {
     expect(screen.queryByRole("link", { name: AUTH.withGoogle })).toBeNull();
   });
 
+  test("a generic OpenID Connect provider gets a button with the server's name for it", async () => {
+    serve(() => ({ body: { ...PROVIDERS, providers: ["oidc"], oidc_name: "Pocket ID" } }));
+    render(<SignIn search="" />);
+    const button = await screen.findByRole("link", { name: AUTH.withOidc("Pocket ID") });
+    expect(button).toHaveAttribute("href", "/auth/oidc/start");
+    expect(button.querySelector("svg")).not.toBeNull();
+  });
+
   test("with no provider configured there are no provider buttons and no divider", async () => {
     const calls = serve(() => ({ body: { ...PROVIDERS, providers: [] } }));
     render(<SignIn search="" />);

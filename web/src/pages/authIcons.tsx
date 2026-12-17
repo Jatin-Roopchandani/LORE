@@ -23,6 +23,16 @@ export function GithubMark({ size = 18 }: { size?: number }) {
 
 const line = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
+// The generic OpenID Connect button's mark: a key, since the provider can be anyone's.
+export function KeyMark() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+      <circle cx="8" cy="15" r="4" {...line} />
+      <path d="m11 12 8.5-8.5M16 7l2.5 2.5M19 4l1.5 1.5" {...line} />
+    </svg>
+  );
+}
+
 export function MailIcon({ size = 26 }: { size?: number }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" focusable="false">

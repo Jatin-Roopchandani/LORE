@@ -40,8 +40,10 @@ EMAIL_PER_HOUR = 5
 IP_PER_HOUR = 20
 _FLOW_SALT = "lore.oauth-flow"
 _MAGIC_SALT = "lore.magic-link"
+OIDC = "oidc"  # the generic OpenID Connect provider's name (lore.auth.providers)
 _SIGNIN_ERRORS = {"oauth_failed", "oauth_denied", "email_unverified", "link_invalid",
-                  "account_disabled"}
+                  "account_disabled", "not_allowed", "no_account",
+                  "identity_conflict"}
 
 
 class EmailBody(BaseModel):
@@ -101,12 +103,15 @@ def build_signin_router(ctx: AuthContext) -> APIRouter:
             *cleared_headers(settings, FLOW_COOKIE), *extra])
 
     def sign_in(db, provider: str, subject: str, email: str, name: str | None,
-                invite_hash: str | None) -> accounts.SignIn:
+                invite_hash: str | None, *, invite_only: bool | None = None,
+                ) -> accounts.SignIn:
+        if invite_only is None:
+            invite_only = settings.invite_only
         for attempt in (1, 2):
             try:
                 return accounts.sign_in_with_identity(
                     db, provider, subject, email, name, invite_hash,
-                    settings.invite_only, ctx.now())
+                    invite_only, ctx.now())
             except IntegrityError:
                 # Two sign-ins for one new email raced; the other won. Retry
                 # once and this one finds the user it created.
@@ -118,13 +123,16 @@ def build_signin_router(ctx: AuthContext) -> APIRouter:
     @router.get("/auth/providers")
     def providers():
         """What the sign-in page may offer (only providers that are configured)."""
+        # The OIDC button's text is the server's to choose (LORE_OIDC_NAME).
+        oidc = ({"oidc_name": settings.oidc.name}
+                if settings.oidc and OIDC in ctx.providers else {})
         if settings.selfhost:
             # Self-host: passwords; a sign-in link only when mail is set up.
             return {"providers": sorted(ctx.providers),
                     "email": settings.resend_api_key is not None, "invite_only": True,
-                    "password": True, "selfhost": True}
+                    "password": True, "selfhost": True, **oidc}
         return {"providers": sorted(ctx.providers), "email": True,
-                "invite_only": settings.invite_only}
+                "invite_only": settings.invite_only, **oidc}
 
     # --- OAuth ---------------------------------------------------------
 
@@ -138,8 +146,12 @@ def build_signin_router(ctx: AuthContext) -> APIRouter:
         verifier = generate_token(64)  # the PKCE secret; its hash goes to the provider
         carried = accounts.clean_invite(invite)
         cookie = flow.dumps({"p": provider, "s": state, "v": verifier, "i": carried})
-        url = prov.authorize_url(redirect_uri=f"{settings.origin}/auth/{provider}/callback",
-                                 state=state, code_verifier=verifier)
+        try:
+            url = prov.authorize_url(redirect_uri=f"{settings.origin}/auth/{provider}/callback",
+                                     state=state, code_verifier=verifier)
+        except ProviderError as exc:  # OIDC: the issuer's discovery document
+            log.warning("oauth: %s", exc)
+            return fail("oauth_failed", clear_flow=False)
         return _redirect(url, [cookie_header(
             FLOW_COOKIE, cookie, max_age=FLOW_MAX_AGE, secure=settings.cookie_secure,
             http_only=True, path="/auth")])
@@ -177,15 +189,30 @@ def build_signin_router(ctx: AuthContext) -> APIRouter:
         # somebody else's address, and email is how accounts are linked.
         if not (profile.email_verified and email and profile.subject):
             return fail("email_unverified")
+        # The generic OIDC provider's own two rules (lore.auth.settings.OIDCClient):
+        # a group limit, checked at every sign-in, and accounts made at the
+        # first one. The other providers keep the invite rule as it is.
+        oidc = settings.oidc if provider == OIDC else None
+        if oidc and oidc.allowed_groups and not (
+                profile.groups and profile.groups & oidc.allowed_groups):
+            log.info("oauth: oidc sign-in refused, not in an allowed group")
+            return fail("not_allowed")
+        invite_only = settings.invite_only and not (oidc and oidc.auto_create)
         invite = accounts.clean_invite(data.get("i"))
         with ctx.sessions() as db:
             result = sign_in(db, provider, profile.subject, email, profile.name,
-                             hash_token(invite) if invite else None)
+                             hash_token(invite) if invite else None,
+                             invite_only=invite_only)
             if result.outcome is Outcome.OK:
                 return finish(request, db, result.user_id)
             db.rollback()
+        if result.outcome is Outcome.CONFLICT:
+            log.warning("oauth: %s sign-in refused, the email's account is linked to"
+                        " another id at that provider", provider)
+            return fail("identity_conflict")
         if result.outcome is Outcome.NEEDS_INVITE:
-            return waitlist()
+            # A self-hosted server has no waitlist: the admin adds people.
+            return fail("no_account") if settings.selfhost else waitlist()
         return fail("account_disabled")
 
     # --- magic links ---------------------------------------------------

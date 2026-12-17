@@ -193,7 +193,8 @@ export interface PathResult { nodes: EntityRef[]; hops: PathHop[]; found: boolea
 export interface PassageText { chunk_id: string; book_id: string; book_title: string | null; chapter: number; text: string; position_label: string }
 
 // Sign-in and accounts (multi-user mode).
-export interface AuthProviders { providers: string[]; email: boolean; invite_only: boolean; password?: boolean; selfhost?: boolean }
+// `oidc_name`: the text for the generic OpenID Connect button, when the server has one (LORE_OIDC_NAME).
+export interface AuthProviders { providers: string[]; email: boolean; invite_only: boolean; password?: boolean; selfhost?: boolean; oidc_name?: string }
 export interface Me { user: { id: string; email: string; name: string | null; role: "user" | "admin" };
   identities?: { provider: string; created_at: string }[] }
 export interface WaitlistEntry { id: number; email: string; reading: string | null; status: "pending" | "invited" | "declined";

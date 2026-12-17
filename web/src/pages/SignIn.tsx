@@ -3,7 +3,7 @@ import { authApi, isError } from "../api";
 import { AUTH } from "../messages";
 import type { AuthProviders } from "../types";
 import { AgreeLine, Alert, AuthShell, PrimaryButton } from "./AuthShell";
-import { GithubMark, GoogleMark, InviteIcon, MailIcon } from "./authIcons";
+import { GithubMark, GoogleMark, InviteIcon, KeyMark, MailIcon } from "./authIcons";
 import { EmailSuggestion } from "../components/EmailSuggestion";
 
 export const RESEND_AFTER = 30; // seconds before "Resend link" is offered
@@ -105,6 +105,10 @@ export function SignIn({ search = window.location.search }: { search?: string })
   }
 
   const oauth = PROVIDERS.filter((p) => providers?.providers.includes(p.name));
+  // A generic OpenID Connect provider: the server names its own button (LORE_OIDC_NAME).
+  if (providers?.providers.includes("oidc")) {
+    oauth.push({ name: "oidc", label: AUTH.withOidc(providers.oidc_name || AUTH.oidcDefault), Mark: KeyMark });
+  }
   return (
     <AuthShell>
       <div className="au-head">
