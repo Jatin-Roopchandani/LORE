@@ -257,7 +257,12 @@ def test_relink_follows_merges_and_drops_gone_entities(tmp_path) -> None:
         def delete_codex(self, ids):
             dropped.extend(ids)
 
+    for ent in ("e1", "e3", "e9"):  # cached intros: only a live, non-stub entity keeps one
+        conn.execute("INSERT INTO entity_intros (entity_id, world_id, scope_hash, prompt_hash,"
+                     " intro) VALUES (?,1,'s','p','x')", (ent,))
+    conn.commit()
     changed = store.relink(conn, k, Lance())
+    assert [r[0] for r in conn.execute("SELECT entity_id FROM entity_intros")] == ["e3"]
     # e1 -> e2 collides with e2's own entry, so e1 is dropped as well
     assert store.with_entries(conn, ["e1", "e2", "e3", "e4", "e9"]) == ["e2", "e3"]
     assert changed == 3 and len(dropped) == 6

@@ -178,3 +178,39 @@ def test_common_nouns_numerals_and_bare_names_are_no_family():
                 _entity("c", "Louis XVI"), _entity("d", "Louis XVIII"),
                 _entity("e", "Ali"), _entity("f", "Ali Pasha")]
     assert [q.surname for q in families.families_for("b1", entities, [])] == []
+
+
+def test_an_of_description_joins_its_owners_family():
+    from lore.resolve.families import possessive_owner, surname_of
+    assert possessive_owner("the favorite attendant of Madame Danglars") == "Madame Danglars"
+    assert surname_of("the favorite attendant of Madame Danglars") == "danglars"
+    assert possessive_owner("Count of Morcerf") is None      # a title, capitalised
+    assert possessive_owner("the house of the Fenzi") is None
+    entities = [_entity("a", "Bram Hollin"), _entity("c", "Cara Hollin"),
+                _entity("d", "the nurse of Bram Hollin")]
+    [question] = families.families_for("b", entities, [])
+    assert {m.id for m in question.members} == {"a", "c", "d"}
+
+
+def _bare_family(extra=()):
+    names = [("a", "Bram Hollin"), ("b", "Hollin"), ("c", "Cara Hollin"), *extra]
+    entities = [_entity(i, n) for i, n in names]
+    question = families.FamilyQuestion("b1", "hollin", tuple(
+        families.Member(i, n, (), ()) for i, n in names))
+    return question, {e.id: e for e in entities}
+
+
+def test_a_bare_surname_left_alone_takes_the_dominant_bearer():
+    question, entities = _bare_family()
+    weight = {"a": 20, "b": 5, "c": 4}
+    merged, why = families.plan_family(
+        question, families.encode_groups([["a"], ["b"], ["c"]]), entities, [], weight)
+    assert why is None and merged == {"a": ["b"]}
+
+
+def test_a_bare_surname_stays_alone_without_a_clear_bearer_or_with_a_titled_one():
+    question, entities = _bare_family()
+    answer = families.encode_groups([["a"], ["b"], ["c"]])
+    assert families.plan_family(question, answer, entities, [], {"a": 10, "c": 8})[0] == {}
+    titled = {"a": _entity("a", "Madame Hollin"), "b": entities["b"], "c": entities["c"]}
+    assert families.plan_family(question, answer, titled, [], {"a": 40, "b": 5, "c": 1})[0] == {}

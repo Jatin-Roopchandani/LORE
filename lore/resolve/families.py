@@ -96,11 +96,18 @@ class FamilyQuestion:
 # collecting families
 
 
+# "the favorite attendant of Madame Danglars": lower-case words, "of", a name.
+_OF_OWNER = re.compile(r"^(?:the\s+)?(?:[a-z][\w'’-]*\s+){1,4}of\s+(\S.*)$")
+
+
 def possessive_owner(raw: str) -> str | None:
-    """"Madame de Villefort" for "Madame de Villefort's son"; None for a name
-    that is not a possessive description."""
+    """"Madame de Villefort" for "Madame de Villefort's son" or "the nurse of
+    Madame de Villefort"; None for a name that is not such a description."""
     found = _POSSESSIVE.search(raw)
-    return raw[:found.start()].strip() if found else None
+    if found:
+        return raw[:found.start()].strip()
+    of = _OF_OWNER.match(raw.strip())
+    return of.group(1).strip() if of and of.group(1)[:1].isupper() else None
 
 
 def surname_of(raw: str) -> str | None:
@@ -405,4 +412,43 @@ def plan_family(question: FamilyQuestion, answer: str | None,
         if len(group) > 1:
             canonical = min(group, key=lambda e: (-weight.get(e, 0), e))
             merged[canonical] = sorted(set(group) - {canonical})
+    _attach_bare_surname(question, groups, merged, entities, kin, weight)
     return merged, None
+
+
+# A bearer must outweigh every other by this factor to take a bare surname.
+DOMINANCE = 2
+
+
+def _attach_bare_surname(question: FamilyQuestion, groups, merged: dict[str, list[str]],
+                         entities: Mapping[str, Entity], kin, weight: Mapping[str, int]) -> None:
+    """The bare surname ("Vole") left alone by the answer takes the family's
+    dominant bearer, like a bare given name (lore/resolve/given_names.py): the
+    book says "Vole" of someone, and one person says it far more than any
+    other. Only a bearer without a title (a titled "Madame Vole" is a woman,
+    the bare name may be her husband), no description, not related to it in the
+    book, and only when it outweighs every other bearer DOMINANCE to one;
+    otherwise the name stays its own entity."""
+    alone = [g[0] for g in groups if len(g) == 1
+             and normalize_name(entities[g[0]].name).split() == [question.surname]]
+    if len(alone) != 1:
+        return
+    bare = alone[0]
+    bearers = {}
+    for group in groups:
+        if group == [bare]:
+            continue
+        head = min(group, key=lambda e: (-weight.get(e, 0), e))
+        bearers[head] = sum(weight.get(e, 0) for e in group)
+    heads = sorted(bearers, key=lambda e: (-bearers[e], e))
+    if not heads:
+        return
+    top = heads[0]
+    entity = entities[top]
+    if (any(leading_title_names(n) for n in (entity.name, *entity.names))
+            or possessive_owner(entity.name) is not None
+            or conflict(entities[bare], entity, kin)
+            or any(bearers[top] < DOMINANCE * bearers[o] for o in heads[1:])):
+        return
+    merged.setdefault(top, [])
+    merged[top] = sorted(set(merged[top]) | {bare})

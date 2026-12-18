@@ -906,8 +906,8 @@ async def test_a_possessive_description_no_longer_absorbs_the_person(
 ) -> None:
     """Task 1i pinned this as a known defect; Task 1k fixes it.
 
-    `Lucy Ferrier’s father` normalizes to `lucy ferrier s father` — the
-    curly-apostrophe possessive `normalize_name` does not strip — and
+    `Lucy Ferrier’s father` normalized to `lucy ferrier s father` (it is now `lucy ferrier father`: the
+    curly-apostrophe possessive is stripped too, as the straight one is) and
     `lucy ferrier` nests inside it with nothing else to be ambiguous with,
     so the daughter was absorbed into the description of her father. The
     ambiguity rule cannot see this: there is only ONE superset. The Task 1k
@@ -931,7 +931,7 @@ async def test_a_possessive_description_no_longer_absorbs_the_person(
     lucy = [e for e in result.entities if e.aliases == ("lucy",)]
     assert len(lucy) == 1, "the ambiguous bare name stays its own entity"
     assert sorted(e.aliases for e in result.entities) == [
-        ("lucy",), ("lucy ferrier",), ("lucy ferrier s father",)
+        ("lucy",), ("lucy ferrier",), ("lucy ferrier father",)
     ], "the daughter is no longer buried inside a description of her father"
 
 
@@ -1707,3 +1707,22 @@ async def test_a_house_number_alias_is_not_a_bridge() -> None:
     )
     street = next(e for e in result.entities if "pinchin lane" in e.aliases)
     assert street.aliases == ("pinchin lane",)
+
+
+def test_a_possessive_never_outranks_a_plain_form_as_the_display_name() -> None:
+    from lore.resolve.resolver import display_name
+    assert display_name(["Vole's", "Vole"]) == "Vole"
+    assert display_name(["Vole’s", "Vole"]) == "Vole"
+    assert display_name(["Vole’s father"]) == "Vole’s father"      # all that there is
+
+
+def test_a_curly_possessive_normalizes_like_a_straight_one() -> None:
+    from lore.resolve.normalize import normalize_name
+    assert normalize_name("Vole’s") == normalize_name("Vole's") == "vole"
+
+
+def test_a_bare_plural_of_a_surname_the_book_gives_people_folds_into_it() -> None:
+    from lore.resolve.unify import fold_map
+    names = [("b", "Ann Vole"), ("b", "Vole"), ("b", "Voles"), ("b", "Moss"), ("b", "Mosses")]
+    folded = fold_map(names)
+    assert folded == {("b", "voles"): "vole"}      # "Moss" is no surname here

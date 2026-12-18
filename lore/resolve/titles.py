@@ -110,7 +110,7 @@ _PROTECTED_IN_PAIRS = frozenset({"king", "queen", "prince", "princess", "saint"}
 # A leading article the title takes with it: "Madame la Baronne", "M. le Comte".
 _TITLE_ARTICLES = frozenset({"la", "le", "il", "lo", "les"})
 _ARTICLES = frozenset({"the", "a", "an"})
-_POSSESSIVE = re.compile(r"'s\b")
+_POSSESSIVE = re.compile(r"['’]s\b")
 _NON_WORD = re.compile(r"[^\w\s]")
 
 # The single-letter title. "M" is a title ONLY as "M." (with its dot) directly

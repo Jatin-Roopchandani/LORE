@@ -445,7 +445,13 @@ def display_name(candidates: Iterable[str]) -> str:
     with it, and `lore.graph.loader` applies it again when merging with a
     name a previous load already put on the node.
     """
-    return sorted(candidates, key=lambda s: (-len(s), s))[0]
+    return sorted(candidates, key=lambda s: (_possessive_form(s), -len(s), s))[0]
+
+
+def _possessive_form(name: str) -> bool:
+    """"Vole's" or "Vole’": a possessive, the name of a thing's owner, which
+    never outranks a plain form as the entity's display name."""
+    return bool(_POSSESSIVE_SUFFIX.search(name)) or name.rstrip().endswith(("'", "’"))
 
 
 def entity_id_chain(normalized: str, kind: str) -> Iterator[str]:
