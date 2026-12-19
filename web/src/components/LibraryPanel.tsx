@@ -11,9 +11,10 @@ const START_CYCLES = 10; // polls forced after Continue, in case the first GET p
 
 const clock = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 
-function Row({ book, now, busy, processing = false, error, focus = false, onGo, onMove, onDelete, children }: { book: LibraryBook; now: number; busy: boolean; processing?: boolean; error?: string; focus?: boolean; onGo: () => void; onMove: () => void; onDelete: () => Promise<boolean>; children?: React.ReactNode }) {
+function Row({ book, now, busy, processing = false, error, focus = false, onGo, onMove, onDelete, onRebuild, children }: { book: LibraryBook; now: number; busy: boolean; processing?: boolean; error?: string; focus?: boolean; onGo: () => void; onMove: () => void; onDelete: () => Promise<boolean>; onRebuild?: () => Promise<boolean>; children?: React.ReactNode }) {
   const ref = useRef<HTMLLIElement>(null);
   const [confirming, setConfirming] = useState(false);
+  const [rebuilding, setRebuilding] = useState(false);
   const [deleting, setDeleting] = useState(false);
   useEffect(() => { if (focus) ref.current?.scrollIntoView?.({ block: "nearest" }); }, [focus]);
   const job = book.job;
@@ -65,7 +66,12 @@ function Row({ book, now, busy, processing = false, error, focus = false, onGo, 
       {btn(LIBRARY.retry)}
     </>);
   } else if (job?.state === "done" || (!job && book.status === "graphed")) {
-    body = <span className="lib-state">{LIBRARY.ready}</span>;
+    // A processed book's graph can be rebuilt from its saved extraction (new resolution rules), after a confirm.
+    body = (<><span className="lib-state">{LIBRARY.ready}</span>
+      {onRebuild && !rebuilding && (
+        <button className="tbtn" type="button" disabled={busy || processing} aria-label={LIBRARY.rebuildLabel(book.title)}
+          onClick={() => setRebuilding(true)}>{LIBRARY.rebuild}</button>
+      )}</>);
   } else {
     body = (<><span className="lib-state">{LIBRARY.unprocessed}</span>{btn(LIBRARY.process)}</>);
   }
@@ -90,6 +96,14 @@ function Row({ book, now, busy, processing = false, error, focus = false, onGo, 
         )}
         {processing && !confirming && <span className="hint">{LIBRARY.deleteBookBusy}</span>}
       </div>
+      {rebuilding && onRebuild && (
+        <div className="lib-wform" role="group" aria-label={LIBRARY.rebuildLabel(book.title)}>
+          <span className="hint">{LIBRARY.rebuildConfirm(book.title)}</span>
+          <button className="tbtn primary" type="button" disabled={busy || processing}
+            onClick={async () => { await onRebuild(); setRebuilding(false); }}>{LIBRARY.rebuildConfirmButton}</button>
+          <button className="tbtn" type="button" onClick={() => setRebuilding(false)}>{LIBRARY.rebuildCancel}</button>
+        </div>
+      )}
       {confirming && (
         <div className="lib-wform" role="group" aria-label={LIBRARY.deleteBookLabel(book.title)}>
           <span className="hint">{LIBRARY.deleteBookConfirm(book.title)}</span>
@@ -320,6 +334,18 @@ export function LibraryPanel({ open, onClose, showInternals, onChange, focusBook
     setBusy((s) => { const n = new Set(s); n.delete(id); return n; });
     await load();
   };
+  // Rebuilding a book's graph runs as a job like Continue: polled until it has run (the graph and profiles change).
+  const rebuild = async (id: string): Promise<boolean> => {
+    setBusy((s) => new Set(s).add(id));
+    setErrors((e) => { const { [id]: _drop, ...rest } = e; return rest; });
+    const r = await api.rebuildBook(id);
+    if (!alive.current) return false;
+    if (isError(r)) setErrors((e) => ({ ...e, [id]: r.error.message || LIBRARY.rebuildFailed }));
+    else { dirty.current = true; setStarted((cur) => ({ ...cur, [id]: { left: START_CYCLES, seen: false } })); }
+    setBusy((s) => { const n = new Set(s); n.delete(id); return n; });
+    await load();
+    return !isError(r);
+  };
   const move = async (book: LibraryBook, world: string | number, create: boolean) => {
     setBusy((b) => new Set(b).add(book.id));
     setErrors((e) => { const { [book.id]: _drop, ...rest } = e; return rest; });
@@ -386,7 +412,7 @@ export function LibraryPanel({ open, onClose, showInternals, onChange, focusBook
                 {g.books.map((b) => (
                   <Row key={b.id} book={b} now={now} busy={busy.has(b.id)} error={errors[b.id]} focus={b.id === focusBook} onGo={() => go(b.id)}
                     processing={!!b.processing || b.job?.state === "running" || b.id in started}
-                    onMove={() => setMoving(moving === b.id ? null : b.id)} onDelete={() => remove(b)}>
+                    onMove={() => setMoving(moving === b.id ? null : b.id)} onDelete={() => remove(b)} onRebuild={() => rebuild(b.id)}>
                     {moving === b.id && <MovePicker book={b} worlds={worlds} onCancel={() => setMoving(null)} onConfirm={(w, create) => move(b, w, create)} />}
                   </Row>
                 ))}

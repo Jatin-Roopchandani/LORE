@@ -53,6 +53,7 @@ from lore.orchestrator import jobs, runner
 from lore.orchestrator.gemini_budget import GOOGLE_DAY_ZONE, day_report, today
 from lore.orchestrator.jobs import JobRefused
 from lore.orchestrator.move import prepare_move
+from lore.orchestrator.rebuild import can_rebuild, prepare_rebuild
 from lore.orchestrator.pipeline import processing_budget_left
 from lore.query import explore, visible
 from lore.reading_position import (
@@ -1018,6 +1019,45 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
             conn.close()
             if not handed_off and not multi:
                 runner_slot.release()
+
+    @api.post("/api/books/{book_id}/rebuild", status_code=202)
+    def rebuild_book(book_id: str, config: LoreConfig = Depends(user_config),
+                     user: CurrentUser = Depends(current_user)):
+        """Rebuild the book's graph from its saved extraction, then its world's
+        profiles (lore.orchestrator.rebuild): the book's stages from `load`
+        on. Refused (409) while anything runs or is queued for the book."""
+        if not multi and not runner_slot.acquire(blocking=False):
+            return _api_error(409, "busy", "another book is being processed")
+        handed_off = False
+        try:
+            conn = open_db(config.sqlite_path)
+            try:
+                if book_id not in {b["id"] for b in list_books(conn)}:
+                    return _api_error(404, "not_found", f"no book with id {book_id!r}")
+                ok, why = can_rebuild(conn, book_id, jobs.get_job(conn, book_id), now_utc())
+                if not ok:
+                    return _api_error(409, "not_rebuildable", why)
+                if multi:  # the worker parks the row at `load` and claims it
+                    if (refused := needs_key(user)) is not None:
+                        return refused
+                    queued, fresh = enqueue(user, book_id, KIND_PROCESS, {"rebuild": True})
+                    if not fresh and not (queued.payload or {}).get("rebuild"):
+                        return _api_error(409, "busy",
+                                          "another job is already queued for this book")
+                    return {"started": True, "queued": True, "job": queued.id}
+                try:  # the 202 implies running: parked and claimed before the thread
+                    prepare_rebuild(conn, book_id, now=now_utc())
+                except JobRefused as exc:
+                    return _api_error(409, "not_rebuildable", str(exc))
+            finally:
+                conn.close()
+            threading.Thread(target=_process, args=(config, book_id, None),
+                             daemon=True).start()
+            handed_off = True
+        finally:
+            if not handed_off and not multi:
+                runner_slot.release()
+        return {"started": True}
 
     def processing_choice(user: CurrentUser, cfg: LoreConfig) -> tuple[str, str | None]:
         """(provider, the model processing mostly uses) for this user."""

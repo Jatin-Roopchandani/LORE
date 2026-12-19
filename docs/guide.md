@@ -15,6 +15,7 @@ Running LORE yourself: the command line, the local web app, worlds, the kinds of
     uv run lore process <book_id> --resume   # continue after the daily Gemini limit (--force: before the reset)
     uv run lore world list        # worlds and their books (also: rename, delete, reconcile)
     uv run lore book move <book_id> --world "Other"   # move a book to another world (no Gemini requests)
+    uv run lore book rebuild <book_id>   # rebuild the graph from the saved extraction, then the profiles
     uv run lore book series <book_id> --series "Name" --index 2   # set a book's place in its series
     uv run lore graph             # node/edge counts and the busiest entities
     uv run lore ask "how are Holmes and Watson connected?"   # cited answer from the graph
@@ -216,6 +217,14 @@ graph and MCP tools take an optional `world`; "all worlds" searches each world
 separately and never merges entities across them. A book in the wrong world is
 moved with `lore book move` (or "Move to world…" in the Books panel); its cached
 extraction and answers are reused, so a move costs no Gemini requests.
+
+A processed book can also be **rebuilt**: "Rebuild graph" in the Books panel
+(or `lore book rebuild`) loads its graph again from the saved extraction with
+the current rules for names, asks any new name questions, re-links its story
+beats and rewrites the character profiles of its world whose evidence changed.
+The book is not read again. It runs as the book's job from the load step on, so
+it is refused while the book is being processed, and an interrupted rebuild
+finishes with Continue (or `lore process <book_id> --resume`).
 
 ## Syncing reading progress from KOReader
 

@@ -131,6 +131,20 @@ A bare name that fits **two or more** people (`Sholto` → Major, Thaddeus or
 Bartholomew) is refused rather than guessed: the entities stay separate and
 the question is recorded. Cross-book merges follow stricter rules.
 
+**Bare given names are decided passage by passage** (`lore/resolve/given_names.py`).
+The passes above decide a name once for the whole book, which is the wrong
+grain for a given name two people share, or one that a minor figure has in one
+scene and a main character in the rest. So, after them, every mention of a
+bare given name ("Ann", "M. Ann") is decided on its own, among the book's
+people whose full name begins with it: the one named in the same or a nearby
+passage, else the one named in that chapter. (A person's span in the story
+is no guide: on a long novel it picked the wrong person one time in five.)
+When those rules cannot tell, the passage, the name and the candidates become
+a disambiguation question (asked with the others in the `disambiguate` step,
+cached); until it is answered, and when the answer is none, the mention
+belongs to no one: it stays with the bare name's own entity. A word the text
+mostly writes after an article ("the Count") is a title, never a given name.
+
 **Relationship mapping** maps each extracted verb ("distrusts") to one of ten
 curated predicates (`KILLS`, `OPPOSES`, `LOVES`, …) by embedding similarity.
 The original wording is kept alongside it.
@@ -233,7 +247,9 @@ they are to each other first, anything broader a short gist first.
    and things the graph ties to the question's subject (kin, lovers, victims,
    possessions), even where the subject is not named. It names those threads,
    each with its beats, and follows each to what it became
-   (`lore/query/identity.py`, which the codex can use too). The graph merges
+   (`lore/query/identity.py`, which the codex profiles use too: their
+   identity line leads with who a character truly is, and the chain to it, once
+   the reader has read every link of it). The graph merges
    a character's names from the whole book, so the subject's names, ties and
    beats count only as the text read links them: from the name the question
    uses, each name a read passage gives together with a known one.

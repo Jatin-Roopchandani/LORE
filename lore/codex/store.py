@@ -253,4 +253,14 @@ def relink(conn: sqlite3.Connection, kuzu: _Kuzu, lance=None) -> int:
         moved += 1
     if lance is not None and dropped_statements:
         lance.delete_codex(dropped_statements)
+    # A cached intro of an entity that is gone, or is now only a stub, is
+    # never read again (a rebuild that moves an id leaves such rows behind).
+    try:
+        with conn:
+            for (entity_id,) in conn.execute(
+                    "SELECT DISTINCT entity_id FROM entity_intros").fetchall():
+                if entity_id not in alive or entity_id in stubs:
+                    conn.execute("DELETE FROM entity_intros WHERE entity_id=?", (entity_id,))
+    except sqlite3.OperationalError:  # a library that predates the table
+        pass
     return moved + dropped

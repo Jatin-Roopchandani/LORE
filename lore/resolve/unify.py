@@ -17,6 +17,8 @@ Before resolution, within one book:
   written as a common noun somewhere (a leading article, or lower case: "the
   Fades"); a surname plural ("the Rivers" family vs "River") needs that and
   so stays apart when written as a name;
+- a bare plural of a surname the book gives people ("Voles" with "Ann
+  Vole" and "Vole" in the book) is that surname, written as a name or not;
 - **one kind per name** (`majority_kinds`): every mention of a (folded) name
   takes the kind most of its edges gave it, ties to the kind earlier in
   `KIND_ORDER`, then alphabetically;
@@ -72,6 +74,8 @@ def fold_map(names: Iterable[tuple[str, str]]) -> dict[tuple[str, str], str]:
         normalized = normalize_name(raw)
         if normalized:
             raws.setdefault((book_id, normalized), set()).add(raw)
+    # A bare name that closes people's full names is a surname.
+    surnames = {(b, n.split()[-1]) for (b, n) in raws if len(n.split()) > 1}
     out: dict[tuple[str, str], str] = {}
     for (book_id, normalized), forms in sorted(raws.items()):
         *head, last = normalized.split()
@@ -80,7 +84,10 @@ def fold_map(names: Iterable[tuple[str, str]]) -> dict[tuple[str, str], str]:
             if (book_id, target) not in raws:
                 continue
             irregular = last.endswith("men") and singular.endswith("man")
-            if irregular or any(_common_noun(r) for r in forms | raws[(book_id, target)]):
+            # "the Voles" for a family whose members are "Ann Vole", "Bea Vole":
+            # a bare plural of a surname the book gives people is that surname.
+            family = not head and (book_id, singular) in surnames
+            if irregular or family or any(_common_noun(r) for r in forms | raws[(book_id, target)]):
                 out[(book_id, normalized)] = target
                 break
     # a chain (a -> b -> c) lands on its end

@@ -80,6 +80,12 @@ class ResolverConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     synonyms: bool = True
+    # Names that share a surname are grouped into people, one question per
+    # family (lore/resolve/families.py); same requirement as `synonyms`.
+    families: bool = True
+    # Most given-name questions one book may ask (lore/resolve/given_names.py):
+    # one per (name, chapter) group, largest first; the rest take the default.
+    given_name_questions: int = 60
 
 
 class SynthesisConfig(BaseModel):
