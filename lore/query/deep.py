@@ -41,6 +41,7 @@ from __future__ import annotations
 import logging
 import re
 import sqlite3
+import unicodedata
 from dataclasses import dataclass, field, replace
 from typing import Mapping, Sequence
 
@@ -202,6 +203,48 @@ class PlannedSection:
     @property
     def entity_ids(self) -> list[str]:
         return list(dict.fromkeys(e for c in self.candidates for e in c.entity_ids))[:SECTION_ENTITIES]
+
+
+# A section's subtitle is the planner's one-line account of it, written from short
+# story notes before any passage was read: it may name a cause, a place or a person
+# the passages never give. It is shown only when the section's own cited text
+# (prose, and the claims and quotes behind it) holds this share of its words and
+# every name in it; otherwise the section is shown without one.
+TITLE_SUPPORT = 0.6
+_TITLE_WORD = re.compile(r"[^\W\d_][\w'\u2019]*")
+
+
+def _stem(word: str) -> str:
+    word = unicodedata.normalize("NFKD", word.casefold())
+    word = "".join(ch for ch in word if not unicodedata.combining(ch))
+    word = re.sub(r"['\u2019]s$", "", word)
+    return word[:-1] if word.endswith("s") and not word.endswith("ss") else word
+
+
+def supported_title(title: str, prose: Sequence[ProseSentence] = (),
+                    claims: Sequence[Claim] = ()) -> str:
+    """`title` when what the section cites supports it, else "": every capitalised
+    name in it (after its first word) and at least TITLE_SUPPORT of its content
+    words are in the section's prose, claims or quotes."""
+    title = " ".join(str(title or "").split())
+    if not title:
+        return ""
+    held = {_stem(w) for text in (*(p.text for p in prose),
+                                  *(f"{c.text} {c.quote}" for c in claims))
+            for w in _TITLE_WORD.findall(text)}
+    words = _TITLE_WORD.findall(title)
+    names = [w for w in words[1:] if w[0].isupper()]
+    if any(_stem(w) not in held for w in names):
+        return ""
+    content = [_stem(w) for w in words if len(w) > 3 and w.casefold() not in _TITLE_STOP]
+    if not content:
+        return title
+    return title if sum(w in held for w in content) >= TITLE_SUPPORT * len(content) else ""
+
+
+_TITLE_STOP = frozenset("that this with from which where their there they them then than when what "
+                        "while have been into onto about after before because until over under "
+                        "also each both such more most only other another".split())
 
 
 def _batches(items: Sequence[str], size: int = 500):
@@ -722,7 +765,7 @@ async def run_section(index: int, section: PlannedSection, vector: list[float], 
     note = answer.note
     result = AnswerSection(heading=section.heading, prose=prose, text=text,
                            claims_start=offset + 1, claims_end=offset + len(claims), style=style,
-                           entities=tuple(names), note=note, title=section.focus)
+                           entities=tuple(names), note=note, title=supported_title(section.focus, prose, claims))
     return SectionResult(result, claims, added, list(evidence.edges), seeds)
 
 
@@ -1008,7 +1051,7 @@ async def answer_deep(conn, kuzu, lance, question: str, models, *, scope: Scope,
         emit(on_event, "section",
              **_section_event(index, "section", result.section, section.heading, result.claims,
                               result.new_passages, result.section.style),
-             title=section.focus)
+             title=result.section.title)
         emit(on_event, "step", name="section", state="done", part=index,
              detail=f"{len(result.claims)} claims")
     if not done:

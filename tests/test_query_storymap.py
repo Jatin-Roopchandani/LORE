@@ -777,7 +777,7 @@ async def test_no_internal_word_reaches_the_answer(config, story_map_on) -> None
     text = answer.text + " ".join(s.heading + " " + s.title for s in answer.sections)
     assert not internal(text), text
     assert "The long road together" not in text  # the leaky heading gave way to its focus
-    assert "Where they walk" in text
+    assert "Where they walk" not in text  # its focus, which the section's text does not support
 
 
 def test_the_writer_is_told_to_state_plainly() -> None:

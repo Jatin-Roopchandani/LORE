@@ -232,3 +232,36 @@ async def test_with_the_switch_off_the_parts_are_the_plain_parts_and_nothing_is_
     assert "lens_of" not in parts
     assert all("interpretive" not in p for p in scripted.claims_prompts + scripted.writer_prompts)
     assert all(s.kind == "fact" for s in answer.prose)
+
+
+# ---- depth governs the shape ---------------------------------------------------------
+
+def _spy_storymap(monkeypatch):
+    from lore.query import agent
+    calls = []
+
+    async def spy(*args, **kwargs):
+        calls.append(1)
+        return None  # the story map does not apply: the ordinary path answers
+
+    monkeypatch.setattr(agent, "_storymap", spy)
+    return calls
+
+
+async def test_a_focused_interpretive_question_is_not_laid_out_as_story_arcs(config, monkeypatch):
+    calls = _spy_storymap(monkeypatch)
+    answer, _ = await ask(config, Models(plan_of(INTERPRETIVE, depth="focused")))
+    assert calls == [] and answer.sections == ()
+
+
+async def test_a_deep_interpretive_question_may_be_laid_out_as_story_arcs(config, monkeypatch):
+    calls = _spy_storymap(monkeypatch)
+    await ask(config, Models(plan_of(INTERPRETIVE, depth="deep")))
+    assert calls == [1]
+
+
+async def test_a_factual_focused_question_still_goes_through_the_story_map(config, monkeypatch):
+    calls = _spy_storymap(monkeypatch)
+    plain = PartSpec(question=QUESTION, kind="factual")
+    await ask(config, Models(plan_of(plain, depth="focused")))
+    assert calls == [1]

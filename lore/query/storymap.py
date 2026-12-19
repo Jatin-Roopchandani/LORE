@@ -731,6 +731,22 @@ def content_words(text: str, shortest: int = 4) -> set[str]:
     return {w for w in words if len(w) >= shortest and w not in _STOP}
 
 
+def already_stated(conclusion: str, claims: Sequence[Claim], known: Sequence[str]) -> bool:
+    """Whether a reading says what the answer's checked claims already state, or
+    only links names the reader has already met as one person (`known`: the
+    subject's names, identity.NameLink): a link the story has made outright is
+    not something it implies. A reading that brings a name outside them stands."""
+    if retells(conclusion, [f"{c.text} {c.quote}" for c in claims], READING_SHARE):
+        return True
+    named = {n.casefold() for n in known if re.search(
+        rf"(?<!\w){re.escape(n)}(?!\w)", conclusion, re.I)}
+    if len(named) < 2:
+        return False
+    capitals = [w for w in re.findall(r"[^\W\d_][\w'\u2019]*", conclusion)[1:] if w[0].isupper()]
+    covered = " ".join(known).casefold()
+    return all(re.sub(r"['\u2019]s$", "", w.casefold()) in covered for w in capitals)
+
+
 def open_questions(unsettled: Sequence[str], claims: Sequence[Claim], question: str,
                    answerable: bool) -> list[str]:
     """The unsettled phrases the answer may show. When in doubt, none: a phrase
@@ -817,6 +833,9 @@ def drop_retold(prose: Sequence[ProseSentence],
 
 # An arc section tells at most this many sentences: what serves the question.
 ARC_MAX_SENTENCES = 6
+# A timeline's stretch holds every event of it: more claims and sentences.
+COURSE_CLAIMS = 12
+COURSE_SENTENCES = 9
 
 
 def capped_prose(prose: Sequence[ProseSentence], terms: set[str],
@@ -1149,6 +1168,44 @@ def course_covered(arcs: Sequence[Arc], own: Sequence[Beat], order: Mapping[str,
 
 
 # --- a section's evidence ------------------------------------------------------------------
+
+def merge_same_heading(arcs: Sequence[Arc], order: Mapping[str, int]) -> list[Arc]:
+    """The sections, with those that share a heading (whatever the case) made one:
+    its beats in story order, its keyword passages together, the first one's
+    account. Two sections cannot be told apart by their headings, so they are one."""
+    out: list[Arc] = []
+    at: dict[str, int] = {}
+    for arc in arcs:
+        key = " ".join(arc.heading.casefold().split())
+        if key not in at:
+            at[key] = len(out)
+            out.append(arc)
+            continue
+        first = out[at[key]]
+        beats = {b.id: b for b in (*first.beats, *arc.beats)}.values()
+        out[at[key]] = replace(
+            first, beats=tuple(sorted(beats, key=lambda b: order.get(b.id, 0))),
+            extra=tuple(dict.fromkeys((*first.extra, *arc.extra))))
+    return out
+
+
+def with_scenes(arcs: Sequence[Arc], beats: Sequence[Beat]) -> list[Arc]:
+    """The sections, each also given the beats no section holds that sit in a
+    passage one of its beats is in: a timeline tells every event of a scene the
+    plan picked, not only the beats it happened to name (the plan listed the end
+    of a scene and skipped the beats that lead to it)."""
+    held = {b.id for a in arcs for b in a.beats}
+    order = {b.id: i for i, b in enumerate(beats)}
+    out = []
+    for arc in arcs:
+        chunks = {b.chunk_id for b in arc.beats}
+        more = [b for b in beats if b.chunk_id in chunks and b.id not in held]
+        held |= {b.id for b in more}
+        out.append(replace(arc, beats=tuple(sorted([*arc.beats, *more],
+                                                   key=lambda b: order.get(b.id, 0))))
+                   if more else arc)
+    return out
+
 
 def _chunks(conn: sqlite3.Connection, ids: Sequence[str]) -> dict[str, tuple[str, int, str]]:
     out: dict[str, tuple[str, int, str]] = {}
@@ -1516,7 +1573,7 @@ def _prose(sections: Sequence[AnswerSection]) -> list[ProseSentence]:
 async def write_arc(arc: Arc, *, question: str, conn, scope: Scope, models,
                     titles: Mapping[str, str], books: Mapping[str, BookInfo],
                     registry: deep_module.Registry, done: Sequence[AnswerSection] = (),
-                    asked: str = "", verbatim: bool = False) -> _Written:
+                    asked: str = "", verbatim: bool = False, course: bool = False) -> _Written:
     """One section, written from its own passages with the verified machinery, in
     the answer's numbering. Its writer is told the thread in story order as one
     connected account (write.ARC_LENGTH_RULE) and shown what the earlier sections
@@ -1526,17 +1583,25 @@ async def write_arc(arc: Arc, *, question: str, conn, scope: Scope, models,
     the sentences that serve the question (`asked`) and the section's focus most
     (`capped_prose`). What the passages do not answer is not said here: only the
     selection may say the story does not settle something, so a sentence about
-    what the facts or the story do not say (ABOUT_THE_SOURCE) is dropped."""
+    what the facts or the story do not say (ABOUT_THE_SOURCE) is dropped. A
+    `course` (a timeline) section is a stretch of the story told as its events in
+    order (the recap's section: every beat of it, shown to the writer), under its
+    heading alone: the plan's account of it was written from short notes before
+    any passage was read, so it is neither the writer's brief nor shown unless
+    what the section cites supports it (deep_module.supported_title)."""
     evidence = arc_evidence(conn, arc.beats, scope=scope, books=books,
                             max_chars=min(models.evidence_chars, SECTION_CHARS), extra=arc.extra)
     if not evidence.passages:
         return _Written(None)
     unseen = _unseen_anywhere(registry)
-    spec = SectionSpec(part_of=question, max_claims=SECTION_CLAIMS, length="arc",
-                       focus=arc.focus, covered=tuple(told_so_far(done)), skip=unseen)
+    spec = SectionSpec(part_of=question, max_claims=COURSE_CLAIMS if course else SECTION_CLAIMS,
+                       length="recap" if course else "arc",
+                       focus=arc.heading if course else arc.focus,
+                       covered=tuple(told_so_far(done)), skip=unseen)
     # The section that must hold a pinpoint's fact (or what two people are to each
     # other) is asked the reader's question word for word, so its claims state it.
-    answer = await synthesize(asked if verbatim and asked else f"{arc.heading}: {arc.focus}",
+    answer = await synthesize(asked if verbatim and asked else
+                              arc.heading if course else f"{arc.heading}: {arc.focus}",
                               evidence, models.synthesize,
                               mode="graph", check=models.check, write=models.write,
                               book_titles=dict(titles), books=dict(books), section=spec,
@@ -1550,11 +1615,12 @@ async def write_arc(arc: Arc, *, question: str, conn, scope: Scope, models,
         prose = deep_module.keep_own(prose, offset + 1, offset + len(claims), registry.claims)
         prose = unpreambled(drop_retold(prose, _prose(done)))
         prose = tuple(p for p in prose if not ABOUT_THE_SOURCE.search(p.text))
-        prose = capped_prose(prose, content_words(f"{asked} {arc.heading} {arc.focus}", 3))
+        prose = capped_prose(prose, content_words(f"{asked} {arc.heading} {arc.focus}", 3),
+                             most=COURSE_SENTENCES if course else ARC_MAX_SENTENCES)
     text, style = (compose_text(prose), "prose") if prose else (_compose(claims), "claims")
     section = AnswerSection(heading=arc.heading, prose=prose, text=text, claims_start=offset + 1,
                             claims_end=offset + len(claims), style=style, note=answer.note,
-                            title=arc.focus)
+                            title=deep_module.supported_title(arc.focus, prose, claims))
     return _Written(section, claims, added)
 
 
@@ -1874,6 +1940,7 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
     # The subject's names the reader has met, and the beats about the people and
     # things the graph ties to the subject (identity.py).
     subject, tied, tie_names = "", [], []
+    known_names: list[str] = []
     shared_task = None
     course = asks_course(question) and kind != COMPARISON
     own: list[Beat] = []
@@ -1892,6 +1959,7 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
                 known_as=[n.name for n in who.names] or subject_names[:1],
                 tied_as=dict(who.tie_names))
             tied = [sid_of[b.id] for b in beats_tied][:MAX_HINT_IDS]
+            known_names = [n.name for n in who.names] or subject_names
             if course:
                 # The subject's own scenes, first to last, as the reader has met
                 # the names: found by code, so the plan need not find them.
@@ -1978,8 +2046,9 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
         # joins the section nearest it in the story.
         arcs = with_threads(arcs, [Thread("the answer", selection.answer_beats)], order,
                             len(arcs), story_order=not weighing)
+    arcs = merge_same_heading(arcs, order)
     if course and not weighing:
-        arcs = course_covered(arcs, own, order, periods)
+        arcs = with_scenes(course_covered(arcs, own, order, periods), story.beats)
     emit(on_event, "step", name="plan", state="done", part=None,
          detail=f"{len(arcs)} section" + ("s" if len(arcs) != 1 else ""))
     if not arcs:
@@ -2022,7 +2091,8 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
             written = await write_arc(arc, question=question, conn=conn, scope=scope,
                                       models=models, titles=titles, books=books,
                                       registry=registry, done=done, asked=question,
-                                      verbatim=index == 0 and form in (PINPOINT, RELATION))
+                                      verbatim=index == 0 and form in (PINPOINT, RELATION),
+                                      course=course and not weighing)
         except Exception as err:  # noqa: BLE001 -- one section failing leaves the others
             log.exception("story-map section %r failed", arc.heading)
             failures.append(err)
@@ -2042,7 +2112,7 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
         done.append(written.section)
         emit(on_event, "section", **deep_module._section_event(
             index, "section", written.section, arc.heading, written.claims, written.added,
-            written.section.style), title=arc.focus)
+            written.section.style), title=written.section.title)
         emit(on_event, "step", name="section", state="done", part=index,
              detail=f"{len(written.claims)} claims")
     if not done:
@@ -2058,8 +2128,9 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
     conclusions: list[Inference] = []
     for item in [*shared, *chains, *selection.inferences]:
         # A thread's chain first; a conclusion the sections or an earlier one told goes.
-        if not retells(item.conclusion, [*told, *(c.conclusion for c in conclusions)],
-                       READING_SHARE):
+        if (not retells(item.conclusion, [*told, *(c.conclusion for c in conclusions)],
+                        READING_SHARE)
+                and not already_stated(item.conclusion, registry.claims, known_names)):
             conclusions.append(item)
     items: list[Inference] = list(conclusions)
     pos_at = ctr_at = None
@@ -2119,11 +2190,19 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
          edge_keys=[edge_key(e) for e in dict.fromkeys(edges)])
     answer_chunks = {b.chunk_id for b in selection.answer_beats}
     answer_chunks |= {c for b in selection.answer_beats for c in _neighbours(b.chunk_id)}
-    short = await lead_answer(
-        question, done, claims, passages,
-        replace(models, spend_ok=deep_module.repair_budget(spend, day_ok, 0)),
-        answer=selection.answer, answer_chunks=answer_chunks, position=position,
-        reading=opening, weighing=weighing, form=form, book_titles=titles, books=books)
+    short_models = replace(models, spend_ok=deep_module.repair_budget(spend, day_ok, 0))
+    if course and not weighing:
+        # A timeline's short answer is the gist of the whole course, composed last
+        # from the claims of every one of its sections (the recap's short answer),
+        # not from the beats that establish one answer.
+        short = await recap_module.short_gist(
+            question, _arcs_only(done), claims, passages, short_models,
+            book_titles=titles, books=books)
+    else:
+        short = await lead_answer(
+            question, done, claims, passages, short_models,
+            answer=selection.answer, answer_chunks=answer_chunks, position=position,
+            reading=opening, weighing=weighing, form=form, book_titles=titles, books=books)
     done = drop_echoes(done, short)
     shown = open_questions(unsettled, claims, question, selection.answerable)
     if shown:

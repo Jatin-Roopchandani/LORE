@@ -187,7 +187,7 @@ async def run(label: str, only: list[str] | None, qset: str,
     switched = set_switches(switches)
     if switched:
         print(f"switches: {switched}", flush=True)
-    questions = json.loads(SETS[qset].read_text())
+    questions = json.loads(SETS.get(qset, Path(qset)).read_text())
     if only:
         questions = [q for q in questions if q["id"] in only]
     RUNS.mkdir(exist_ok=True)
@@ -299,9 +299,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--label", required=True,
                         help="run name, e.g. baseline or round-1")
-    parser.add_argument("--set", dest="qset", choices=sorted(SETS),
+    parser.add_argument("--set", dest="qset", metavar="SET",
                         default="dev",
-                        help="dev (56, used to decide changes), heldout (16,"
+                        help="a path to a question file, or dev (56, used to decide changes), heldout (16,"
                              " milestones only) or arc (16, timeline/arc"
                              " questions, never tuned on -- see GRADING.md),"
                              " interpretive (16) or deep (10), both blind"
@@ -338,6 +338,9 @@ def main() -> None:
                              " STORY_MAP=on (module.NAME when the name is not"
                              " unique); repeatable")
     args = parser.parse_args()
+    if args.qset not in SETS and not Path(args.qset).is_file():
+        parser.error(f"--set: {args.qset!r} is neither one of {sorted(SETS)}"
+                     " nor a question file")
     asyncio.run(run(args.label, args.only, args.qset, args.evidence_only,
                     args.candidate_k, args.keyword_k, args.gemini_model,
                     args.trace, args.data_dir, args.provider, args.model,

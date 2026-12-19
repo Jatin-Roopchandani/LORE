@@ -21,6 +21,7 @@ from lore.inference.providers import roles
 from lore.inference.ollama import OllamaProvider
 from lore.ingest.registry import book_rows, list_books
 from lore.query import deep as deep_module
+from lore.query import passage as passage_module
 from lore.query import recap as recap_module
 from lore.query import storymap as storymap_module
 from lore.query import scene as scene_module
@@ -1058,7 +1059,11 @@ async def _answer(conn: sqlite3.Connection, kuzu, lance, question: str, models: 
                                 scopes, nearest, titles, books, on_event)
         if recapped is not None:
             return recapped
-    if storymap_module.STORY_MAP:
+    # Depth governs the shape: a focused question that asks for an interpretation is
+    # answered by the interpretive path (a short answer and the reading that
+    # weighs the evidence, no sections), never laid out as the story's arcs.
+    sectioned = not (shaped_plan and depth == "focused")
+    if storymap_module.STORY_MAP and sectioned:
         # The whole visible story, read once, then written up as the arcs that
         # answer the question: for a judgement or a comparison, the grounds on
         # each side and a position; plain models: it announces its own steps.
@@ -1271,6 +1276,12 @@ async def _answer(conn: sqlite3.Connection, kuzu, lance, question: str, models: 
     # (when their part has a timeline slice) kept whatever their rank.
     extra += [(b.chunk_id, b.book_id, b.chapter_seq) for beats in part_beats for b in beats]
     extra += [(l.chunk_id, l.book_id, l.chapter_seq) for lines in part_codex for l in lines]
+    # A question about a passage the reader selected: the passage and its scene.
+    scene = []
+    if (quote := passage_module.passage_quote(question)):
+        scene = passage_module.scene(conn, [r for found in nearest.values() for r in found],
+                                     quote)
+        extra += scene
     books_of = {r.chunk_id: r.book_id for r in rows} | {c: b for c, b, _ in extra}
     candidates = sorted({row.chunk_id for row in rows} | {c for c, _, _ in extra})
     stored = lance.chunk_vectors(candidates)
@@ -1286,6 +1297,8 @@ async def _answer(conn: sqlite3.Connection, kuzu, lance, question: str, models: 
     if hubselect.CUE_FUSION:
         score_lists = [fused(scores, hubselect.cue_ranked(hits, scores)) if hits else scores
                        for scores, hits in zip(score_lists, cue_hits)]
+    if scene:
+        score_lists = passage_module.ranked_first(score_lists, [c for c, _, _ in scene])
     # Task 10e: within a part, relevance alone decides; a question about
     # each book is already one part per book. Book fairness is kept only on
     # the no-decomposition fallback -- decomposition failed or was not run,
