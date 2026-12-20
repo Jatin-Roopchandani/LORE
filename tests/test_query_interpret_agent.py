@@ -265,3 +265,14 @@ async def test_a_factual_focused_question_still_goes_through_the_story_map(confi
     plain = PartSpec(question=QUESTION, kind="factual")
     await ask(config, Models(plan_of(plain, depth="focused")))
     assert calls == [1]
+
+
+async def test_an_analysis_has_no_counter_case_and_no_line_about_one(config):
+    analysis = PartSpec(question=QUESTION, kind="interpretive", stance="analysis",
+                        lenses=[LENS_A, LENS_B])
+    reply = Prose(sentences=[S("Zed Quill walked on.", [1]),
+                             S("It suggests he kept going.", [1, 2], "reading"),
+                             S("Or he gave up.", [1], "counter")])
+    answer, _ = await ask(config, Models(plan_of(analysis), write=reply))
+    text = answer.text
+    assert "Or he gave up." not in text and interpret.NO_COUNTER_LINE not in text

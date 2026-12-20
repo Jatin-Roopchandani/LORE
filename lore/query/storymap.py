@@ -560,6 +560,11 @@ COURSE_IDS = 150
 # most beats put back for stretches (the subject's first and last scenes aside).
 COURSE_GAP = 4
 COURSE_ADDED = 12
+# A section of a timeline keeps its COURSE_BEATS most important beats (ranked_beats).
+COURSE_BEATS = 24
+# What a beat's kind adds to its importance: a change (a death, a reveal, a new
+# state of things) is a turning point, a decision a choice that moves the story on.
+TURNING = {"change": 3, "decision": 1}
 
 
 def asks_course(question: str) -> bool:
@@ -747,6 +752,52 @@ def already_stated(conclusion: str, claims: Sequence[Claim], known: Sequence[str
     return all(re.sub(r"['\u2019]s$", "", w.casefold()) in covered for w in capitals)
 
 
+class Stated(BaseModel):
+    """STATED_PROMPT's verdicts: for each reading, in order, whether the facts
+    already state it outright."""
+    stated: list[bool] = []
+
+
+STATED_PROMPT = """A reader has been told these facts about a story, and is about to be
+shown some readings: conclusions meant to be pieced together from facts the
+story never connects outright.
+
+Facts:
+{facts}
+{names}
+Readings:
+{readings}
+
+For each reading, in order, say whether the story already states it outright: the
+facts give the same conclusion in so many words, or give each step of it plainly
+(who someone is, whose child they are, that two names are one person) so that
+nothing is left to piece together. A reading that links things the facts do not
+link is not stated.
+Return JSON with "stated": one true or false per reading, in order."""
+MAX_STATED_FACTS = 60
+
+
+async def stated_outright(readings: Sequence[str], claims: Sequence[Claim],
+                          known: Sequence[str], check) -> list[bool]:
+    """For each reading, whether the answer's own facts (and the names the reader
+    has already linked to the subject, `known`) state it outright: one request for
+    them all. A failed or unreadable reply drops nothing."""
+    if not readings or not claims or check is None:
+        return [False] * len(readings)
+    facts = "\n".join(f"- {c.text}" for c in claims[:MAX_STATED_FACTS])
+    names = (f"\nThe reader has met these names as one person: {', '.join(known)}.\n"
+             if len(known) > 1 else "")
+    try:
+        got = await check(STATED_PROMPT.format(
+            facts=facts, names=names,
+            readings="\n".join(f"{i}. {r}" for i, r in enumerate(readings, 1))), Stated)
+    except Exception:  # noqa: BLE001 -- the readings stand as they were
+        log.exception("the stated-outright check failed")
+        return [False] * len(readings)
+    flags = list(getattr(got, "stated", []) or [])
+    return [bool(flags[i]) if i < len(flags) else False for i in range(len(readings))]
+
+
 def open_questions(unsettled: Sequence[str], claims: Sequence[Claim], question: str,
                    answerable: bool) -> list[str]:
     """The unsettled phrases the answer may show. When in doubt, none: a phrase
@@ -834,8 +885,8 @@ def drop_retold(prose: Sequence[ProseSentence],
 # An arc section tells at most this many sentences: what serves the question.
 ARC_MAX_SENTENCES = 6
 # A timeline's stretch holds every event of it: more claims and sentences.
-COURSE_CLAIMS = 12
-COURSE_SENTENCES = 9
+COURSE_CLAIMS = 16
+COURSE_SENTENCES = 12
 
 
 def capped_prose(prose: Sequence[ProseSentence], terms: set[str],
@@ -981,6 +1032,16 @@ def question_subjects(story: StoryMap, named_ids: Sequence[str],
         out.append((best[0], best[1]))
         covered |= best[2]
     return out
+
+
+def full_name_from(names: Sequence) -> int:
+    """The chapter where the subject first appears under a full name (two words or
+    more) the reader has met: a beat naming a bare given name earlier than that is
+    another person's (a bandit "Andrea" is not Andrea Cavalcanti). 0 when none."""
+    chapters = [int(c.rpartition(":")[0].rpartition(":")[2]) for n in names
+                if len(n.name.split()) > 1 for c in n.passages[:1]
+                if c.rpartition(":")[0].rpartition(":")[2].isdigit()]
+    return min(chapters, default=0)
 
 
 def question_subject(story: StoryMap, named_ids: Sequence[str],
@@ -1133,7 +1194,8 @@ def course_periods(arcs: Sequence[Arc], order: Mapping[str, int]) -> list[Arc]:
 
 
 def course_covered(arcs: Sequence[Arc], own: Sequence[Beat], order: Mapping[str, int],
-                   periods: Collection[str]) -> list[Arc]:
+                   periods: Collection[str], gap: int = COURSE_GAP,
+                   most: int = COURSE_ADDED) -> list[Arc]:
     """The stretches of a course the plan left out, put back from `own` (the
     subject's beats): their first and last, and any that lie COURSE_GAP chapters
     from every beat told (at most COURSE_ADDED), each into the period (one of the
@@ -1152,9 +1214,9 @@ def course_covered(arcs: Sequence[Arc], own: Sequence[Beat], order: Mapping[str,
         chapters = {(b.book_id, b.chapter_seq) for a in arcs for b in a.beats}
         chapters |= {(b.book_id, b.chapter_seq) for b in added}
         for b in mine:
-            if len(added) >= COURSE_ADDED + 2 or b.id in told or b in added:
+            if len(added) >= most + 2 or b.id in told or b in added:
                 continue
-            if all(book != b.book_id or abs(ch - b.chapter_seq) >= COURSE_GAP
+            if all(book != b.book_id or abs(ch - b.chapter_seq) >= gap
                    for book, ch in chapters):
                 added.append(b)
                 chapters.add((b.book_id, b.chapter_seq))
@@ -1169,23 +1231,47 @@ def course_covered(arcs: Sequence[Arc], own: Sequence[Beat], order: Mapping[str,
 
 # --- a section's evidence ------------------------------------------------------------------
 
-def merge_same_heading(arcs: Sequence[Arc], order: Mapping[str, int]) -> list[Arc]:
-    """The sections, with those that share a heading (whatever the case) made one:
-    its beats in story order, its keyword passages together, the first one's
-    account. Two sections cannot be told apart by their headings, so they are one."""
-    out: list[Arc] = []
-    at: dict[str, int] = {}
+def ranked_beats(arcs: Sequence[Arc], planned: Collection[str], own: Collection[str],
+                 limit: int = COURSE_BEATS, key: Collection[str] = ()) -> list[Arc]:
+    """Each section cut to its `limit` most important beats, in story order: the
+    `key` beats (those the answer rests on) always stay, then a beat the plan chose,
+    then one that names the subject, then the more people it involves; a section's
+    first and last beat also stay. What is cut first is the incidental (a
+    bystander's remark), never a turning point."""
+    out = []
+    scenes = {b.chunk_id for a in arcs for b in a.beats if b.id in planned}
     for arc in arcs:
-        key = " ".join(arc.heading.casefold().split())
-        if key not in at:
-            at[key] = len(out)
+        if len(arc.beats) <= limit:
             out.append(arc)
             continue
-        first = out[at[key]]
-        beats = {b.id: b for b in (*first.beats, *arc.beats)}.values()
-        out[at[key]] = replace(
-            first, beats=tuple(sorted(beats, key=lambda b: order.get(b.id, 0))),
-            extra=tuple(dict.fromkeys((*first.extra, *arc.extra))))
+        # The plan's own beats stay as the answer's: it chose them, and the cut
+        # falls on what was added to them (the subject's other scenes, a scene's
+        # neighbours, less so those in a scene the plan chose).
+        weight = lambda b: (2 * (b.id in own) + 2 * (b.chunk_id in scenes)  # noqa: E731
+                            + TURNING.get(b.kind, 0) + len(set(b.entities)))
+        keep = ({arc.beats[0].id, arc.beats[-1].id}
+                | {b.id for b in arc.beats if b.id in key or b.id in planned})
+        for b in sorted(arc.beats, key=lambda b: -weight(b)):
+            if len(keep) >= limit:
+                break
+            keep.add(b.id)
+        out.append(replace(arc, beats=tuple(b for b in arc.beats if b.id in keep)))
+    return out
+
+
+def merge_same_heading(arcs: Sequence[Arc], order: Mapping[str, int]) -> list[Arc]:
+    """The sections, with those that share a heading made one (deep.heading_groups):
+    its beats in story order, its keyword passages together, the first one's
+    account."""
+    out = []
+    for group in deep_module.heading_groups([a.heading for a in arcs]):
+        first = arcs[group[0]]
+        if len(group) > 1:
+            beats = {b.id: b for i in group for b in arcs[i].beats}.values()
+            first = replace(
+                first, beats=tuple(sorted(beats, key=lambda b: order.get(b.id, 0))),
+                extra=tuple(dict.fromkeys(e for i in group for e in arcs[i].extra)))
+        out.append(first)
     return out
 
 
@@ -1965,6 +2051,8 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
                 # the names: found by code, so the plan need not find them.
                 own = identity_module.named_beats(story.beats, subject_id,
                                                   [n.name for n in who.names] or subject_names[:1])
+                begun = full_name_from(who.names)
+                own = [b for b in own if b.chapter_seq >= begun]
                 for other_id, other_names in question_subjects(
                         story, named_ids, question)[1:]:
                     # The same person under another entity (see question_subjects).
@@ -2048,7 +2136,13 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
                             len(arcs), story_order=not weighing)
     arcs = merge_same_heading(arcs, order)
     if course and not weighing:
-        arcs = with_scenes(course_covered(arcs, own, order, periods), story.beats)
+        planned = {b.id for a in arcs for b in a.beats}
+        arcs = course_covered(arcs, own, order, periods)
+        # The beats the answer rests on (the selection's, and each thread's) are never cut.
+        key = {b.id for b in selection.answer_beats} | {
+            b.id for t in selection.threads for b in t.beats}
+        arcs = ranked_beats(with_scenes(arcs, story.beats), planned, {b.id for b in own},
+                            key=key)
     emit(on_event, "step", name="plan", state="done", part=None,
          detail=f"{len(arcs)} section" + ("s" if len(arcs) != 1 else ""))
     if not arcs:
@@ -2166,6 +2260,12 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
                     # shared event says what they are to others, and opens the
                     # short answer.
                     opening = p
+        if pieces and (day_ok is None or day_ok()):
+            # A reading the facts already state outright is not "what the story
+            # implies": one request asks about all of them.
+            gone = await stated_outright([p.text for p in pieces], registry.claims,
+                                         known_names, models.check)
+            pieces = [p for p, stated in zip(pieces, gone) if not stated]
         position = got.standing.get(pos_at) if pos_at is not None else None
         against = got.standing.get(ctr_at) if ctr_at is not None else None
         if against is not None and retells(against.text, told + [q.text for q in pieces],
@@ -2195,15 +2295,22 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
         # A timeline's short answer is the gist of the whole course, composed last
         # from the claims of every one of its sections (the recap's short answer),
         # not from the beats that establish one answer.
-        short = await recap_module.short_gist(
+        gist = await recap_module.short_gist(
             question, _arcs_only(done), claims, passages, short_models,
             book_titles=titles, books=books)
+        # As the other short answers: what the facts leave out is never the reader's,
+        # and a checked reading of who the subject is to others opens it.
+        facts = [s for s in gist if not ABOUT_THE_SOURCE.search(s.text)] or list(gist)
+        short = tuple(replace(s, new_paragraph=i == 0, short=True, label="")
+                      for i, s in enumerate(([opening] if opening is not None else []) + facts))
     else:
         short = await lead_answer(
             question, done, claims, passages, short_models,
             answer=selection.answer, answer_chunks=answer_chunks, position=position,
             reading=opening, weighing=weighing, form=form, book_titles=titles, books=books)
-    done = drop_echoes(done, short)
+    if not (course and not weighing):
+        # (A timeline's short answer is its gist: the body still tells every event.)
+        done = drop_echoes(done, short)
     shown = open_questions(unsettled, claims, question, selection.answerable)
     if shown:
         short = (*short, ProseSentence(text=f"{UNSETTLED_LEAD} {'; '.join(shown)}.",

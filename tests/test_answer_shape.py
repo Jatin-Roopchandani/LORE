@@ -133,3 +133,66 @@ def test_the_scene_is_the_passage_that_holds_the_quote_and_its_neighbours():
 def test_the_scene_ranks_first_in_every_part():
     lists = passage.ranked_first([{"a": 0.9, "b": 0.2}, {"a": 0.5}], ["b"])
     assert max(lists[0], key=lists[0].get) == "b" and max(lists[1], key=lists[1].get) == "b"
+
+
+# --- round 2 -----------------------------------------------------------------------------
+
+import asyncio
+
+from lore.query.deep import heading_groups
+from lore.query.storymap import Stated, ranked_beats, stated_outright
+
+
+def test_headings_that_differ_only_in_case_or_spacing_are_one_group():
+    assert heading_groups(["A  b", "C", "a B", "c", "D"]) == [[0, 2], [1, 3], [4]]
+
+
+def test_a_section_over_its_limit_keeps_the_important_beats_and_its_ends():
+    beats = [Beat(id=f"b{i}", book_id="bk", chapter_seq=i, chunk_id=f"c:{i}:0",
+                  entities=tuple(f"e{j}" for j in range(n)), kind="action", text="", quote="")
+             for i, n in enumerate([1, 1, 1, 4, 1, 1, 1, 1])]
+    kept = ranked_beats([Arc("s", "f", tuple(beats))], planned={"b6"}, own={"b2"}, limit=5)[0]
+    ids = [b.id for b in kept.beats]
+    # the first, last and the plan's beat stay; then the turning point and the subject's
+    assert ids[0] == "b0" and ids[-1] == "b7" and {"b3", "b6", "b2"} <= set(ids) and len(ids) == 5
+    keyed = ranked_beats([Arc("s", "f", tuple(beats))], set(), set(), limit=3, key={"b1", "b5"})
+    assert {"b1", "b5"} <= {b.id for b in keyed[0].beats}
+    short = [Arc("t", "f", tuple(beats[:3]))]
+    assert ranked_beats(short, set(), set(), limit=5) == short
+
+
+def test_readings_the_facts_state_outright_are_flagged_in_one_request():
+    calls = []
+
+    async def check(prompt, schema):
+        calls.append(prompt)
+        return Stated(stated=[True, False])
+
+    got = asyncio.run(stated_outright(["one", "two"], [claim("A fact.")], ["A", "B"], check))
+    assert got == [True, False] and len(calls) == 1 and "A, B" in calls[0]
+
+
+def test_a_failed_stated_check_drops_nothing():
+    async def check(prompt, schema):
+        raise RuntimeError("down")
+
+    assert asyncio.run(stated_outright(["one"], [claim("A fact.")], [], check)) == [False]
+    assert asyncio.run(stated_outright(["one"], [], [], check)) == [False]
+
+
+def test_a_focused_passage_question_stays_in_the_passage_chapter():
+    scene = [("bk:3:2", "bk", 3), ("bk:3:3", "bk", 3)]
+    items = [("bk:3:9", "bk", 3), ("bk:8:1", "bk", 8), ("zz:3:1", "zz", 3)]
+    assert passage.in_chapters(scene, items, lambda x: (x[1], x[2])) == [("bk:3:9", "bk", 3)]
+    assert not passage.reaches_beyond(ASKED)
+    assert passage.reaches_beyond(ASKED.replace("why is fernand sad here",
+                                                "how does his story end"))
+
+
+def test_a_bare_given_name_before_the_full_name_begins_is_another_person():
+    from lore.query.identity import NameLink
+    from lore.query.storymap import full_name_from
+    names = [NameLink("andrea", ("bk:9:0",)), NameLink("Andrea Cavalcanti", ("bk:56:3", "bk:57:1")),
+             NameLink("M. Cavalcanti", ("bk:55:0",))]
+    assert full_name_from(names) == 55
+    assert full_name_from([NameLink("andrea", ("bk:9:0",))]) == 0

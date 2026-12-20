@@ -247,6 +247,16 @@ _TITLE_STOP = frozenset("that this with from which where their there they them t
                         "also each both such more most only other another".split())
 
 
+def heading_groups(headings: Sequence[str]) -> list[list[int]]:
+    """The positions of `headings` grouped by heading (case and spacing ignored), in
+    the order each heading first appears. Sections that share a heading cannot be
+    told apart by it, so every path that lays out sections makes each group one."""
+    groups: dict[str, list[int]] = {}
+    for i, heading in enumerate(headings):
+        groups.setdefault(" ".join(str(heading).casefold().split()), []).append(i)
+    return list(groups.values())
+
+
 def _batches(items: Sequence[str], size: int = 500):
     for start in range(0, len(items), size):
         yield list(items[start:start + size])
@@ -1257,6 +1267,10 @@ async def answer_lenses(question: str, plan, retrieval, evidence: Evidence, mode
     found = [shape.claim_parts[i] for i in at]
     # Each claim is written up by one section only: the lens that found it, or the best fit.
     owner = assign_sections(kept, found, [f"{r.question} {r.label}" for r in retrieval])
+    # Lenses that share a heading are one section, holding all their claims.
+    canon = {i: g[0] for g in heading_groups([lens_heading(r.question, r.label) for r in retrieval])
+             for i in g}
+    owner = [canon[o] for o in owner]
     order = sorted(range(len(kept)), key=lambda k: (owner[k], k))
     numbering = {k + 1: n for n, k in enumerate(order, start=1)}  # survivor number -> final number
     final = [kept[k] for k in order]

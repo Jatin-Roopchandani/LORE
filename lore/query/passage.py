@@ -29,6 +29,27 @@ def passage_quote(question: str) -> str | None:
     return " ".join(found["quote"].split()) if found else None
 
 
+# A question that reaches past the passage: about the whole story, not what is here.
+_WIDER = re.compile(r"\b(?:overall|throughout|whole|entire|ever|later|eventually|end(?:s|ed)?|"
+                    r"story|book|novel|arc|always|change[sd]?)\b", re.I)
+
+
+def reaches_beyond(question: str) -> bool:
+    """Whether the question asked about the passage reaches past it (the whole
+    story, what happens later); a question that does not stays in the passage's
+    chapter when it is asked for a focused answer."""
+    found = _ABOUT.match(question or "")
+    return bool(found and _WIDER.search(found["ask"]))
+
+
+def in_chapters(scene_chunks: Iterable[tuple[str, str, int]],
+                items: Iterable, chapter_of) -> list:
+    """`items` kept to the chapters the scene is in; `chapter_of(item)` is its
+    (book id, chapter)."""
+    chapters = {(book, chapter) for _, book, chapter in scene_chunks}
+    return [i for i in items if chapter_of(i) in chapters]
+
+
 def _words(text: str) -> set[str]:
     return {w.casefold() for w in _WORD.findall(text or "")}
 

@@ -1282,6 +1282,15 @@ async def _answer(conn: sqlite3.Connection, kuzu, lance, question: str, models: 
         scene = passage_module.scene(conn, [r for found in nearest.values() for r in found],
                                      quote)
         extra += scene
+        if scene and depth == "focused" and not passage_module.reaches_beyond(question):
+            # A focused question about what is here is answered from here: the
+            # passage's chapter, not the whole story's nearest passages.
+            extra = passage_module.in_chapters(scene, extra, lambda x: (x[1], x[2]))
+            rows = passage_module.in_chapters(
+                scene, rows, lambda r: (r.book_id, r.chapter_seq))
+            here = lambda x: (x.book_id, x.chapter_seq)  # noqa: E731
+            part_beats = [passage_module.in_chapters(scene, found, here) for found in part_beats]
+            part_codex = [passage_module.in_chapters(scene, found, here) for found in part_codex]
     books_of = {r.chunk_id: r.book_id for r in rows} | {c: b for c, b, _ in extra}
     candidates = sorted({row.chunk_id for row in rows} | {c for c, _, _ in extra})
     stored = lance.chunk_vectors(candidates)

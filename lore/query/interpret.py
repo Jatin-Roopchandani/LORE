@@ -346,7 +346,10 @@ def limit_interpretive(sentences: Sequence, shape: Shape) -> list:
     facts, readings, counters, summaries = [], [], [], []
     taken: dict[int, int] = {}
     held: dict[int, int] = {}
-    counter_cap = MAX_COUNTERS * max(1, len(interpretive_parts(shape)))
+    # Only a part that asks for a judgement has a side to oppose: an analysis (why,
+    # how, what it shows) is explained, not argued against.
+    counter_cap = MAX_COUNTERS * sum(shape.stance(p) == "verdict"
+                                     for p in interpretive_parts(shape))
     for s in sentences:
         kind = getattr(s, "kind", "fact")
         if kind == "reading":
@@ -431,8 +434,8 @@ def close_answer(prose: Sequence[ProseSentence], shape: Shape, gaps: Sequence[st
     the one for the part its citations support (`part_for`), the first for each
     part. A part with no reading says the evidence did not support a clear
     position, in code's words. The rest is the argument: the facts, the
-    counter-cases (dropped when no part has a reading to oppose), a line saying
-    no strong opposing reading was found when there is a reading but no
+    counter-cases (dropped when no judged part has a reading to oppose), a line saying
+    no strong opposing reading was found when there is a judged reading but no
     counter-case, and the books' limits (the beyond parts and the checked
     gaps) in one line. The facts always stay.
 
@@ -454,10 +457,11 @@ def close_answer(prose: Sequence[ProseSentence], shape: Shape, gaps: Sequence[st
             if part is not None:
                 summaries.setdefault(part, []).append(s)
     out = [s for s in prose if s.kind == "fact"]
-    counters = [s for s in prose if s.kind == "counter"] if placed else []
+    judged = [p for p in placed if shape.stance(p) == "verdict"]
+    counters = [s for s in prose if s.kind == "counter"] if judged else []
     out += [replace(s, new_paragraph=i == 0) for i, s in enumerate(counters)]
     lines: list[str] = []
-    if placed and not counters:
+    if judged and not counters:
         lines.append(NO_COUNTER_LINE)
     lines += limit_text(shape, gaps)
     out += [_limit(line, i == 0) for i, line in enumerate(lines)]

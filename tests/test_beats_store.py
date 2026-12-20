@@ -148,3 +148,45 @@ def test_a_resave_keeps_the_links_relink_made(tmp_path) -> None:
     conn.commit()
     store.save_beats(conn, "bk", 1, 0, [beat])
     assert [b.entity_ids for b in store.beats_for_entities(conn, ["e1"])] == [("e1",)]
+
+
+def _people(tmp_path: Path) -> KuzuStore:
+    k = KuzuStore(tmp_path / "kuzu")
+    for eid, name in (("m1", "Mme Danglars"), ("b1", "Danglars"), ("a1", "Andrea Cavalcanti"),
+                      ("a2", "Andrea Rondolo"), ("c1", "Monte Cristo")):
+        k.execute(f"CREATE (:Entity {{id:'{eid}', name:'{name}', kind:'Character',"
+                  " aliases:[], books:['bk1']})")
+    return k
+
+
+def test_a_beat_name_with_a_title_the_entity_lacks_is_linked(tmp_path):
+    # "M. Monte Cristo" is the entity "Monte Cristo": the resolver compares names
+    # with titles stripped, so the beats' links must too.
+    conn = _conn(tmp_path)
+    save_beats(conn, "bk1", 1, 0, [_beat(names=("M. Monte Cristo",))])
+    k = _people(tmp_path)
+    relink(conn, k)
+    assert len(beats_for_entities(conn, ["c1"])) == 1
+    k.close()
+
+
+def test_a_title_that_rules_out_the_only_entity_does_not_link(tmp_path):
+    # "Madame Danglars" and "M. Danglars" are two people: a stripped name never joins them.
+    conn = _conn(tmp_path)
+    save_beats(conn, "bk1", 1, 0, [_beat(names=("Madame Danglars",))])
+    k = KuzuStore(tmp_path / "kuzu")
+    k.execute("CREATE (:Entity {id:'b1', name:'M. Danglars', kind:'Character',"
+              " aliases:[], books:['bk1']})")
+    relink(conn, k)
+    assert beats_for_entities(conn, ["b1"]) == []
+    k.close()
+
+
+def test_a_bare_given_name_is_never_guessed_onto_a_full_name(tmp_path):  # two Andreas, or one
+    # (a bandit "Andrea" must not become Andrea Cavalcanti's: homonyms are not told apart here)
+    conn = _conn(tmp_path)
+    save_beats(conn, "bk1", 1, 0, [_beat(names=("M. Andrea",))])
+    k = _people(tmp_path)
+    relink(conn, k)
+    assert beats_for_entities(conn, ["a1"]) == [] and beats_for_entities(conn, ["a2"]) == []
+    k.close()

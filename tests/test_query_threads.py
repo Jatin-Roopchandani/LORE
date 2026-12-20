@@ -200,7 +200,7 @@ class AbsentLead(ThreadModels):
 
     async def generate(self, prompt, schema):
         if "sentences" in getattr(schema, "model_fields", {}) and \
-                "this is the short answer that opens" in prompt:
+                "this is the short answer that opens" in prompt:  # a lead or a recap's
             from lore.query.write import Prose, Sentence
             return Prose(sentences=[
                 Sentence(text="The facts do not name where Mira was born.", claims=[1]),

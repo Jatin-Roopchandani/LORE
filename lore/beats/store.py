@@ -10,6 +10,9 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Protocol, Sequence
 
+from lore.resolve.normalize import match_name
+from lore.resolve.titles import leading_title_names, titles_conflict
+
 KINDS = ("action", "decision", "feeling", "treatment", "change")
 
 
@@ -145,18 +148,35 @@ def _name_map(kuzu: _Kuzu) -> dict[str, str]:
                 if form:
                     mapping.setdefault(form.strip().lower(),
                                        stubs.get(eid, eid))
+                    # The name as the resolver matches it: titles stripped ("M. de
+                    # Monte Cristo" is "Monte Cristo"), under the name's own kind.
+                    mapping.setdefault(("match", match_name(form)), []).append(
+                        (stubs.get(eid, eid), leading_title_names(form)))
     return mapping
+
+
+def _linked(mapping: dict, name: str) -> str | None:
+    """The entity a beat's name is: an exact name or alias, else the one entity
+    that has the name once titles are stripped and whose own titles do not
+    conflict with the name's ("Madame Danglars" is not "M. Danglars")."""
+    exact = mapping.get(name.strip().lower())
+    if exact:
+        return exact
+    titles = leading_title_names(name)
+    fits = {eid for eid, mine in mapping.get(("match", match_name(name)), ())
+            if not titles_conflict(mine, titles)}
+    return next(iter(fits)) if len(fits) == 1 else None
 
 
 def relink(conn: sqlite3.Connection, kuzu: _Kuzu) -> int:
     """Point every beat's entity names at the current entity ids. Returns the
     number of rows whose id changed. A name nothing matches becomes NULL."""
     mapping = _name_map(kuzu)
+    rows = conn.execute("SELECT DISTINCT name, entity_id FROM beat_entities").fetchall()
     changed = 0
     with conn:
-        for name, current in conn.execute(
-                "SELECT DISTINCT name, entity_id FROM beat_entities").fetchall():
-            new = mapping.get(name.strip().lower())
+        for name, current in rows:
+            new = _linked(mapping, name)
             if new != current:
                 changed += conn.execute(
                     "UPDATE beat_entities SET entity_id=? WHERE name=?",
