@@ -225,6 +225,60 @@ def _edges_of(kuzu, ids: Sequence[str], books) -> list[tuple[str, str, int, str]
     return out
 
 
+# The words a relationship's own label uses to say two names are one person.
+_SAME_PERSON = re.compile(
+    r"ALIAS|ALSO_(?:KNOWN|NAMED|CALLED)|SAME_(?:AS|PERSON)|KNOWN_AS|KNOWS_AS|CALLED_SELF"
+    r"|REAL_NAME|TRUE_(?:NAME|IDENTITY)|ASSUMES_(?:THE_)?(?:NAME|IDENTITY)"
+    r"|DISGUISED_AS|IMPERSONAT|PSEUDONYM|GOES_BY|ACTUALLY_IS|IS_REALLY")
+# Two entities are one person when at least this many passages the reader has
+# read say so (one stray edge is not a reveal).
+SELF_PASSAGES = 3
+
+
+@dataclass(frozen=True)
+class RevealedSelf:
+    """Another entity of the graph that the text read has shown to be the subject:
+    its id, its names, and the passages (chunk ids, in story order) that say so."""
+    entity_id: str
+    names: tuple[str, ...]
+    passages: tuple[str, ...]
+
+
+def revealed_selves(kuzu, subject_id: str, books) -> list[RevealedSelf]:
+    """The people the graph holds apart from the subject whom the reader has been
+    told are the subject (a disguise, an alias, a name the character hid): other
+    characters tied to it by relationships that say "the same person", in at least
+    SELF_PASSAGES passages within `books`. The first passage is where the book
+    reveals it: before the reader reaches it, nothing is returned, so the two stay
+    apart (no spoiler)."""
+    ids = subject_ids(kuzu, subject_id)
+    found: dict[str, dict[str, tuple[str, int]]] = {}
+    try:
+        for a, b, raw, book, chapter, chunk, a_kind, b_kind in kuzu.execute(
+                "MATCH (a:Entity)-[r:REL]->(b:Entity) WHERE a.id IN $ids OR b.id IN $ids "
+                "RETURN a.id, b.id, r.predicate_raw, r.book_id, r.chapter_seq, r.chunk_id, "
+                "a.kind, b.kind", {"ids": ids}):
+            this, other = (a, b) if a in ids else (b, a)
+            if (other in ids or a_kind != "Character" or b_kind != "Character"
+                    or not _SAME_PERSON.search(re.sub(r"[^A-Z]+", "_", (raw or "").upper()))
+                    or not visible_module.sees(books, book, int(chapter))):
+                continue
+            found.setdefault(other, {})[chunk] = (book, int(chapter))
+        out = []
+        for other, passages in found.items():
+            if len(passages) < SELF_PASSAGES:
+                continue
+            for name, aliases in kuzu.execute(
+                    "MATCH (e:Entity) WHERE e.id = $id RETURN e.name, e.aliases", {"id": other}):
+                out.append(RevealedSelf(other, tuple(dict.fromkeys(
+                    n.strip() for n in [name, *(aliases or [])] if n and n.strip())),
+                    tuple(sorted(passages, key=lambda c: (*passages[c], c)))))
+        return out
+    except Exception:  # noqa: BLE001 -- a graph without these edges reveals nothing
+        log.exception("the subject's revealed identities could not be read")
+        return []
+
+
 def ties(kuzu, subject_id: str, books,
          about: set[str] | None = None) -> tuple[list[str], set[str]]:
     """`_ties` without each tie's own passages."""
@@ -328,6 +382,20 @@ def named_beats(beats: Sequence[Beat], subject_id: str, names: Sequence[str]) ->
     return out
 
 
+def revealed_beats(beats: Sequence[Beat], selves: Sequence[RevealedSelf]) -> list[Beat]:
+    """The beats (in their order) that are about a revealed self: the graph puts it
+    in them, or their own words use one of its names. A beat may say "Benedetto never
+    returns" with only the others in its entity list."""
+    out = []
+    for beat in beats:
+        for one in selves:
+            known = [_said(n) for n in one.names]
+            if one.entity_id in beat.entity_ids or any(p.search(beat.text) for p in known):
+                out.append(beat)
+                break
+    return out
+
+
 # --- the whole picture ------------------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -344,6 +412,8 @@ class Identity:
     # The passages where the reader meets the subject by a name they know (what
     # same_event leaves out: the reader already links them).
     met: frozenset[str] = frozenset()
+    # The other entities the reader has been told are the subject (revealed_selves).
+    selves: tuple[RevealedSelf, ...] = ()
 
 
 def identity_of(conn: sqlite3.Connection, kuzu, subject_id: str, books,
@@ -357,8 +427,13 @@ def identity_of(conn: sqlite3.Connection, kuzu, subject_id: str, books,
         (t, tuple(n.name for n in reader_names(conn, kuzu, t, books,
                                                seed_passages=sorted(stated[t]))[0]))
         for t in tied)
+    selves = revealed_selves(kuzu, subject_id, books)
+    for self_ in selves:
+        for name in self_.names:
+            if name.casefold() not in {n.name.casefold() for n in names}:
+                names.append(NameLink(name, self_.passages[:NAME_PASSAGES]))
     return Identity(subject_id, tuple(names), tuple(tied), frozenset(chunks), tie_names,
-                    frozenset(about))
+                    frozenset(about), tuple(selves))
 
 
 # --- the same event told elsewhere ------------------------------------------------------------

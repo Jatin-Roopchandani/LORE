@@ -90,6 +90,7 @@ import asyncio
 import logging
 import math
 import re
+import statistics
 import sqlite3
 from collections import Counter
 from dataclasses import dataclass, field, replace
@@ -2057,6 +2058,10 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
                         story, named_ids, question)[1:]:
                     # The same person under another entity (see question_subjects).
                     own += identity_module.named_beats(story.beats, other_id, other_names)
+                # The same person under a name the reader has since been told is
+                # the subject's (a disguise, an alias): their scenes under that
+                # name, early ones too, now belong to the subject's course.
+                own += identity_module.revealed_beats(story.beats, who.selves)
                 at_ = {b.id: i for i, b in enumerate(story.beats)}
                 own = sorted({b.id: b for b in own}.values(), key=lambda b: at_[b.id])
             # Scenes elsewhere that may tell the event where one of the subject's
@@ -2137,6 +2142,11 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
     arcs = merge_same_heading(arcs, order)
     if course and not weighing:
         planned = {b.id for a in arcs for b in a.beats}
+        # The periods in the order of where their beats lie (the middle one: a
+        # period may hold a stray early scene), so what is put back before them
+        # all (the subject's earliest scene) joins the first period.
+        arcs.sort(key=lambda a: statistics.median(
+            [order.get(b.id, len(order)) for b in a.beats] or [len(order)]))
         arcs = course_covered(arcs, own, order, periods)
         # The beats the answer rests on (the selection's, and each thread's) are never cut.
         key = {b.id for b in selection.answer_beats} | {
@@ -2297,7 +2307,7 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
         # not from the beats that establish one answer.
         gist = await recap_module.short_gist(
             question, _arcs_only(done), claims, passages, short_models,
-            book_titles=titles, books=books)
+            book_titles=titles, books=books, person=bool(subject))
         # As the other short answers: what the facts leave out is never the reader's,
         # and a checked reading of who the subject is to others opens it.
         facts = [s for s in gist if not ABOUT_THE_SOURCE.search(s.text)] or list(gist)

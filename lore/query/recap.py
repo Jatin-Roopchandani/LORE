@@ -528,18 +528,28 @@ def section_evidence(stretch: Stretch, beats: Sequence[Beat],
 async def short_gist(question: str, sections: Sequence[AnswerSection], claims: Sequence[Claim],
                      passages: Sequence[Passage], models, *,
                      book_titles: Mapping[str, str] | None = None,
-                     books: Mapping[str, BookInfo] | None = None) -> tuple[ProseSentence, ...]:
+                     books: Mapping[str, BookInfo] | None = None,
+                     person: bool = False) -> tuple[ProseSentence, ...]:
     """The recap's short answer: one or two checked sentences that give the gist of
     the whole span, from claims spread over every section; code's "no direct
-    summary" line when none survives."""
+    summary" line when none survives. With `person`, the span is one subject's whole
+    course (a timeline of them): the gist is who they are in the story and what
+    matters most in their arc, not a run of the stretch's events."""
     picked = deep_module._spread(sections, SHORT_CLAIMS)
     numbers = [k for _, k in picked]
     # The gist must reach the end of the stretch, not stop at its first chapters:
     # the writer is told where the stretch ends, and a longer recap gets a third sentence.
     sentences = SHORT_SENTENCES + (1 if len(sections) >= 4 else 0)
-    ask = (f"{question} (The gist must run from the start of the stretch to where things "
-           f"stand at its end, in {sections[-1].heading}, in at most {sentences} sentences.)"
-           if sections else question)
+    if person and sections:
+        ask = (f"{question} (Give the gist of the whole arc, in at most {sentences} "
+               f"sentences: lead with what matters most about this person in the story "
+               f"(who they are to the others, what they hide, do or suffer) and end where "
+               f"it leaves them; routine events and money matters come after, if at all.)")
+    elif sections:
+        ask = (f"{question} (The gist must run from the start of the stretch to where things "
+               f"stand at its end, in {sections[-1].heading}, in at most {sentences} sentences.)")
+    else:
+        ask = question
     try:
         got = await deep_module.cited_prose(
             ask, [ask], [claims[k - 1] for k in numbers], passages, models,
