@@ -196,3 +196,43 @@ def test_a_bare_given_name_before_the_full_name_begins_is_another_person():
              NameLink("M. Cavalcanti", ("bk:55:0",))]
     assert full_name_from(names) == 55
     assert full_name_from([NameLink("andrea", ("bk:9:0",))]) == 0
+
+
+# --- a timeline's gist and sentence order -----------------------------------------------------
+
+def test_a_course_gist_is_phrased_from_the_most_important_passages_first() -> None:
+    from lore.query.models import Claim, Passage
+    from lore.query import recap
+    from lore.query.deep import AnswerSection
+    passages = [Passage(n=1, chunk_id="b:1:0", book_id="b", chapter_seq=1, text="x"),
+                Passage(n=2, chunk_id="b:2:0", book_id="b", chapter_seq=2, text="y")]
+    claims = [Claim(text="money", passage=1, quote="x"), Claim(text="child", passage=2, quote="y")]
+    section = AnswerSection(heading="H", prose=(), text="", claims_start=1, claims_end=2)
+    seen = {}
+
+    async def fake(ask, subs, picked, passages_, models, **kw):
+        seen["claims"] = [c.text for c in picked]
+        return ()
+
+    import asyncio
+    from unittest.mock import patch
+    with patch.object(recap.deep_module, "cited_prose", fake):
+        asyncio.run(recap.short_gist("timeline of her", [section], claims, passages, None,
+                                     person=True, importance={"b:1:0": 2, "b:2:0": 9}))
+    assert seen["claims"] == ["child", "money"]
+
+
+def test_sentences_of_a_stretch_follow_the_story_not_the_writer() -> None:
+    from lore.query.models import Claim, Passage, ProseSentence
+    from lore.query.storymap import in_story_order
+    passages = [Passage(n=1, chunk_id="b:3:0", book_id="b", chapter_seq=3,
+                        text="a stranger stops him. Then they ride off."),
+                Passage(n=2, chunk_id="b:2:0", book_id="b", chapter_seq=2, text="he arrives")]
+    claims = [Claim(text="s", passage=1, quote="Then they ride off."),
+              Claim(text="s", passage=1, quote="a stranger stops him."),
+              Claim(text="s", passage=2, quote="he arrives")]
+    prose = (ProseSentence("ride", (1,), (1,), new_paragraph=True),
+             ProseSentence("stop", (2,), (1,)), ProseSentence("arrive", (3,), (2,)))
+    got = in_story_order(prose, claims, passages)
+    assert [s.text for s in got] == ["arrive", "stop", "ride"]
+    assert [s.new_paragraph for s in got] == [True, False, False]

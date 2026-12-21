@@ -242,6 +242,9 @@ class RevealedSelf:
     entity_id: str
     names: tuple[str, ...]
     passages: tuple[str, ...]
+    # The passages the reader has read that name it before the reveal (where its
+    # story is told under its own name), as chunk ids.
+    mentions: tuple[str, ...] = ()
 
 
 def revealed_selves(kuzu, subject_id: str, books) -> list[RevealedSelf]:
@@ -270,9 +273,17 @@ def revealed_selves(kuzu, subject_id: str, books) -> list[RevealedSelf]:
                 continue
             for name, aliases in kuzu.execute(
                     "MATCH (e:Entity) WHERE e.id = $id RETURN e.name, e.aliases", {"id": other}):
+                reveal = passages[min(passages, key=lambda c: (*passages[c], c))]
+                # Where the self's story is told before the book says who it is.
+                mentions = sorted(c for c, book, chapter in kuzu.execute(
+                    "MATCH (c:Chunk)-[:MENTIONS]->(e:Entity) WHERE e.id = $id "
+                    "RETURN DISTINCT c.id, c.book_id, c.chapter_seq", {"id": other})
+                    if visible_module.sees(books, book, int(chapter))
+                    and (book, int(chapter)) < reveal)
                 out.append(RevealedSelf(other, tuple(dict.fromkeys(
                     n.strip() for n in [name, *(aliases or [])] if n and n.strip())),
-                    tuple(sorted(passages, key=lambda c: (*passages[c], c)))))
+                    tuple(sorted(passages, key=lambda c: (*passages[c], c))),
+                    tuple(mentions)))
         return out
     except Exception:  # noqa: BLE001 -- a graph without these edges reveals nothing
         log.exception("the subject's revealed identities could not be read")
@@ -382,15 +393,26 @@ def named_beats(beats: Sequence[Beat], subject_id: str, names: Sequence[str]) ->
     return out
 
 
+def _scene_of(chunk_id: str) -> tuple[str, int] | None:
+    """(chapter key, passage index) of a chunk id "book:chapter:index"."""
+    head, _, index = chunk_id.rpartition(":")
+    return (head, int(index)) if index.isdigit() else None
+
+
 def revealed_beats(beats: Sequence[Beat], selves: Sequence[RevealedSelf]) -> list[Beat]:
     """The beats (in their order) that are about a revealed self: the graph puts it
-    in them, or their own words use one of its names. A beat may say "Benedetto never
-    returns" with only the others in its entity list."""
+    in them, their own words use one of its names, or they are told within
+    EVENT_WINDOW passages of a passage that names it (a scene may tell what
+    happened to "the child" and only later call him by name)."""
     out = []
     for beat in beats:
+        at = _scene_of(beat.chunk_id)
         for one in selves:
             known = [_said(n) for n in one.names]
-            if one.entity_id in beat.entity_ids or any(p.search(beat.text) for p in known):
+            near = any(m == at[0] and abs(i - at[1]) <= EVENT_WINDOW
+                       for m, i in map(_scene_of, one.mentions) if m is not None) if at else False
+            if (one.entity_id in beat.entity_ids or near
+                    or any(p.search(beat.text) for p in known)):
                 out.append(beat)
                 break
     return out

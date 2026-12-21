@@ -68,3 +68,11 @@ def test_the_linked_one_s_earlier_scenes_join_the_course() -> None:
              _beat("c", ("Sam",), ("sam",), "Sam sells grain.")]
     assert [b.id for b in revealed_beats(beats, selves)] == ["a", "b"]
     assert revealed_beats(beats, []) == []
+
+
+def test_a_scene_told_before_the_reveal_near_a_passage_naming_it_is_its_origin() -> None:
+    one = RevealedSelf("pip", ("Pip",), ("b:5:0",), mentions=("b:2:8",))
+    beats = [Beat(id=str(i), book_id="b", chapter_seq=2, chunk_id=f"b:2:{i}", entities=("x",),
+                  entity_ids=("x",), kind="action", text="a box is opened", quote="")
+             for i in (3, 5, 6, 8, 12)]
+    assert [b.id for b in revealed_beats(beats, [one])] == ["5", "6", "8"]  # within 3 of 8

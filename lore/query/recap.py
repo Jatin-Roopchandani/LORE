@@ -92,6 +92,10 @@ RECAP_CONCURRENCY = 3
 # claims spread over the sections.
 SHORT_SENTENCES = 2
 SHORT_CLAIMS = 40
+# A person's gist is phrased from this many of the most important claims.
+GIST_CLAIMS = 8
+# ... at most this many from one section.
+GIST_PER_SECTION = 2
 # Two beats of one passage whose texts share this share of their content words
 # tell one moment: the later is dropped.
 SAME_BEAT_OVERLAP = 0.6
@@ -529,7 +533,8 @@ async def short_gist(question: str, sections: Sequence[AnswerSection], claims: S
                      passages: Sequence[Passage], models, *,
                      book_titles: Mapping[str, str] | None = None,
                      books: Mapping[str, BookInfo] | None = None,
-                     person: bool = False) -> tuple[ProseSentence, ...]:
+                     person: bool = False, importance: Mapping[str, int] | None = None,
+                     ) -> tuple[ProseSentence, ...]:
     """The recap's short answer: one or two checked sentences that give the gist of
     the whole span, from claims spread over every section; code's "no direct
     summary" line when none survives. With `person`, the span is one subject's whole
@@ -537,14 +542,26 @@ async def short_gist(question: str, sections: Sequence[AnswerSection], claims: S
     matters most in their arc, not a run of the stretch's events."""
     picked = deep_module._spread(sections, SHORT_CLAIMS)
     numbers = [k for _, k in picked]
+    if person and importance:
+        # The gist is phrased from the claims that matter most to the subject's story:
+        # each section's most important ones (so it spans the arc), the section whose
+        # claim matters most first. Code decides what leads; the writer only phrases it.
+        chunk = {p.n: p.chunk_id for p in passages}
+        weight = lambda k: importance.get(chunk.get(claims[k - 1].passage, ""), 0)  # noqa: E731
+        best: dict[int, list[int]] = {}
+        for i, k in picked:
+            best.setdefault(i, []).append(k)
+        best = {i: sorted(ks, key=lambda k: (-weight(k), k))[:GIST_PER_SECTION]
+                for i, ks in best.items()}
+        order = sorted(best, key=lambda i: (-weight(best[i][0]), i))
+        numbers = [k for i in order for k in best[i]][:GIST_CLAIMS]
     # The gist must reach the end of the stretch, not stop at its first chapters:
     # the writer is told where the stretch ends, and a longer recap gets a third sentence.
     sentences = SHORT_SENTENCES + (1 if len(sections) >= 4 else 0)
     if person and sections:
         ask = (f"{question} (Give the gist of the whole arc, in at most {sentences} "
-               f"sentences: lead with what matters most about this person in the story "
-               f"(who they are to the others, what they hide, do or suffer) and end where "
-               f"it leaves them; routine events and money matters come after, if at all.)")
+               f"sentences. The facts below are listed most important first: open with "
+               f"the first, then go on through the others in the order given.)")
     elif sections:
         ask = (f"{question} (The gist must run from the start of the stretch to where things "
                f"stand at its end, in {sections[-1].heading}, in at most {sentences} sentences.)")

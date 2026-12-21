@@ -887,6 +887,8 @@ def drop_retold(prose: Sequence[ProseSentence],
 ARC_MAX_SENTENCES = 6
 # A timeline's stretch holds every event of it: more claims and sentences.
 COURSE_CLAIMS = 16
+# The most beats of a revealed identity's own story (its origins) a course must tell.
+ORIGIN_BEATS = 6
 COURSE_SENTENCES = 12
 
 
@@ -1196,7 +1198,7 @@ def course_periods(arcs: Sequence[Arc], order: Mapping[str, int]) -> list[Arc]:
 
 def course_covered(arcs: Sequence[Arc], own: Sequence[Beat], order: Mapping[str, int],
                    periods: Collection[str], gap: int = COURSE_GAP,
-                   most: int = COURSE_ADDED) -> list[Arc]:
+                   most: int = COURSE_ADDED, must: Sequence[Beat] = ()) -> list[Arc]:
     """The stretches of a course the plan left out, put back from `own` (the
     subject's beats): their first and last, and any that lie COURSE_GAP chapters
     from every beat told (at most COURSE_ADDED), each into the period (one of the
@@ -1210,8 +1212,8 @@ def course_covered(arcs: Sequence[Arc], own: Sequence[Beat], order: Mapping[str,
     read = {b.chunk_id for a in arcs for b in a.beats}
     told = {b.id for a in arcs for b in a.beats} | {b.id for b in own if b.chunk_id in read}
     mine = sorted(own, key=key)
-    if mine:
-        added = [b for b in (mine[0], mine[-1]) if b.id not in told]
+    if mine or must:
+        added = [b for b in (*(mine[:1] + mine[-1:]), *must) if b.id not in told]
         chapters = {(b.book_id, b.chapter_seq) for a in arcs for b in a.beats}
         chapters |= {(b.book_id, b.chapter_seq) for b in added}
         for b in mine:
@@ -1232,6 +1234,27 @@ def course_covered(arcs: Sequence[Arc], own: Sequence[Beat], order: Mapping[str,
 
 # --- a section's evidence ------------------------------------------------------------------
 
+def beat_weight(b: Beat, own: Collection[str], scenes: Collection[str]) -> int:
+    """How much a beat matters to a course: it names the subject, is in a scene the
+    plan chose, is a turning point, and involves many people."""
+    return (2 * (b.id in own) + 2 * (b.chunk_id in scenes)
+            + TURNING.get(b.kind, 0) + len(set(b.entities)))
+
+
+def chunk_importance(arcs: Sequence[Arc], planned: Collection[str], own: Collection[str],
+                     key: Collection[str] = (), must: Collection[str] = ()) -> dict[str, int]:
+    """Each passage's importance to the course: its most important beat's weight
+    (beat_weight), a turning point the answer rests on (`key`) or an origin the
+    course must tell (`must`) counting thrice more."""
+    scenes = {b.chunk_id for a in arcs for b in a.beats if b.id in planned}
+    out: dict[str, int] = {}
+    for a in arcs:
+        for b in a.beats:
+            w = beat_weight(b, own, scenes) + 3 * (b.id in key) + 3 * (b.id in must)
+            out[b.chunk_id] = max(out.get(b.chunk_id, 0), w)
+    return out
+
+
 def ranked_beats(arcs: Sequence[Arc], planned: Collection[str], own: Collection[str],
                  limit: int = COURSE_BEATS, key: Collection[str] = ()) -> list[Arc]:
     """Each section cut to its `limit` most important beats, in story order: the
@@ -1248,8 +1271,7 @@ def ranked_beats(arcs: Sequence[Arc], planned: Collection[str], own: Collection[
         # The plan's own beats stay as the answer's: it chose them, and the cut
         # falls on what was added to them (the subject's other scenes, a scene's
         # neighbours, less so those in a scene the plan chose).
-        weight = lambda b: (2 * (b.id in own) + 2 * (b.chunk_id in scenes)  # noqa: E731
-                            + TURNING.get(b.kind, 0) + len(set(b.entities)))
+        weight = lambda b: beat_weight(b, own, scenes)  # noqa: E731
         keep = ({arc.beats[0].id, arc.beats[-1].id}
                 | {b.id for b in arc.beats if b.id in key or b.id in planned})
         for b in sorted(arc.beats, key=lambda b: -weight(b)):
@@ -1657,6 +1679,28 @@ def _prose(sections: Sequence[AnswerSection]) -> list[ProseSentence]:
     return [p for s in sections for p in s.prose]
 
 
+def in_story_order(prose: Sequence[ProseSentence], claims: Sequence[Claim],
+                   passages: Sequence[Passage]) -> tuple[ProseSentence, ...]:
+    """The sentences of a stretch of the story in the order of what they tell: by the
+    chapter and passage of the claims they cite, and, within a passage, by where the
+    claim's quote lies in it. Paragraph breaks keep their places."""
+    text = {p.n: p for p in passages}
+
+    def at(sentence: ProseSentence) -> tuple[int, int, int]:
+        found = []
+        for k in sentence.claims:
+            if not 1 <= k <= len(claims) or claims[k - 1].passage not in text:
+                continue
+            p = text[claims[k - 1].passage]
+            _, _, idx = p.chunk_id.rpartition(":")
+            found.append((p.chapter_seq, int(idx) if idx.isdigit() else 0,
+                          max(p.text.find(claims[k - 1].quote), 0)))
+        return min(found, default=(10**9, 0, 0))
+
+    ordered = sorted(prose, key=at)  # stable: a sentence citing nothing goes last
+    return tuple(replace(s, new_paragraph=o.new_paragraph) for s, o in zip(ordered, prose))
+
+
 async def write_arc(arc: Arc, *, question: str, conn, scope: Scope, models,
                     titles: Mapping[str, str], books: Mapping[str, BookInfo],
                     registry: deep_module.Registry, done: Sequence[AnswerSection] = (),
@@ -1704,6 +1748,8 @@ async def write_arc(arc: Arc, *, question: str, conn, scope: Scope, models,
         prose = tuple(p for p in prose if not ABOUT_THE_SOURCE.search(p.text))
         prose = capped_prose(prose, content_words(f"{asked} {arc.heading} {arc.focus}", 3),
                              most=COURSE_SENTENCES if course else ARC_MAX_SENTENCES)
+        if course:
+            prose = in_story_order(prose, registry.claims, registry.passages)
     text, style = (compose_text(prose), "prose") if prose else (_compose(claims), "claims")
     section = AnswerSection(heading=arc.heading, prose=prose, text=text, claims_start=offset + 1,
                             claims_end=offset + len(claims), style=style, note=answer.note,
@@ -2031,6 +2077,8 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
     shared_task = None
     course = asks_course(question) and kind != COMPARISON
     own: list[Beat] = []
+    must: list[Beat] = []
+    importance: dict[str, int] = {}
     periods: set[str] = set()
     if named_ids:
         named = pair[:1] or [q for q in [question_subject(story, named_ids, question)] if q]
@@ -2061,7 +2109,14 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
                 # The same person under a name the reader has since been told is
                 # the subject's (a disguise, an alias): their scenes under that
                 # name, early ones too, now belong to the subject's course.
-                own += identity_module.revealed_beats(story.beats, who.selves)
+                told_as = identity_module.revealed_beats(story.beats, who.selves)
+                own += told_as
+                # The linked identity's most telling scenes are always told: its origins
+                # are part of the subject's course once the book has said who it is.
+                at0 = {b.id: i for i, b in enumerate(story.beats)}
+                must = sorted(sorted(told_as, key=lambda b: (
+                    -(TURNING.get(b.kind, 0) + len(set(b.entities))), at0[b.id]))[:ORIGIN_BEATS],
+                    key=lambda b: at0[b.id])
                 at_ = {b.id: i for i, b in enumerate(story.beats)}
                 own = sorted({b.id: b for b in own}.values(), key=lambda b: at_[b.id])
             # Scenes elsewhere that may tell the event where one of the subject's
@@ -2147,12 +2202,13 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
         # all (the subject's earliest scene) joins the first period.
         arcs.sort(key=lambda a: statistics.median(
             [order.get(b.id, len(order)) for b in a.beats] or [len(order)]))
-        arcs = course_covered(arcs, own, order, periods)
+        arcs = course_covered(arcs, own, order, periods, must=must)
         # The beats the answer rests on (the selection's, and each thread's) are never cut.
         key = {b.id for b in selection.answer_beats} | {
-            b.id for t in selection.threads for b in t.beats}
+            b.id for t in selection.threads for b in t.beats} | {b.id for b in must}
         arcs = ranked_beats(with_scenes(arcs, story.beats), planned, {b.id for b in own},
                             key=key)
+        importance = chunk_importance(arcs, planned, {b.id for b in own}, key, {b.id for b in must})
     emit(on_event, "step", name="plan", state="done", part=None,
          detail=f"{len(arcs)} section" + ("s" if len(arcs) != 1 else ""))
     if not arcs:
@@ -2307,7 +2363,7 @@ async def answer_storymap(conn, kuzu, lance, question: str, models, *, scope: Sc
         # not from the beats that establish one answer.
         gist = await recap_module.short_gist(
             question, _arcs_only(done), claims, passages, short_models,
-            book_titles=titles, books=books, person=bool(subject))
+            book_titles=titles, books=books, person=bool(subject), importance=importance)
         # As the other short answers: what the facts leave out is never the reader's,
         # and a checked reading of who the subject is to others opens it.
         facts = [s for s in gist if not ABOUT_THE_SOURCE.search(s.text)] or list(gist)
