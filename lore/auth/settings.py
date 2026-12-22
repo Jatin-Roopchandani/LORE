@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
 ENV_SESSION_SECRET = "LORE_SESSION_SECRET"
 ENV_CSRF_SECRET = "LORE_CSRF_SECRET"
@@ -19,6 +20,13 @@ ENV_RESEND_KEY = "LORE_RESEND_API_KEY"
 ENV_MAIL_FROM = "LORE_MAIL_FROM"
 ENV_MAIL_REPLY_TO = "LORE_MAIL_REPLY_TO"  # optional: where replies to LORE mail go
 ENV_NOTIFY_EMAIL = "LORE_NOTIFY_EMAIL"  # optional: who hears of each new invite request
+# A generic OpenID Connect provider; on when issuer, client id and secret are set.
+ENV_OIDC_ISSUER = "LORE_OIDC_ISSUER"
+ENV_OIDC_NAME = "LORE_OIDC_NAME"
+ENV_OIDC_SCOPES = "LORE_OIDC_SCOPES"
+ENV_OIDC_AUTO_CREATE = "LORE_OIDC_AUTO_CREATE"
+ENV_OIDC_ALLOWED_GROUPS = "LORE_OIDC_ALLOWED_GROUPS"
+ENV_OIDC_GROUPS_CLAIM = "LORE_OIDC_GROUPS_CLAIM"
 MIN_SECRET_CHARS = 32
 
 
@@ -30,6 +38,50 @@ class AuthConfigError(RuntimeError):
 class OAuthClient:
     client_id: str
     client_secret: str = field(repr=False)  # never in a log line or a repr
+
+
+# Hosts a plain-http issuer is accepted for: development on this computer only.
+_LOOPBACK = ("localhost", "127.0.0.1", "::1")
+
+
+def secure_url(url: object) -> bool:
+    """An https:// address, or plain http:// on this computer (development)."""
+    if not isinstance(url, str):
+        return False
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+    except ValueError:
+        return False
+    if not host:
+        return False
+    return parts.scheme == "https" or (parts.scheme == "http" and host in _LOOPBACK)
+
+
+@dataclass(frozen=True)
+class OIDCClient:
+    """A generic OpenID Connect provider (Authentik, Keycloak, Pocket ID, ...):
+    its endpoints come from the issuer's discovery document."""
+
+    issuer: str
+    client_id: str
+    client_secret: str = field(repr=False)  # never in a log line or a repr
+    # The text on the sign-in button.
+    name: str = "Single sign-on"
+    scopes: str = "openid email profile"
+    # A first sign-in makes the account, with no invite. Off: a new person
+    # needs an invite, or an account with that email, like everyone else.
+    auto_create: bool = False
+    # When not empty, only a member of one of these groups signs in through
+    # this provider (checked at every sign-in, not only the first).
+    allowed_groups: frozenset[str] = frozenset()
+    groups_claim: str = "groups"
+
+    def __post_init__(self) -> None:
+        if not secure_url(self.issuer):
+            raise AuthConfigError(
+                f"{ENV_OIDC_ISSUER} must be an https:// address"
+                " (http:// only on localhost)")
 
 
 @dataclass(frozen=True)
@@ -47,6 +99,7 @@ class AuthSettings:
     trust_proxy: bool = False
     google: OAuthClient | None = None
     github: OAuthClient | None = None
+    oidc: OIDCClient | None = None
     resend_api_key: str | None = field(default=None, repr=False)
     mail_from: str = "LORE <login@lore.jrvn.site>"
     mail_reply_to: str | None = None
@@ -88,6 +141,23 @@ class AuthSettings:
             secret = env.get(f"LORE_{prefix}_CLIENT_SECRET", "").strip()
             return OAuthClient(cid, secret) if cid and secret else None
 
+        def oidc() -> OIDCClient | None:
+            issuer = env.get(ENV_OIDC_ISSUER, "").strip()
+            basic = client("OIDC")
+            if not (issuer and basic):
+                return None
+            groups = frozenset(g.strip() for g in
+                               env.get(ENV_OIDC_ALLOWED_GROUPS, "").split(",") if g.strip())
+            return OIDCClient(
+                issuer=issuer, client_id=basic.client_id,
+                client_secret=basic.client_secret,
+                name=env.get(ENV_OIDC_NAME, "").strip()[:60] or OIDCClient.name,
+                scopes=" ".join(env.get(ENV_OIDC_SCOPES, "").split()) or OIDCClient.scopes,
+                auto_create=flag(ENV_OIDC_AUTO_CREATE, False),
+                allowed_groups=groups,
+                groups_claim=env.get(ENV_OIDC_GROUPS_CLAIM, "").strip()
+                or OIDCClient.groups_claim)
+
         from lore.selfhost import DEFAULT_BASE_URL, selfhost_enabled
         selfhost = selfhost_enabled(env)
         # Self-host: the address has a default (docker-compose.yml's port),
@@ -108,7 +178,7 @@ class AuthSettings:
             selfhost=selfhost,
             invite_only=flag(ENV_INVITE_ONLY, True),
             trust_proxy=flag(ENV_TRUST_PROXY, False),
-            google=client("GOOGLE"), github=client("GITHUB"),
+            google=client("GOOGLE"), github=client("GITHUB"), oidc=oidc(),
             resend_api_key=env.get(ENV_RESEND_KEY, "").strip() or None,
             mail_from=env.get(ENV_MAIL_FROM, "").strip() or cls.mail_from,
             mail_reply_to=env.get(ENV_MAIL_REPLY_TO, "").strip() or None,
