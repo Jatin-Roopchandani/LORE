@@ -10,8 +10,8 @@ import { EmailSuggestion } from "../components/EmailSuggestion";
 export const RESEND_AFTER = 30; // seconds before "Resend link" is offered
 const LOOKS_LIKE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PROVIDERS = [
-  { name: "google", label: AUTH.withGoogle, Mark: GoogleMark },
-  { name: "github", label: AUTH.withGithub, Mark: GithubMark },
+  { name: "google", brand: "Google", label: AUTH.withGoogle, Mark: GoogleMark },
+  { name: "github", brand: "GitHub", label: AUTH.withGithub, Mark: GithubMark },
 ];
 
 // `?invite=CODE` is carried to the provider (and into the emailed link); `?error=` is a fixed code from the server.
@@ -50,12 +50,14 @@ export function SignIn({ search = window.location.search }: { search?: string })
   // Unknown until the server answers: neither the invite wording nor the open one shows before then.
   const inviteOnly = providers?.invite_only === true;
   const open = providers?.invite_only === false;
+  const oauth = PROVIDERS.filter((p) => providers?.providers.includes(p.name));
   const start = (name: string) => `/auth/${name}/start${invite ? `?invite=${encodeURIComponent(invite)}` : ""}`;
   // Asks for a link; says which message to show, if any (none when the link went).
   const request = async (address: string): Promise<{ field?: string; alert?: string }> => {
     const r = await authApi.requestLink(address, invite || undefined);
     if (!isError(r)) return {};
     if (r.error.code === "invalid_email") return { field: AUTH.invalidEmail };
+    if (r.error.code === "mail_failed") return { alert: AUTH.mailFailed(oauth.map((p) => p.brand)) };
     return { alert: r.error.code === "rate_limited" ? AUTH.rateLimited : AUTH.sendFailed };
   };
   const submit = async (e: FormEvent) => {
@@ -108,7 +110,6 @@ export function SignIn({ search = window.location.search }: { search?: string })
     );
   }
 
-  const oauth = PROVIDERS.filter((p) => providers?.providers.includes(p.name));
   return (
     <AuthShell>
       <div className="au-head">

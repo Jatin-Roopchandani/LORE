@@ -722,7 +722,6 @@ export const EMAIL_SUGGEST = {
 
 export const AUTH = {
   brand: "LORE",
-  brandTag: "Reader",
   homeLabel: "LORE home",
   signIn: "Sign in",
   requestInvite: "Request an invite",
@@ -766,6 +765,9 @@ export const AUTH = {
   invalidEmail: "That doesn't look like an email address.",
   rateLimited: "Too many requests. Please try again in a little while.",
   sendFailed: "The request couldn't be sent. Check your connection and try again.",
+  // The mail service refused the send; `others` names the sign-in providers on offer.
+  mailFailed: (others: string[]) =>
+    `We couldn't send the email just now. Try again later${others.length ? `, or sign in with ${others.join(" or ")}` : ""}.`,
   errors: {
     oauth_failed: "Sign-in with that provider didn't complete. Please try again.",
     oauth_denied: "Sign-in was cancelled.",
@@ -785,8 +787,6 @@ export const AUTH = {
   thanks: "Thanks. We'll email you when there's a place for you.",
   spamHint: "Your invite may land in your spam folder: if it isn't in your inbox, look there and mark it \"Not spam\".",
   signOut: "Sign out",
-  account: "Account",
-  admin: "Admin",
   back: "Back",
   privacy: "Privacy",
   terms: "Terms",

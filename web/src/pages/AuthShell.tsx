@@ -15,8 +15,8 @@ export function AuthShell({ children }: { children: ReactNode }) {
     <div className="au">
       <div className="au-brand">
         <a className="au-wordmark" href="/" aria-label={AUTH.homeLabel}>
-          <Logo size={32} />
-          <b>{AUTH.brand}</b><small>{AUTH.brandTag}</small>
+          <Logo size={48} />
+          <b>{AUTH.brand}</b>
         </a>
         <p className="au-line">{AUTH.brandLine} <span>{AUTH.brandLineGlow}</span></p>
         {/* A picture of the product, not content: hidden from assistive technology so the form comes first. */}

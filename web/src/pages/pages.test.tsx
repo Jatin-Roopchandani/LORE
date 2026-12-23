@@ -217,7 +217,8 @@ describe("SignIn", () => {
   test.each([
     ["invalid_email", 400, AUTH.invalidEmail],
     ["rate_limited", 429, AUTH.rateLimited],
-    ["mail_failed", 502, AUTH.sendFailed],
+    ["mail_failed", 503, AUTH.mailFailed(["Google", "GitHub"])],
+    ["server_error", 500, AUTH.sendFailed],
   ])("the server's %s shows its own message and keeps the form", async (code, status, message) => {
     serve((url) => ask(url) ? { status, body: { error: { code, message: "x" } } } : { body: PROVIDERS });
     render(<SignIn search="" />);
