@@ -6,9 +6,9 @@ that says it is verified, or a magic link that was opened):
 1. The identity (provider, provider id) is known: that user, if active.
 2. A user with that email exists: link the identity to that user, so the same
    verified email across providers is one account. If active.
-3. Otherwise a NEW user. While the beta is invite-only that needs a valid
-   unused invite, which this sign-in then consumes. Without one the person
-   goes to the waitlist and nothing is created.
+3. Otherwise a NEW user. On an invite-only server that needs a valid unused
+   invite, which this sign-in then consumes; without one the person goes to
+   the waitlist and nothing is created.
 
 Existing users never need an invite.
 """

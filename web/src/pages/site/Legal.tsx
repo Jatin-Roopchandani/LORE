@@ -20,7 +20,7 @@ export default function Legal({ kind, signedIn = isSignedIn() }: { kind: "privac
         <div className="h-band h-legal-head">
           <h1>{page.title}</h1>
           <p className="h-lede">{page.lede}</p>
-          <p className="h-updated">{LEGAL.updatedLabel} <time dateTime="2026-11-05">{LEGAL.updated}</time></p>
+          <p className="h-updated">{LEGAL.updatedLabel} <time dateTime="2026-12-23">{LEGAL.updated}</time></p>
         </div>
       </div>
       <article className="h-band h-legal">

@@ -1989,8 +1989,11 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
                                          headers={"Cache-Control": "public, max-age=3600"})
 
             # Public pages: anyone. The page draws itself from the address.
+            # With sign-up open there is no waitlist: signing in is the way in.
             @api.get("/waitlist", include_in_schema=False)
             def waitlist_page():
+                if not auth_ctx.settings.invite_only:
+                    return _redirect("/signin")
                 return _spa_page()
 
             @api.get("/privacy", include_in_schema=False)

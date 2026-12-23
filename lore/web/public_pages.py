@@ -31,7 +31,7 @@ PAGES: dict[str, tuple[str, str]] = {
     "/privacy": ("Privacy · LORE",
                  "What LORE stores, where it goes, and how to delete it: in plain English."),
     "/terms": ("Terms · LORE",
-               "The few rules of LORE's private beta: in plain English."),
+               "The few rules of using LORE: in plain English."),
     # Keep these two in step with web/src/messages.ts (DOCS).
     "/guide": ("User guide · LORE",
                "Running LORE yourself: the command line, the web app, worlds, the "
@@ -271,7 +271,8 @@ checks each one against that passage and cuts what the book doesn't say.
   works, deep cited analyses with LORE's reading and the other side.
 - Bring your own AI key (Gemini, Claude or OpenAI); each reader's library is private.
 - An MCP server, so the library can be searched from Claude.
-- Open source (MIT): run it yourself, or use the hosted site.
+- Open source (MIT): run it yourself, or use the hosted site, where
+  sign-up is open.
 
 ## Links
 

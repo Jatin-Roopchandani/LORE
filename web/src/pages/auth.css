@@ -1,18 +1,28 @@
 /* Sign-in, waitlist and continue-signing-in (AuthShell): the homepage's night sky on the left, the form on the right.
    Classes are prefixed au- because theme.css styles bare header, .mark, .page and friends for the reading app.
-   The brand panel always has the homepage's night palette; the form side uses the app's theme tokens, so it follows
-   the system's light or dark setting (or a theme chosen in the app). */
+   The brand panel always has the homepage's night palette; the form side is the homepage's warm paper in the light
+   theme, and follows the app's theme tokens when a dark or other theme is chosen. */
 .au{
   --night:#0B1117;--night-2:#111922;--night-line:#26323D;--night-ink:#E3E9EF;--night-muted:#9AA7B4;
   --star:#78AEEA;--spark:#EBAA3C;--n-char:#6FA4E4;--n-place:#6CC1A0;--n-group:#BC8AD3;
   --au-border:color-mix(in srgb,var(--line) 55%,var(--muted));
   --au-ring:0 0 0 3px color-mix(in srgb,var(--accent) 28%,transparent);
+  --au-field:var(--panel);
   min-height:100%;display:grid;grid-template-columns:minmax(0,45fr) minmax(0,55fr);
   background:var(--panel);color:var(--ink);font:15px/1.55 var(--f-ui);
 }
 .au *{box-sizing:border-box}
 .au :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .au a{color:var(--accent)}
+
+/* ---- paper: the form side in the light theme ("system" follows the OS). --au-border is set again here because it
+   is computed where it is declared. ---- */
+:root:is(:not([data-theme]),[data-theme="light"],[data-theme="system"]) .au-main{
+  --panel:#FBF8F0;--au-field:#FFFDF8;--sunk:#F2ECDD;--line:#DDD4C0;--muted:#665D4D;--au-border:#918771;
+  background:var(--panel)}
+@media (prefers-color-scheme:dark){
+  :root[data-theme="system"] .au-main{--panel:inherit;--au-field:inherit;--sunk:inherit;--line:inherit;--muted:inherit;--au-border:inherit}
+}
 
 /* ---- the brand panel: always night ---- */
 .au-brand{position:sticky;top:0;height:100vh;height:100svh;display:flex;flex-direction:column;gap:clamp(14px,2.6vh,28px);
@@ -22,10 +32,9 @@
 .au-brand::after{content:"";position:absolute;inset:0 0 0 auto;width:1px;background:linear-gradient(transparent,var(--night-line) 30%,var(--night-line) 70%,transparent)}
 .au-brand :focus-visible{outline-color:var(--star)}
 .au .au-wordmark{display:inline-flex;align-items:center;gap:10px;align-self:center;color:inherit;text-decoration:none;border-radius:6px}
-.au-wordmark b{font:600 23px/1 var(--f-book);letter-spacing:.06em}
-.au-wordmark small{font:600 10px/1 var(--f-ui);letter-spacing:.16em;text-transform:uppercase;color:var(--night-muted);padding-top:2px}
-.au-line{margin:clamp(8px,3vh,36px) auto 0;font:600 clamp(26px,2.5vw,40px)/1.12 var(--f-ui);letter-spacing:-.022em;max-width:21ch;text-align:center}
-.au-line span{display:block;color:var(--spark)}
+.au-wordmark b{font:600 36px/1 var(--f-book);letter-spacing:.06em}
+.au-line{margin:clamp(8px,3vh,36px) auto 0;font:500 clamp(32px,3.5vw,56px)/1.04 var(--f-book);letter-spacing:-.022em;text-align:center}
+.au-line span{display:block;font-style:italic;color:var(--star)}
 .au-art{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center}
 @keyframes au-draw{to{stroke-dashoffset:0}}
 @keyframes au-fade{to{opacity:1}}
@@ -36,12 +45,10 @@
 /* ---- the form side: the app's tokens ---- */
 .au-main{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:56px clamp(24px,5vw,72px)}
 .au-col{width:100%;max-width:400px;display:flex;flex-direction:column;gap:20px}
-.au .au-mark{display:inline-flex;align-items:center;justify-content:center;align-self:flex-start;width:44px;height:44px;border-radius:12px;
-  background:var(--night);box-shadow:0 1px 2px rgb(0 0 0 / .12),0 0 0 1px var(--line)}
 .au-head{display:flex;flex-direction:column;gap:6px}
-.au h1{margin:0;font:600 28px/1.2 var(--f-ui);letter-spacing:-.02em;color:var(--ink)}
+.au h1{margin:0;font:500 34px/1.12 var(--f-book);letter-spacing:-.018em;color:var(--ink)}
 .au h1:focus{outline:none}
-.au-sub{margin:0;color:var(--muted);font-size:15px}
+.au-sub{margin:0;color:var(--muted);font-size:15px;text-wrap:pretty}
 .au-email{color:var(--ink);font-weight:600;overflow-wrap:anywhere}
 
 .au-providers{display:flex;flex-direction:column;gap:10px}
@@ -66,10 +73,10 @@
 .au-form{display:flex;flex-direction:column;gap:16px}
 .au-field{display:flex;flex-direction:column;gap:7px}
 .au-field label{font:600 14px/1.3 var(--f-ui);color:var(--ink)}
-.au .au-input{width:100%;height:44px;padding:0 14px;border:1px solid var(--au-border);border-radius:8px;background:var(--panel);color:var(--ink);
+.au .au-input{width:100%;height:44px;padding:0 14px;border:1px solid var(--au-border);border-radius:8px;background:var(--au-field);color:var(--ink);
   font:15px/1.4 var(--f-ui);box-shadow:0 1px 2px rgb(0 0 0 / .04);transition:border-color .15s,box-shadow .15s}
 .au textarea.au-input{height:auto;min-height:68px;padding:10px 14px;resize:vertical}
-.au .au-input::placeholder{color:var(--muted);opacity:.7}
+.au .au-input::placeholder{color:var(--muted);opacity:1}
 .au .au-input:hover{border-color:var(--muted)}
 .au .au-input:focus{outline:none;border-color:var(--accent);box-shadow:var(--au-ring)}
 .au .au-input[aria-invalid="true"]{border-color:var(--danger)}
@@ -95,7 +102,7 @@
 @keyframes au-spin{to{transform:rotate(360deg)}}
 
 .au .au-secondary{display:flex;align-items:center;justify-content:center;width:100%;height:44px;padding:0 16px;border-radius:8px;
-  border:1px solid var(--au-border);background:var(--panel);color:var(--ink);font:600 15px/1 var(--f-ui);text-decoration:none;cursor:pointer;
+  border:1px solid var(--au-border);background:var(--au-field);color:var(--ink);font:600 15px/1 var(--f-ui);text-decoration:none;cursor:pointer;
   transition:border-color .15s,background-color .15s}
 .au .au-secondary:hover{border-color:var(--muted);background:var(--sunk)}
 
@@ -127,19 +134,25 @@
 .au .au-switch a{font-weight:600;text-decoration:none}
 .au .au-switch a:hover{text-decoration:underline;text-underline-offset:3px}
 
+/* The pen note in the right margin, level with the button it is about. Out of the flow, so it never moves or covers the
+   form; shown only where the margin beside the 400px column is wide enough for it. */
+.au-noted{position:relative}
+.au-note{position:absolute;left:calc(100% + 18px);top:-6px;width:112px;margin:0;font:700 21px/1.05 "Caveat",cursive;color:var(--accent);
+  transform:rotate(-4deg);pointer-events:none}
+@media (max-width:1199px){.au-note{display:none}}
+
 /* ---- phones and narrow windows: the sky becomes a strip over the form ---- */
 @media (max-width:860px){
   .au{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
   .au-brand{position:relative;height:auto;flex-direction:row;align-items:center;gap:14px;padding:14px 16px}
   .au-brand::after{inset:auto 0 0 0;width:auto;height:1px;background:var(--night-line)}
-  .au-line{margin:0 0 0 auto;font:500 13px/1.3 var(--f-ui);letter-spacing:0;color:var(--night-muted);text-align:right;max-width:none}
+  .au-line{margin:0 0 0 auto;font:500 16px/1.2 var(--f-book);letter-spacing:0;color:var(--night-muted);text-align:right}
   .au-line span,.au-art{display:none}
-  .au-wordmark b{font-size:20px}
+  .au-wordmark svg{width:36px;height:36px}
+  .au-wordmark b{font-size:27px}
   .au-main{justify-content:flex-start;padding:32px 16px 48px}
   .au-col{max-width:440px}
-  .au .au-mark{display:none}
 }
-@media (max-width:360px){.au-wordmark small{display:none}}
 /* Short desktop windows: the graph gives way first. */
 
 @media (prefers-reduced-motion:reduce){
