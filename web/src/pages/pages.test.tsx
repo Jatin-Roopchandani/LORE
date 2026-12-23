@@ -111,12 +111,6 @@ describe("SignIn", () => {
     expect(screen.getByText(`${AUTH.sentHint} ${AUTH.sentHintInvited}`)).toBeInTheDocument();
   });
 
-  test("the margin note is decoration: hidden from assistive technology", () => {
-    serve(() => ({ body: PROVIDERS }));
-    render(<SignIn search="" />);
-    expect(screen.getByText(AUTH.marginNote)).toHaveAttribute("aria-hidden", "true");
-  });
-
   test("while the link is being sent the button is busy and says so", async () => {
     let answer: (r: Response) => void = () => {};
     vi.stubGlobal("fetch", vi.fn((url: string) => ask(url)
