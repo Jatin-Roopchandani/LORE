@@ -89,6 +89,7 @@ if TYPE_CHECKING:
     from lore.auth.mailer import Mailer
     from lore.auth.providers import Provider
     from lore.auth.settings import AuthSettings
+    from lore.web.stars import StarCount
 
 STATIC = Path(__file__).parent / "static"
 
@@ -414,7 +415,8 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
                classics_transport=None,
                kosync_transport=None,
                kosync_resolver=None,
-               kosync_every: float | None = None):
+               kosync_every: float | None = None,
+               star_count: "StarCount | None" = None):
     """`stages_factory`, `move_stages_factory` and `clock` are test seams for
     book processing; `codex_refresh_factory` for deleting a book (the cached
     codex rebuild, lore.book_delete).
@@ -475,6 +477,9 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
     sync servers only. `kosync_transport` and `kosync_resolver` are test
     seams (the HTTP transport, the DNS lookup); `kosync_every` how often
     local mode's `lore ui` syncs in the background (multi mode: `lore worker`).
+
+    `star_count` is the repository's star count the hosted public pages show
+    (lore.web.stars); self-host and local mode never ask GitHub.
     """
     from lore.selfhost import allowed_hosts_from_env, selfhost_enabled
     selfhost = selfhost_enabled() if selfhost is None else selfhost
@@ -496,6 +501,11 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
         master = master_keys or MasterKeys.from_env()  # or no start
         key_service = KeyService(central_sessions, master, key_checker, clock=auth_ctx.now,
                                  server_default=selfhost)
+    if multi and not selfhost:  # the hosted public pages' top bar
+        from lore.web.stars import StarCount
+        star_count = star_count or StarCount()
+    else:
+        star_count = None
     # Multi mode serves the hosted MCP endpoint (/mcp, lore.mcp.hosted) beside
     # the API; its SDK session manager lives for the app's lifetime.
     hosted_mcp: list = [None]
@@ -1886,8 +1896,8 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
     def _spa_page(public: Request | None = None) -> HTMLResponse:
         """The web app's one HTML page, marked as multi-user so the script
         knows which page to draw for the address (see web/src/routing.ts).
-        `public` (the request for /, /privacy or /terms) gives the page its
-        own title and link-preview tags, and marks a signed-in visitor."""
+        `public` (the request for a public page) gives it its own title and
+        link-preview tags, and marks a signed-in visitor and the star count."""
         index = STATIC / "index.html"
         if not index.exists():
             return HTMLResponse(_NOT_BUILT)
@@ -1901,7 +1911,8 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
             signed_in = session_user(public) is not None
             blog = public_pages.blog_index(STATIC)
             html = public_pages.with_head(html, path, auth_ctx.settings.origin,
-                                          signed_in=signed_in, blog=blog)
+                                          signed_in=signed_in, blog=blog,
+                                          stars=star_count.get() if star_count else None)
             if not signed_in:  # pre-rendered signed out; a signed-in page draws itself
                 html = public_pages.with_prerender(html, path, STATIC, blog)
         # The security headers (CSP and the rest) are added to every
@@ -1942,6 +1953,8 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
         @api.get("/terms", include_in_schema=False)
         @api.get("/blog", include_in_schema=False)
         @api.get("/faq", include_in_schema=False)
+        @api.get("/guide", include_in_schema=False)
+        @api.get("/self-hosting", include_in_schema=False)
         @api.get("/blog/{slug}", include_in_schema=False)
         @api.get("/sitemap.xml", include_in_schema=False)
         @api.get("/llms.txt", include_in_schema=False)
@@ -1982,6 +1995,8 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
 
             @api.get("/privacy", include_in_schema=False)
             @api.get("/terms", include_in_schema=False)
+            @api.get("/guide", include_in_schema=False)
+            @api.get("/self-hosting", include_in_schema=False)
             def legal_page(request: Request):
                 return _spa_page(public=request)
 

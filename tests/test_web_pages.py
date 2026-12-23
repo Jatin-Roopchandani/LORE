@@ -103,10 +103,11 @@ def test_local_mode_serves_the_app_at_the_root_as_before(tmp_path, static, monke
 # --- the public pages' head: title, description, Open Graph (release step 7) ---
 
 SIGNED_IN = '<meta name="lore-signed-in" content="1">'
-TITLES = {"/": "LORE · Ask your books", "/privacy": "Privacy · LORE", "/terms": "Terms · LORE"}
+TITLES = {"/": "LORE — Read the book. See the story.", "/privacy": "Privacy · LORE", "/terms": "Terms · LORE",
+          "/guide": "User guide · LORE", "/self-hosting": "Self-hosting · LORE"}
 
 
-@pytest.mark.parametrize("path", ["/", "/privacy", "/terms"])
+@pytest.mark.parametrize("path", sorted(TITLES))
 def test_the_public_pages_carry_their_title_description_and_open_graph_tags(env, path):
     _, _, anon, *_ = env
     html = anon.get(path).text
@@ -127,14 +128,14 @@ def test_the_public_pages_carry_their_title_description_and_open_graph_tags(env,
     assert f'<link rel="canonical" href="{BASE_URL}{path}">' in html
 
 
-def test_the_homepage_description_is_the_pitch(env):
+def test_the_homepage_description_is_its_own_line(env):
     _, _, anon, *_ = env
     html = anon.get("/").text
-    assert ('<meta name="description" content="Ask about the books you own. LORE answers from the text, '
-            'cites every sentence, and lights up the people and links behind the answer.">') in html
+    assert ('<meta name="description" content="An open-source ebook reader that maps who’s who, with the '
+            'line that proves it.">') in html
 
 
-@pytest.mark.parametrize("path", ["/", "/privacy", "/terms"])
+@pytest.mark.parametrize("path", sorted(TITLES))
 def test_a_signed_in_visitor_is_marked_so_the_page_offers_to_open_lore(env, path):
     app, sessions, anon, *_ = env
     assert SIGNED_IN not in anon.get(path).text
@@ -178,7 +179,7 @@ def test_the_sitemap_lists_the_public_pages(env):
     _, _, anon, *_ = env
     r = anon.get("/sitemap.xml")
     assert r.status_code == 200 and "xml" in r.headers["content-type"]
-    for path in ("/", "/privacy", "/terms"):
+    for path in TITLES:
         assert f"<loc>{BASE_URL}{path}</loc>" in r.text
     assert "/app" not in r.text and "/signin" not in r.text
 
@@ -198,7 +199,8 @@ def prerender(static, name="home", body="<main><h1>Every story is a web.</h1></m
     (static / "prerender" / f"{name}.head.html").write_text(head)
 
 
-@pytest.mark.parametrize("path,name", [("/", "home"), ("/privacy", "privacy"), ("/terms", "terms")])
+@pytest.mark.parametrize("path,name", [("/", "home"), ("/privacy", "privacy"), ("/terms", "terms"),
+                                       ("/guide", "guide"), ("/self-hosting", "self-hosting")])
 def test_a_signed_out_visitor_gets_the_pre_rendered_page_and_its_stylesheet(env, static, path, name):
     _, _, anon, *_ = env
     prerender(static, name)
