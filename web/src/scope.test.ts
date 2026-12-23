@@ -1,3 +1,4 @@
+import { SCOPE } from "./messages";
 import { scopeChip, scopeGroups } from "./scope";
 import type { Book, PositionBook, ReadingPositionData, World } from "./types";
 
@@ -67,4 +68,9 @@ test("books that are not set up are counted as such, not as no books", () => {
   const books = [{ ...book("m", "Monte Cristo"), status: "chunked" }];
   expect(chip("1", [], { books }).full).toContain("Nothing set up yet");
   expect(chip("1", [], { books: [] }).full).toContain("No books");
+});
+
+test("a book being read with no spoiler limit says so: it only counts as finished", () => {
+  const book = pb("e", "E", "finished");
+  expect(chip("2", [list(WORLDS[1], [book])], { focused: book }).full).toContain(SCOPE.limitOff);
 });

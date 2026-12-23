@@ -132,7 +132,7 @@ function NotReadyYet({ books }: { books: LibraryBook[] }) {
     <div className="offer offer-chat" role="note" aria-label={PROCESSING.noteLabel}>
       {books.map((b) => {
         const left = b.job?.state === "running" && b.job.plan ? LIBRARY.left(b.job.plan.seconds_left, b.job.plan.unknown_left) : null;
-        return <p key={b.id}><em>{b.title}</em> {processingLine(asProcessing(b), now)}{left && ` ${PROCESSING.timeLeft(left)}`}</p>;
+        return <p key={b.id}><em>{b.title}</em> {processingLine(asProcessing(b), now, left)}</p>;
       })}
       <p>{PROCESSING.askAgain(books.length)}</p>
     </div>

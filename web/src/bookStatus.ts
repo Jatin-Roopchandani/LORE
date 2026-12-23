@@ -82,10 +82,11 @@ export const asProcessing = (b: LibraryBook): ProcessingBook => ({
   book_id: b.id, title: b.title, stage: b.job?.stage ?? null, done: b.job?.done ?? null, total: b.job?.total ?? null,
   state: b.processing ? "running" : b.job?.state ?? "not_started", resumable_at: b.job?.resumable_at ?? null });
 
-/** What the chat says of one book an empty answer could not search: the text after its title. */
-export function processingLine(b: ProcessingBook, now: number): string {
+/** What the chat says of one book an empty answer could not search: the text after its title. `left`: how long a
+ *  running one still needs, when that is known. */
+export function processingLine(b: ProcessingBook, now: number, left: string | null = null): string {
   if (b.state === "not_started") return PROCESSING.notStarted;
-  return `${PROCESSING.stillBeing(progress(b.stage, b.done, b.total))} ${when(b, now)}`;
+  return `${PROCESSING.stillBeing(progress(b.stage, b.done, b.total))} ${b.state === "running" && left ? PROCESSING.timeLeft(left) : when(b, now)}`;
 }
 
 /** The ask box's count for a book: "969/1,051", or null with nothing counted yet. */

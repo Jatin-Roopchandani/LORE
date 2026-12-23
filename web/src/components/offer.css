@@ -26,7 +26,7 @@ button.book-chip:hover{color:var(--ink);border-color:var(--muted)}
 .setting-up p{margin:0}
 .setting-up-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .setting-up-head strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.setting-up-explore{width:min(460px,calc(100% - 32px));margin:auto;padding:18px 20px;gap:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.setting-up-explore{width:min(460px,calc(100% - 32px));margin:32px auto;padding:18px 20px;gap:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
 
 .note-slot{flex:none;display:flex;flex-direction:column;align-items:center}
 .note-slot:empty{display:none}

@@ -194,7 +194,9 @@ function ReadingApp() {
   const { offer, settingUp } = useMemo((): { offer: OfferBook | null; settingUp: LibraryBook[] } => {
     const scope = scopeGroups(books, worlds ?? [], world).flatMap((g) => g.books).filter((b) => !hiddenBooks.has(b.id));
     if (scope.length && !scope.some((b) => b.status === "graphed")) {
-      const unstarted = scope.filter((b) => (bookStatus?.books ?? []).every((s) => s.id !== b.id || isUnstarted(s)));
+      // Not known yet whether any of them is being set up.
+      if (!bookStatus) return { offer: null, settingUp: [] };
+      const unstarted = scope.filter((b) => bookStatus.books.every((s) => s.id !== b.id || isUnstarted(s)));
       const reading = readBook ?? loadLastBook();
       const mine = unstarted.find((x) => x.id === reading);
       const first = (b: LibraryBook) => (b.id === reading ? 0 : 1);

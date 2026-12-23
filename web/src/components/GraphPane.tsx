@@ -273,6 +273,8 @@ export function GraphPane({ state, hiddenBooks, hoverChunks, noBooks, books = []
               {openBook && <button className="tbtn primary" type="button" onClick={() => openBook({ bookId: unstarted[0].id })}>{UNSTARTED.start}</button>}
             </p>)
           : showHint ? <p className="hint" style={{ padding: 16 }}>{UI.overviewHint}</p>
+          // Still loading: the drawing (three WebGL contexts) starts once there is something to draw.
+          : overview === undefined && mode === "library" && view.nodes.length === 0 ? null
           : <GraphCanvas view={drawn} positions={pos} onNodeClick={(id) => openEntity(id, false)} onEdgeClick={openEdge}
             pinned={pinned} fitRequest={fitRequest} focusId={focus.id} focusRequest={focus.n} />}
         {(panel || connection) && (
