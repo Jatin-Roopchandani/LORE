@@ -45,7 +45,7 @@ Google won't let the sign-in app be published for `jrvn.site` until the same Goo
    - **User type:** External.
    - **App name:** `LORE`.
    - **User support email:** your email.
-   - **App logo:** optional. A logo needs Google to verify your brand; you can skip it for the beta.
+   - **App logo:** optional. A logo needs Google to verify your brand; you can skip it at first.
    - **App domain:**
      - Home page: `https://lore.jrvn.site`
      - Privacy policy: `https://lore.jrvn.site/privacy`
@@ -131,11 +131,11 @@ Then:
 3. Go through the whole flow:
    1. the homepage;
    2. Sign in with Google;
-   3. you're the admin, so you need no invite;
+   3. you're the admin;
    4. add your AI key;
    5. upload a book;
    6. ask a question.
-4. Then test a new user: from `/admin`, approve a waitlist entry (or make an invite), sign in as that second account, and check that you can't see each other's libraries.
+4. Then test a new user: sign in with a second account (on an invite-only server, make it an invite in `/admin` first), and check that you can't see each other's libraries.
 
 ## 6. The full production `.env`
 
@@ -157,7 +157,7 @@ LORE_RESEND_API_KEY=…
 LORE_MAIL_FROM=LORE <login@jrvn.site>
 # limits (defaults shown): LORE_UPLOADS_PER_DAY=10  LORE_UPLOADS_PER_HOUR=30  LORE_MAX_BOOKS=30
 ```
-`LORE_INVITE_ONLY` defaults to on in multi mode. Keep it on for the beta. Step 6 adds rate-limit variables; its report lists them.
+Sign-up is open by default: anyone who proves an email address (Google, GitHub or the mailed link) gets an account. `LORE_INVITE_ONLY=1` lets in only the people you invite, or approve from the waitlist, in `/admin`. (Self-host mode is separate: the admin adds people.) Check that your mail plan's daily sending limit suits open sign-up. The limits are listed in `deploy/.env.example`.
 
 ## 7. Connecting Claude to LORE (MCP)
 

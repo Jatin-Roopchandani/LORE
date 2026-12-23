@@ -1348,8 +1348,8 @@ export const BLOG = {
 export interface LegalSection { h: string; body: (string | string[])[] }
 export const LEGAL = {
   updatedLabel: "Last updated",
-  updated: "5 November 2026",
-  // TODO(user): confirm this address exists and is read before the beta opens.
+  updated: "23 December 2026",
+  // TODO(user): confirm this address exists and is read.
   contact: "privacy@jrvn.site",
   privacy: {
     title: "Privacy",
@@ -1365,12 +1365,12 @@ export const LEGAL = {
         "Reports you send with “Report this answer”, and your note.",
         "Usage counts: how many AI requests you make each day.",
         "Your AI key, encrypted. After you add it, LORE only ever shows its last four characters.",
-        "Waitlist requests: your email and, if you tell us, what you’re reading.",
+        "If you asked us for an invite: your email and, if you told us, what you were reading.",
       ]] },
       { h: "Where it goes", body: [
         "Your books and questions go to your own AI provider, under your own key: Gemini (Google), Claude (Anthropic) or OpenAI, whichever you connect. To build a book’s graph, LORE sends the book’s text; when you ask, it sends your question and the passages it found. Your provider’s terms cover what it receives: on Gemini’s free tier, for example, Google may use it to improve its products.",
         "The search index (the embeddings) is made on our own server, not by an outside service.",
-        "Sign-in and invite emails are sent through Resend, an email delivery service, which receives your email address to deliver them. If you sign in with Google or GitHub, they tell us your email address and name.",
+        "Sign-in and other account emails are sent through Resend, an email delivery service, which receives your email address to deliver them. If you sign in with Google or GitHub, they tell us your email address and name.",
         "Our server keeps logs of requests, including your IP address, to keep LORE running and safe.",
         "Nothing is sold or shared. There are no ads and no third-party analytics.",
       ] },
@@ -1382,18 +1382,18 @@ export const LEGAL = {
         "Traces are deleted after 30 days.",
         "You can remove your AI key at any time from the account menu.",
         "Deleting a chat hides it at once and deletes its traces. Its text is removed for good when your history needs the room, or when you delete your account.",
-        "“Delete my account”, in the account menu, removes everything: your library and books, chats, traces, reports, usage counts, your key and your sign-ins. A waitlist request under your email is anonymised.",
+        "“Delete my account”, in the account menu, removes everything: your library and books, chats, traces, reports, usage counts, your key and your sign-ins. An invite request under your email is anonymised.",
       ] },
-      { h: "Contact", body: ["Questions about your data, or a request to see or delete it: write to privacy@jrvn.site."] },
+      { h: "Contact", body: ["LORE is provided by Jatin Roopchandani. Questions about your data, or a request to see or delete it: write to privacy@jrvn.site."] },
     ] as LegalSection[],
   },
   terms: {
     title: "Terms",
     docTitle: "Terms · LORE",
-    lede: "The few rules of LORE’s beta, in plain English.",
+    lede: "The few rules of using LORE, in plain English.",
     sections: [
-      { h: "The beta", body: [
-        "LORE is in a private, invite-only beta. It is provided as is: it may have bugs or get things wrong, and it may change or stop at any time.",
+      { h: "The service", body: [
+        "LORE is provided as is: it may have bugs or get things wrong, and it may change or stop at any time.",
         "Answers are written by an AI model from your books. LORE cites the passages behind every sentence, so check anything that matters against them.",
         "If these terms change, the date at the top changes too.",
       ] },
@@ -1409,9 +1409,9 @@ export const LEGAL = {
       { h: "Accounts", body: [
         "We can disable an account that misuses the service. You can delete yours at any time with “Delete my account”.",
       ] },
-      // TODO(user): who provides LORE (name or company), the governing law and where disputes are heard.
+      // TODO(user): the governing law and where disputes are heard.
       { h: "The legal details", body: [
-        "Who provides LORE, and the law that governs these terms, will be set out here before invitations go out. Questions meanwhile: privacy@jrvn.site.",
+        "LORE is provided by Jatin Roopchandani. The law that governs these terms will be set out here. Questions meanwhile: privacy@jrvn.site.",
       ] },
     ] as LegalSection[],
   },

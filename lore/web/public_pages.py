@@ -27,7 +27,7 @@ PAGES: dict[str, tuple[str, str]] = {
     "/privacy": ("Privacy · LORE",
                  "What LORE stores, where it goes, and how to delete it: in plain English."),
     "/terms": ("Terms · LORE",
-               "The few rules of LORE's private beta: in plain English."),
+               "The few rules of using LORE: in plain English."),
 }
 # Keep in step with web/src/messages.ts (BLOG).
 BLOG_TITLE = "Blog · LORE"
@@ -259,12 +259,12 @@ checks each one against that passage and cuts what the book doesn't say.
   works, deep cited analyses with LORE's reading and the other side.
 - Bring your own AI key (Gemini, Claude or OpenAI); each reader's library is private.
 - An MCP server, so the library can be searched from Claude.
-- Open source. The hosted version is in an invite-only beta.
+- Open source. Sign-up for the hosted version is open.
 
 ## Links
 
 - [Homepage]({origin}/): what LORE does and how it answers, with a worked example
-- [Request an invite]({origin}/#beta)
+- [Sign in or sign up]({origin}/signin)
 - [Source code on GitHub]({GITHUB})
 - [Privacy]({origin}/privacy)
 - [Terms]({origin}/terms)
