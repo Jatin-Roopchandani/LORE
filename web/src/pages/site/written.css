@@ -24,11 +24,11 @@
 .h-lede{font-size:clamp(17px,1.35vw,21px);color:var(--night-muted);max-width:42ch;margin:0 0 30px}
 
 /* ---- the night band, then the column ---- */
-.h-legal-head{padding-top:calc(var(--nav-h) + clamp(32px,7vh,72px));padding-bottom:clamp(28px,5vh,48px)}
-.lh .h-legal-head h1{font-size:clamp(36px,4.4vw,60px);margin-bottom:14px}
-.h-legal-head .h-lede{margin:0 0 14px;max-width:56ch}
-.h-updated{font:500 12px/1 var(--f-mono);color:var(--night-muted);margin:0}
-.h-legal{padding-block:clamp(32px,6vh,64px);max-width:calc(72ch + 2 * var(--gutter))}
+.h-legal-head{padding-top:calc(var(--nav-h) + clamp(18px,3vh,30px));padding-bottom:clamp(16px,2.6vh,26px)}
+.lh .h-legal-head h1{font-size:clamp(26px,2.3vw,36px);line-height:1.15;margin-bottom:6px}
+.h-legal-head .h-lede{font-size:16px;margin:0;max-width:90ch}
+.h-updated{font:500 12px/1 var(--f-mono);color:var(--night-muted);margin:10px 0 0}
+.h-legal{padding-block:clamp(28px,4.5vh,48px);max-width:calc(72ch + 2 * var(--gutter))}
 .h-legal section + section{margin-top:clamp(28px,4vh,40px)}
 .h-legal h2{font:700 clamp(20px,1.8vw,24px)/1.25 var(--f-ui);margin:0 0 10px}
 .h-legal p,.h-legal li{font:17px/1.65 var(--f-book)}
