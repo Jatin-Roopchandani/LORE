@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { BLOG, HOME } from "../../messages";
+import { BLOG, SITE } from "../../messages";
 import { pageFor } from "../../routing";
 import Blog from "./Blog";
 import { FAQ, POSTS, faqFrom, longDate, parse, postsFrom } from "./content";
@@ -35,7 +35,7 @@ test("dates read the same everywhere", () => {
 test("the real posts and FAQ are complete, and every link to this site points at a page that exists", () => {
   expect(POSTS.length).toBeGreaterThanOrEqual(3);
   expect(FAQ.items.length).toBeGreaterThanOrEqual(8);
-  const pages = new Set(["/", "/#beta", "/privacy", "/terms", "/blog", "/faq", ...POSTS.map((p) => `/blog/${p.slug}`)]);
+  const pages = new Set(["/", "/#beta", "/signin", "/privacy", "/terms", "/blog", "/faq", ...POSTS.map((p) => `/blog/${p.slug}`)]);
   for (const p of POSTS) {
     expect(p.slug).toMatch(/^[a-z0-9-]+$/);
     expect(p.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -82,5 +82,5 @@ test("the footer links the blog and the FAQ, on every written page", () => {
   const footer = screen.getByRole("contentinfo");
   expect(footer.querySelector('a[href="/blog"]')).toHaveTextContent(BLOG.footerBlog);
   expect(footer.querySelector('a[href="/faq"]')).toHaveTextContent(BLOG.footerFaq);
-  expect(footer.querySelector('a[href="/signin"]')).toHaveTextContent(HOME.signIn);
+  expect(footer.querySelector('a[href="/guide"]')).toHaveTextContent(SITE.guide);
 });

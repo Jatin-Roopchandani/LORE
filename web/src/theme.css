@@ -893,8 +893,9 @@ a.tbtn.primary{color:var(--panel)}
   .menu.scope-menu{position:fixed;top:64px;left:10px;right:10px;bottom:auto;width:auto;max-height:calc(100dvh - 76px);box-shadow:0 12px 40px rgb(0 0 0 / .35)}
     .legend{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .legend span,.legend .wlegend{flex:none}
-  /* 44px targets (inline citations and chips get an invisible larger hit area instead) */
-  button:not(.cite):not(.linkbtn):not(.sent):not(.page-zone):not(.sel-pop button),select,summary,
+  /* 44px targets (inline citations and chips get an invisible larger hit area instead). The public pages (.lp) size
+     their own: a name in their running text is a button too. */
+  button:not(.cite):not(.linkbtn):not(.sent):not(.page-zone):not(.sel-pop button):not(:where(.lp button)),select,summary,
   input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]){min-height:44px}
   .tbtn.icon,  .cite{position:relative}
   .cite::after{content:"";position:absolute;inset:-12px -4px}

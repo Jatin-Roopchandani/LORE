@@ -1,0 +1,44 @@
+/* The public pages' shared frame: top bar, button and footer. The homepage (home/home.css) and the written pages
+   (written.css) both sit under .lp. */
+.lp{--night:#0B1117;--star:#78AEEA;--spark:#EBAA3C;--g:clamp(20px,5vw,88px);--nav-h:clamp(72px,10.4vh,96px);
+  --ui:"Public Sans",system-ui,sans-serif;--book:"Newsreader Variable","Newsreader",Georgia,serif;--mono:"JetBrains Mono",ui-monospace,monospace;
+  overflow-x:clip}
+/* The reading app's theme.css (always loaded) sets the document to the window's height, and on phones hides its
+   sideways overflow: these pages scroll the window, with sticky parts. */
+html:has(.lp),html:has(.lp) body,html:has(.lp) #root{height:auto;overflow:visible}
+html:has(.lp){scroll-behavior:smooth}
+/* The written pages keep the bar on screen: an #anchor lands below it. */
+html:has(.lh){scroll-padding-top:calc(clamp(72px,10.4vh,96px) + 12px)}
+html:has(.lp) body{background:var(--night,#0B1117)}
+.lp *{box-sizing:border-box}
+
+.lp .lp-bar{flex:none;position:relative;z-index:30;display:flex;align-items:center;gap:clamp(16px,2.4vw,40px);padding:0 var(--g);
+  height:var(--nav-h);font:16px/1.55 var(--ui);color:#E3E9EF;background:linear-gradient(var(--night) 55%,transparent)}
+.lp :focus-visible{outline:2px solid var(--star);outline-offset:3px;border-radius:4px}
+.lp .lp-lock{margin-right:auto;display:flex}
+.lp .lp-lock>svg{height:clamp(50px,7.2vh,66px);width:auto}
+.lp .lp-gh{display:flex;align-items:center;min-height:44px;color:#E3E9EF;text-decoration:none;font-size:clamp(16px,2.1vh,18px);font-weight:500}
+.lp .lp-gh>svg:first-child{width:clamp(26px,3.6vh,32px);height:auto}
+.lp .lp-star{width:20px;height:20px;margin:0 6px 0 14px;color:var(--spark)}
+.lp .lp-gh b{font-weight:600}
+.lp .lp-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border-radius:10px;
+  border:1px solid #26323D;background:#111922;color:#E3E9EF;font:600 15px/1.55 var(--ui);text-decoration:none;white-space:nowrap}
+.lp .lp-btn:hover{border-color:var(--star)}
+.lp .lp-btn.is-primary{background:var(--star);border-color:var(--star);color:var(--night)}
+.lp .lp-bar .lp-btn{min-height:clamp(46px,6vh,54px);padding:0 clamp(20px,1.7vw,30px);font-size:clamp(16px,2.1vh,18px);border-radius:12px}
+
+.lp .lp-foot{display:flex;gap:22px;flex-wrap:wrap;align-items:center;padding:28px var(--g) 40px;border-top:1px solid #26323D;
+  background:var(--night);color:#9AA7B4;font:14px/1.55 var(--ui)}
+.lp .lp-foot>span{margin-right:auto}
+.lp .lp-foot nav{display:flex;flex-wrap:wrap;gap:6px 24px}
+.lp .lp-foot a{color:#C9D4DF;min-height:36px;display:inline-flex;align-items:center}
+
+@media (max-width:900px){
+  .lp{--nav-h:68px}
+  html:has(.lh){scroll-padding-top:80px}
+  .lp .lp-gh,.lp .lp-wide{display:none}
+  .lp .lp-bar{gap:14px}
+  .lp .lp-lock>svg{height:44px}
+  .lp .lp-bar .lp-btn{min-height:44px;padding:0 18px;font-size:16px}
+}
+@media (prefers-reduced-motion:reduce){html:has(.lp){scroll-behavior:auto}.lp *,.lp *::before,.lp *::after{transition:none!important;animation:none!important}}

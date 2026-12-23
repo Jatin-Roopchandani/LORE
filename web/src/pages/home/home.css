@@ -1,0 +1,93 @@
+/* The homepage around the book: the night scene it is pinned in, the real app, the last call. Everything sits under
+   .hp with its own hp- classes (the app's theme.css is always loaded); the top bar, button and footer are
+   site/chrome.css, the book itself is book.css. */
+.hp{--paper:#FBF8F0;--ink:#17212B;--muted:#54616E;--accent:#1E5AA0;--soft:#DCE7F4;--glow:#B97808;--gsoft:#F6E7C8;
+  --place:#2F8A6B;--old:#6F6553;--rule:#DDD4C0;--hand:"Caveat",cursive;
+  background:var(--paper);color:var(--ink);font:16px/1.55 var(--ui);-webkit-font-smoothing:antialiased}
+.hp h1,.hp h2,.hp p{margin:0}
+.hp-sr{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.hp button{cursor:pointer}
+
+/* ---- the pinned book: a runway of scroll under a view that holds still ---- */
+.hp .hp-scene{height:520svh;background:var(--night)}
+.hp .hp-stick{position:sticky;top:0;height:100svh;min-height:560px;display:flex;flex-direction:column;overflow:hidden;
+  background:radial-gradient(ellipse 62% 58% at 50% 52%,rgb(235 170 60/.19),rgb(120 174 234/.08) 55%,transparent 76%),linear-gradient(#0B1420,#0E1A2B 60%,#0B1117)}
+.hp .hp-sky{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;will-change:transform}
+
+/* ---- below the book: the real app ---- */
+.hp .hp-plain{background:var(--night);color:#E3E9EF;padding:clamp(48px,7vw,96px) var(--g) 0;overflow:hidden;
+  background-image:radial-gradient(1.5px 1.5px at 20px 30px,rgb(120 174 234/.55),transparent 60%),radial-gradient(1px 1px at 130px 110px,rgb(235 170 60/.5),transparent 60%),radial-gradient(1px 1px at 210px 60px,rgb(195 216 242/.4),transparent 60%);background-size:240px 190px,310px 260px,190px 230px}
+.hp .hp-realh{max-width:1240px;margin:0 auto clamp(20px,3vw,36px);font:500 clamp(28px,3vw,44px)/1.1 var(--book);text-align:center}
+.hp .hp-feat{max-width:1240px;margin:0 auto clamp(72px,10vw,140px);display:grid;gap:clamp(28px,4vw,64px);align-items:center}
+.hp .hp-say h2{font:500 clamp(32px,3.6vw,54px)/1.06 var(--book);margin:0 0 14px;text-wrap:balance}
+.hp .hp-say p{font:clamp(17px,1.35vw,20px)/1.6 var(--book);color:#B7C3CF;max-width:36em}
+.hp .hp-say p b{color:#fff;font-weight:600}
+.hp .hp-pick{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:inherit;text-wrap:balance}
+.hp .hp-sheet{position:relative;margin:0;background:var(--paper);padding:clamp(8px,1vw,14px);border-radius:14px;box-shadow:0 40px 70px -40px #000,0 0 0 1px rgb(120 174 234/.18)}
+.hp .hp-sheet img{display:block;width:100%;height:auto;border-radius:8px}
+.hp .hp-hn{position:absolute;font:700 clamp(22px,2vw,30px)/1 var(--hand);color:var(--ink);background:#F8E58E;padding:12px 16px;transform:rotate(-5deg);box-shadow:0 14px 24px -14px #000}
+.hp .hp-feat.is-line{grid-template-columns:minmax(0,4fr) minmax(0,6fr)}
+.hp .is-line .hp-sheet{transform:rotate(1.2deg)}
+.hp .is-line .hp-hn{left:-70px;bottom:-40px}
+.hp .hp-feat.is-graph{grid-template-columns:1fr;text-align:center}
+.hp .is-graph .hp-say p{margin:0 auto}
+.hp .is-graph .hp-sheet{max-width:1080px;width:100%;justify-self:center}
+.hp .is-graph .hp-hn{right:-96px;top:-66px;transform:rotate(6deg);text-align:left}
+.hp .hp-feat.is-limit{grid-template-columns:minmax(0,4fr) minmax(0,5fr);max-width:1040px}
+.hp .is-limit .hp-sheet{order:-1;transform:rotate(-1.6deg);max-width:420px;width:100%;justify-self:center}
+.hp .is-limit .hp-hn{right:-92px;top:-56px;transform:rotate(7deg)}
+
+/* ---- the last call ---- */
+.hp .hp-after{padding:clamp(56px,8vw,100px) var(--g);text-align:center;background:var(--night);color:#E3E9EF;position:relative}
+.hp .hp-after h2{font:500 clamp(34px,4.6vw,66px)/1.05 var(--book);margin-bottom:10px}
+.hp .hp-after p{color:#9AA7B4;margin-bottom:26px}
+.hp .hp-ctas{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+
+/* ---- wide screens: the real app as one compact frame, each section a screenful ---- */
+@media (min-width:901px){
+  .hp .hp-plain{padding:0}
+  .hp .hp-real{min-height:100svh;max-width:1640px;margin:0 auto;padding:24px var(--g);display:grid;
+    grid-template-columns:minmax(250px,330px) minmax(0,1fr);grid-template-rows:repeat(4,auto);align-content:center;column-gap:clamp(24px,2.6vw,44px);row-gap:10px}
+  .hp .hp-real .hp-realh{grid-column:1;grid-row:1;margin:0 0 8px;text-align:left;font-size:clamp(28px,2.6vw,42px)}
+  .hp .hp-real .hp-feat{display:contents}
+  .hp .hp-real .hp-say{grid-column:1;text-align:left;padding:8px 0 8px 16px;border-left:3px solid #2B3A4C;cursor:pointer}
+  .hp .hp-real .is-line .hp-say{grid-row:2}
+  .hp .hp-real .is-graph .hp-say{grid-row:3}
+  .hp .hp-real .is-limit .hp-say{grid-row:4}
+  .hp .hp-real .hp-say h2{font-size:clamp(20px,1.6vw,25px);line-height:1.15;margin:0 0 5px}
+  .hp .hp-real .hp-pick{min-height:28px}
+  .hp .hp-real .hp-say p{margin:0;font-size:clamp(15px,1.1vw,17px);line-height:1.45;color:#93A2B2}
+  .hp .hp-real .is-on .hp-say{border-color:var(--star)}
+  .hp .hp-real .is-on .hp-say p{color:#D2DBE4}
+  .hp .hp-real .hp-sheet{grid-column:2;grid-row:1/-1;order:0;align-self:center;justify-self:center;width:100%;max-width:calc((100svh - 108px)*1.71 + 16px);
+    margin:0;padding:8px;transform:none;background:#EBEFF2;visibility:hidden;opacity:0;transition:opacity .25s,visibility .25s}
+  .hp .hp-real .is-on .hp-sheet{visibility:visible;opacity:1}
+  .hp .hp-real .hp-sheet img{aspect-ratio:1046/612;object-fit:contain}
+  .hp .hp-real .hp-hn{left:auto;right:24px;top:auto;bottom:calc(100% - 4px);font-size:22px;padding:8px 14px;white-space:nowrap;transform:rotate(3deg)}
+  .hp .hp-real .hp-hn br{display:none}
+  .hp .lp-foot{height:106px;padding-block:0}
+  .hp .hp-after{min-height:calc(100svh - 106px);display:flex;flex-direction:column;align-items:center;justify-content:center}
+}
+/* Narrower desktops: give the screenshot the room, so the text in it stays readable. */
+@media (min-width:901px) and (max-width:1500px){
+  .hp .hp-real{padding-inline:28px;grid-template-columns:minmax(230px,21vw) minmax(0,1fr);column-gap:24px}
+}
+@media (max-width:900px){
+  .hp .hp-scene{height:auto}
+  .hp .hp-real .hp-feat{grid-template-columns:minmax(0,1fr);text-align:left}
+  .hp .is-graph .hp-say p{margin:0}
+  .hp .hp-real .hp-sheet{order:0;transform:none;width:100%;max-width:460px;justify-self:center;margin-bottom:96px}
+  .hp .hp-real .is-limit .hp-sheet{max-width:420px}
+  .hp .hp-real .hp-hn{top:calc(100% + 4px);right:-6px;left:auto;bottom:auto;display:block;width:max-content;margin:0}
+}
+
+/* Without a script: everything simply reads down the page. */
+@media (scripting:none){
+  .hp .hp-scene{height:auto}
+  .hp .hp-stick{position:static;height:auto;overflow:visible}
+  .hp .hp-sky{display:none}
+  .hp .hp-real{display:block;padding:48px var(--g)}
+  .hp .hp-real .hp-feat{display:grid;grid-template-columns:minmax(0,1fr);max-width:900px}
+  .hp .hp-real .hp-say{grid-area:auto;margin:0}
+  .hp .hp-real .hp-sheet{grid-area:auto;visibility:visible;opacity:1;justify-self:center;margin-bottom:40px}
+}

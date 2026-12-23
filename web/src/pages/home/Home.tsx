@@ -1,39 +1,46 @@
+import "@fontsource-variable/newsreader/opsz.css";
+import "@fontsource-variable/newsreader/opsz-italic.css";
+import "@fontsource/caveat/700.css";
 import "@fontsource/public-sans/700.css";
 import "@fontsource/jetbrains-mono/500.css";
+import "../site/chrome.css";
 import "./home.css";
-import { useEffect } from "react";
+import "./book.css";
+import { useEffect, useRef } from "react";
 import { HOME } from "../../messages";
-import { Beta } from "./Beta";
-import { Footer, Nav } from "./Chrome";
-import { Features } from "./Features";
-import { Hero } from "./Hero";
-import { HowScene } from "./HowScene";
-import { useReducedMotion } from "./scroll";
-import { goToForm, isSignedIn } from "./session";
+import { Footer } from "../site/Footer";
+import { isSignedIn } from "../site/session";
+import { TopBar } from "../site/TopBar";
+import { useHashScroll } from "../site/useHashScroll";
+import { Book } from "./Book";
+import { Closing } from "./Closing";
+import { mountHome } from "./engine/mount";
+import { useBrowserLayoutEffect } from "./useBrowserLayoutEffect";
+import { RealApp } from "./RealApp";
 
-// The public front door (multi mode's "/"), a port of docs/design/homepage.html. Loaded as its own chunk, so a
-// visitor never downloads the reading app or its graph library.
+// The public front door (multi mode's "/"): a book whose spreads turn as you scroll, then the real app. The markup
+// is static (pre-rendered for readers without a script); engine/ moves it. Loaded as its own chunk, so a visitor
+// never downloads the reading app or its graph library.
 export default function Home({ signedIn = isSignedIn() }: { signedIn?: boolean }) {
-  const reduced = useReducedMotion();
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => { document.title = HOME.title; }, []);
-  // Arriving from privacy or terms as /#how or /#beta: this page was drawn after the browser looked for the anchor.
-  useEffect(() => {
-    const id = window.location.hash.slice(1);
-    if (id === "beta") goToForm(true); // at once: the CSS smooth scroll would still be travelling
-    else if (id) document.getElementById(id)?.scrollIntoView?.({ behavior: "instant" });
-  }, []);
+  useBrowserLayoutEffect(() => mountHome(root.current!), []);
+  useHashScroll();
   return (
-    <div className="lh">
-      <Nav onHome signedIn={signedIn} />
+    <div className="lp hp" ref={root}>
       <main>
-        <div className="h-night" id="top">
-          <Hero signedIn={signedIn} reduced={reduced} />
-          <HowScene reduced={reduced} />
+        <div className="hp-scene" data-hp="scene">
+          <div className="hp-stick" data-hp="stick">
+            <canvas className="hp-sky" data-hp="sky" aria-hidden="true" />
+            <TopBar signedIn={signedIn} />
+            <Book signedIn={signedIn} />
+          </div>
         </div>
-        <Features reduced={reduced} />
-        <Beta />
+        <RealApp />
+        <Closing signedIn={signedIn} />
       </main>
-      <Footer signedIn={signedIn} />
+      <Footer />
+      <p className="hp-sr" aria-live="polite" data-hp="live" />
     </div>
   );
 }

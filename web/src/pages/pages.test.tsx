@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Router from "../Router";
-import { ADMIN, AUTH, HOME, LEGAL, EMAIL_SUGGEST } from "../messages";
+import { ADMIN, AUTH, LEGAL, EMAIL_SUGGEST, SITE } from "../messages";
 import { Admin } from "./Admin";
 import { SignIn } from "./SignIn";
 import { Waitlist } from "./Waitlist";
@@ -358,11 +358,10 @@ describe("Admin", () => {
 });
 
 describe("Router", () => {
-  test("multi mode draws the page for the address; the homepage links to sign in and the waitlist form", async () => {
+  test("multi mode draws the page for the address; the homepage links to sign in", async () => {
     render(<Router pathname="/" multi />);
-    const nav = await screen.findByRole("navigation", { name: HOME.navLabel });
-    expect(within(nav).getByRole("link", { name: HOME.signIn })).toHaveAttribute("href", "/signin");
-    expect(within(nav).getByRole("link", { name: HOME.requestInvite })).toHaveAttribute("href", "#beta");
+    const nav = await screen.findByRole("navigation", { name: SITE.navLabel });
+    expect(within(nav).getByRole("link", { name: SITE.start + SITE.startMore })).toHaveAttribute("href", "/signin");
   });
 
   test("privacy and terms exist", async () => {

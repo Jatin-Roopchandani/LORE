@@ -1,13 +1,18 @@
-// The server marks the public pages for a signed-in visitor (lore/web/public_pages.py), so the page offers
-// "Open LORE" from its first frame without asking /api/me (which a signed-out visitor would answer with a 401).
-// Signed out when pre-rendered (web/scripts/prerender.tsx: no document).
-export const isSignedIn = (doc: Document | undefined = typeof document === "undefined" ? undefined : document) =>
-  doc?.querySelector('meta[name="lore-signed-in"]')?.getAttribute("content") === "1";
+import { useEffect, useState } from "react";
+import { formatStars } from "./stars";
 
-// Scroll to the waitlist form and put the cursor in its email field.
-export function goToForm(reduced: boolean) {
-  const beta = document.getElementById("beta");
-  const email = document.getElementById("h-email") as HTMLInputElement | null;
-  beta?.scrollIntoView?.({ behavior: reduced ? "instant" : "smooth", block: "start" });
-  email?.focus({ preventScroll: true });
+// The server marks the public pages with <meta> tags (lore/web/public_pages.py): a signed-in visitor, and the
+// repository's star count.
+const meta = (name: string, doc: Document | undefined = typeof document === "undefined" ? undefined : document) =>
+  doc?.querySelector(`meta[name="${name}"]`)?.getAttribute("content");
+
+// So the page offers "Open LORE" from its first frame without asking /api/me (which a signed-out visitor would
+// answer with a 401). Signed out when pre-rendered (web/scripts/prerender.tsx: no document).
+export const isSignedIn = (doc?: Document) => meta("lore-signed-in", doc) === "1";
+
+// Read after mounting: the pre-rendered page holds the fallback, so hydration must start from it too.
+export function useStars(): string {
+  const [stars, setStars] = useState(() => formatStars(null));
+  useEffect(() => { setStars(formatStars(meta("lore-stars"))); }, []);
+  return stars;
 }
