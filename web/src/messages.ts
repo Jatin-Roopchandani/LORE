@@ -90,6 +90,8 @@ export const PROCESSING = {
   pausedKey: "It is paused until your AI provider\u2019s key is fixed in Settings.",
   failed: "Its processing stopped with an error: press Retry in the Library.",
   paused: "It is paused: press Continue in the Library.",
+  // In the answer's place while nothing in scope can answer: how long is left.
+  timeLeft: (left: string) => `About ${left.replace(/^~/, "")}.`,
   askAgain: (n: number) => (n === 1 ? "Ask again when it\u2019s ready." : "Ask again when they\u2019re ready."),
   // Under an answer the ready books gave: the unready ones were not searched.
   leftOut: "is still being processed, so this answer leaves it out.",
@@ -197,7 +199,7 @@ function duration(seconds: number | null): string {
 export const LIBRARY = {
   open: "Books", manage: "Manage library\u2026", title: "Library", close: "Close", loading: "Loading the library…", empty: "No books yet.",
   unreachable: "LORE isn't reachable. Check that `lore ui` is still running.",
-  ready: "Ready", paused: "Paused", failed: "Failed", unprocessed: "Not processed yet",
+  ready: "Ready", paused: "Paused", failed: "Failed", unprocessed: "Not processed yet", waitingToStart: "Waiting to start",
   stage: (stage: string) => STAGE_LABEL[stage] ?? stage,
   // A running job's stage and the provider it runs on: "Reading passages · Claude".
   stageOn: (stage: string, provider: string) => `${STAGE_LABEL[stage] ?? stage} · ${provider}`,
@@ -686,7 +688,9 @@ export function errorMessage(error: ApiError, ctx: { showInternals: boolean; res
     case "rate_limited":
       return { text: error.message || "Too many requests. Please wait a moment and try again.", retry: true };
     case "no_graph":
-      return { text: error.message || "There's no graph yet. Process a book first." };
+      // Also what a graph that exists but is locked or damaged answers: whoever runs the server sees why.
+      return { text: i && /could not be opened/i.test(error.message) ? error.message
+        : "There was nothing to answer from yet when you asked this. Ask again once your book has been processed.", retry: true };
     case "bad_request":
       return { text: error.message || "That question couldn't be sent. Questions are 1 to 2,000 characters." };
     case "key_required":
@@ -1881,12 +1885,14 @@ export const OFFER = {
   start: "Start",
   starting: "Starting\u2026",
   cancel: "Cancel",
-  // While it runs, under the reader's bar.
+  // While it runs, under the page: the progress in full, or folded to a chip.
   chip: (stage: string, percent: number | null) => `Setting up: ${stage}${percent != null ? ` ${percent}%` : ""}`,
   chipQueued: "Setting up: waiting to start",
   chipPaused: "Setting up is paused; it carries on by itself or from the Library.",
-  chipFailed: "Setting up failed. See the Library.",
-  fixKey: "Check key",
+  progressTitle: "Setting up",
+  progressLabel: (title: string) => `Setting up ${title}`,
+  fold: "Make smaller",
+  keepReading: "You can keep reading. LORE will tell you when the graph and chat are ready.",
   ready: (title: string) => `Ready: ask about ${title}`,
   readyAsk: "Ask",
   readyDismiss: "Dismiss",

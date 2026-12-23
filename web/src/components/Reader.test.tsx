@@ -38,6 +38,15 @@ const open = (props: Partial<React.ComponentProps<typeof Reader>> = {}) => {
 };
 
 describe("Reader", () => {
+  // The continuous text (Scroll); Pages is the default and has its own tests below.
+  beforeEach(() => localStorage.setItem("lore.reader.text", JSON.stringify({ mode: "scroll" })));
+
+  it("opens in Pages when the reader has chosen nothing, and keeps Scroll for one who chose it", () => {
+    expect(loadText().mode).toBe("scroll");
+    localStorage.clear();
+    expect(loadText().mode).toBe("pages");
+  });
+
   it("flows from one chapter into the next with inline chapter headings", async () => {
     open();
     expect(await screen.findByText("First block of 1.")).toBeInTheDocument();

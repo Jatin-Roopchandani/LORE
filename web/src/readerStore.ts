@@ -19,7 +19,7 @@ export const PLACE_KEY = "lore.reader.places";
 export const LAST_BOOK_KEY = "lore.reader.book";
 export const SIZE_MIN = 14;
 export const SIZE_MAX = 28;
-export const DEFAULT_TEXT: TextSettings = { size: 18, family: "serif", width: "medium", mode: "scroll", spread: false };
+export const DEFAULT_TEXT: TextSettings = { size: 18, family: "serif", width: "medium", mode: "pages", spread: false };
 
 const get = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
 const set = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* not saved */ } };
@@ -38,6 +38,11 @@ export const saveChatOpen = (open: boolean) => set(CHAT_KEY, open ? "1" : "0");
 export const loadReadChat = (): boolean => get(CHAT_READ_KEY) === "1";
 export const saveReadChat = (open: boolean) => set(CHAT_READ_KEY, open ? "1" : "0");
 
+/** Whether the progress of a book being set up shows in full under the page (or as a small chip). */
+export const PROGRESS_KEY = "lore.reader.progress";
+export const loadProgressOpen = (): boolean => get(PROGRESS_KEY) !== "0";
+export const saveProgressOpen = (open: boolean) => set(PROGRESS_KEY, open ? "1" : "0");
+
 export function loadText(): TextSettings {
   try {
     const raw = JSON.parse(get(TEXT_KEY) ?? "null");
@@ -47,7 +52,7 @@ export function loadText(): TextSettings {
       size: Number.isFinite(size) ? Math.min(SIZE_MAX, Math.max(SIZE_MIN, size)) : DEFAULT_TEXT.size,
       family: raw.family === "sans" ? "sans" : "serif",
       width: raw.width === "narrow" || raw.width === "wide" ? raw.width : "medium",
-      mode: raw.mode === "pages" ? "pages" : "scroll",
+      mode: raw.mode === "scroll" ? "scroll" : "pages",
       spread: raw.spread === true,
       ...(typeof raw.turnAnim === "boolean" ? { turnAnim: raw.turnAnim } : {}),
     };

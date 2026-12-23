@@ -244,3 +244,11 @@ def test_scrub_text_removes_paths_models_traces_and_keys():
     assert "the model" in friendly.scrub_text("gemini-2.5-flash is busy")
     assert friendly.scrub_text("at /srv/lore/data/x.db") == "at [path]"
     assert FAKE_KEY not in friendly.scrub_text("key " + FAKE_KEY)
+
+
+def test_a_missing_graph_never_names_the_command_line():
+    from lore.mcp.stores import _NOT_BUILT
+    from lore.web import friendly
+    out = friendly.public_error({"code": "no_graph", "message": _NOT_BUILT}, "r1")
+    assert out["code"] == "no_graph"
+    assert "lore " not in out["message"]

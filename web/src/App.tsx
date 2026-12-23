@@ -88,7 +88,7 @@ function ReadingApp() {
   // The Library is a page of its own (its address says so); Explore and Read are what the app returns to.
   const inLibrary = useIsLibrary();
   const chatOpen = mode === "read" ? readChat : exploreChat;
-  const { hidden: barHidden, setHidden: setBarHidden, reset: hideBar } = useChrome(mode === "read");
+  const { hidden: barHidden, setHidden: setBarHidden, reset: hideBar } = useChrome(mode === "read", shelfRead && !books.length);
   const nav = useNav();
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
   const [readBook, setReadBook] = useState<string | null>(null);
@@ -189,19 +189,23 @@ function ReadingApp() {
   }, [libraryChanged]);
   const started = useProcessingWatch(bookStatus, inLibrary, onReady);
   const onPage = useCallback(() => setReady((r) => r && (r.shown ? null : { ...r, shown: true })), []);
-  // What can't be answered about yet: when nothing in scope is set up, the reader's book; else the sample (which needs
-  // the reader's key to be asked about).
-  const offer = useMemo((): OfferBook | null => {
+  // What can't be answered about yet, when nothing in scope is ready: the books being set up (the reader's first), or
+  // the offer to set the reader's book up; else the sample (which needs the reader's key to be asked about).
+  const { offer, settingUp } = useMemo((): { offer: OfferBook | null; settingUp: LibraryBook[] } => {
     const scope = scopeGroups(books, worlds ?? [], world).flatMap((g) => g.books).filter((b) => !hiddenBooks.has(b.id));
     if (scope.length && !scope.some((b) => b.status === "graphed")) {
       const unstarted = scope.filter((b) => (bookStatus?.books ?? []).every((s) => s.id !== b.id || isUnstarted(s)));
       const reading = readBook ?? loadLastBook();
-      const b = unstarted.find((x) => x.id === reading) ?? unstarted[0];
-      return b ? offerBookOf(b) : null;
+      const mine = unstarted.find((x) => x.id === reading);
+      const first = (b: LibraryBook) => (b.id === reading ? 0 : 1);
+      const running = pending.filter((p) => scope.some((b) => b.id === p.id)).sort((a, b) => first(a) - first(b));
+      if (running.length && !mine) return { offer: null, settingUp: running };
+      const b = mine ?? unstarted[0];
+      return { offer: b ? offerBookOf(b) : null, settingUp: [] };
     }
     const sample = bookStatus?.books.find((s) => s.is_sample && books.some((b) => b.id === s.id));
-    return sample ? offerBookOf(sample) : null;
-  }, [books, bookStatus, readBook, worlds, world, hiddenBooks]);
+    return { offer: sample ? offerBookOf(sample) : null, settingUp: [] };
+  }, [books, bookStatus, pending, readBook, worlds, world, hiddenBooks]);
   // "What is this?": asked at once, with the passage as context.
   const whatIsThis = useCallback((s: ReadSelection) => {
     setChat(true);
@@ -249,10 +253,10 @@ function ReadingApp() {
       <StoryChaptersContext.Provider value={storyChapters}>
       <ReaderLinkContext.Provider value={openInReader}>
       <div className={`panes${mode === "read" ? " read" : ""}${chatOpen ? "" : " chat-closed"}`}>
-        <ChatPane history={{ items: ask.history, current: ask.current, world, worlds: worlds ?? [], onReplay: ask.replay, onDelete: ask.remove, onClear: ask.clearHistory, onNew: newQuestion }} attached={attached} onDetach={() => setAttached(null)} onClose={() => setChat(false)} ask={ask} limited={limited} pending={pending} showInternals={showInternals} resetsAt={resetsAt} onHoverChunks={setHoverChunks} overview={overview} offer={offer}
+        <ChatPane history={{ items: ask.history, current: ask.current, world, worlds: worlds ?? [], onReplay: ask.replay, onDelete: ask.remove, onClear: ask.clearHistory, onNew: newQuestion }} attached={attached} onDetach={() => setAttached(null)} onClose={() => setChat(false)} ask={ask} limited={limited} pending={pending} showInternals={showInternals} resetsAt={resetsAt} onHoverChunks={setHoverChunks} overview={overview} offer={offer} settingUp={settingUp}
           onSection={(index) => setReading((r) => (r.run === ask.run && r.index === index ? r : { run: ask.run, index }))} />
         <GraphPane key={ask.run} state={ask.state} hiddenBooks={hiddenBooks} hoverChunks={hoverChunks} noBooks={noBooks} books={books} overview={overview} world={world} positionVersion={positionVersion} onAsk={ask.ask}
-          section={reading.run === ask.run ? reading.index : null} offer={offer} />
+          section={reading.run === ask.run ? reading.index : null} offer={offer} settingUp={settingUp[0] ?? null} />
         {mode === "read" && <Reader books={books} worlds={worlds ?? []} target={readerTarget} onAsk={askAbout} onWhat={whatIsThis} onPositionChange={positionChanged} onChrome={setBarHidden} chromeHidden={barHidden} barSlot={barSlot} onBook={setReadBook}
           status={bookStatus} onShelfChange={libraryChanged} onPage={onPage} note={readyNote} />}
       </div>

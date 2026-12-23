@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { OFFER, LOCAL_MODEL, ONBOARD } from "../messages";
+import { LIBRARY, OFFER, LOCAL_MODEL, ONBOARD } from "../messages";
 import { DUE_PAGES, dismissOffer, offerDue, recordOpen, recordPage, resetOpened, SetUpContext, type OfferBook } from "../offer";
 import type { LibraryBook } from "../types";
 import { ProcessFlow } from "./ProcessFlow";
@@ -79,13 +79,37 @@ test("under the reader's bar: nothing at first, the card after enough turns, gon
   expect(screen.queryByText(OFFER.read)).toBeNull();
 });
 
-test("under the reader's bar a book being set up shows how far it is, and a refused key asks to check it", () => {
-  const job = { stage: "extract", state: "running" as const, done: 2, total: 4, stopped_reason: null, resumable_at: null,
-    can_continue: false, continue_reason: "" };
-  const { rerender } = render(<ReaderOffer book={{ ...unstarted, job }} page={0} />);
-  expect(screen.getByRole("status")).toHaveTextContent("50%");
-  rerender(<ReaderOffer book={{ ...unstarted, job: { ...job, state: "waiting_key" } }} page={0} />);
-  expect(screen.getByRole("status")).toHaveTextContent("Paused: check your AI key");
+const job = { stage: "extract", state: "running" as const, done: 14, total: 356, stopped_reason: null, resumable_at: null,
+  can_continue: false, continue_reason: "",
+  plan: { steps: [{ stage: "extract", state: "current" as const, done: 14, total: 356, seconds_left: 3000 }], step: 1, of: 6,
+    seconds_left: 3000, unknown_left: false } };
+
+test("under the page a book being set up shows its bar, step and time left; it folds to a chip and stays folded", async () => {
+  const { unmount } = render(<ReaderOffer book={{ ...unstarted, job }} page={0} />);
+  const box = screen.getByRole("region", { name: OFFER.progressLabel("Dracula") });
+  expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "14");
+  expect(box).toHaveTextContent(/Step 1 of 6 .* left/);
+  await userEvent.click(screen.getByRole("button", { name: OFFER.fold }));
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  unmount();
+  render(<ReaderOffer book={{ ...unstarted, job }} page={0} />);
+  await userEvent.click(screen.getByRole("button", { name: /4%/ }));
+  expect(screen.getByRole("progressbar")).toBeInTheDocument();
+});
+
+test("a book started and not picked up yet says it is waiting, never that it isn't processed", () => {
+  render(<ReaderOffer book={{ ...unstarted, processing: true }} page={0} />);
+  expect(screen.getByText(LIBRARY.waitingToStart)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: `${OFFER.process} Dracula` })).toBeNull();
+});
+
+test("one stopped for its key shows in full even when folded, and Continue opens the key's set-up", async () => {
+  localStorage.setItem("lore.reader.progress", "0");
+  const setUp = vi.fn();
+  render(<SetUpContext.Provider value={setUp}>
+    <ReaderOffer book={{ ...unstarted, job: { ...job, state: "waiting_key", can_continue: true } }} page={0} /></SetUpContext.Provider>);
+  await userEvent.click(screen.getByRole("button", { name: LIBRARY.action(LIBRARY.continue, "Dracula") }));
+  expect(setUp).toHaveBeenCalledWith(null);
 });
 
 // The flow: provider (when there is none), the estimate, Start.

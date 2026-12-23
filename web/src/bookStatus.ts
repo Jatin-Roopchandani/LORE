@@ -21,6 +21,14 @@ export function publishBookStatus(status: LibraryStatus): void {
   listeners.forEach((f) => f(status));
 }
 
+/** Reads the books' status and tells everyone who follows it. A hint only: a failed read changes nothing. */
+export async function refreshBookStatus(): Promise<void> {
+  try {
+    const r = await api.books();
+    if (r && !isError(r) && Array.isArray(r.books)) publishBookStatus(r);
+  } catch { /* the next read may work */ }
+}
+
 export function useBookStatus(refreshKey: string | number = 0): LibraryStatus | null {
   const [status, setStatus] = useState<LibraryStatus | null>(latest);
   useEffect(() => subscribeBookStatus(setStatus), []);
@@ -68,6 +76,11 @@ function when(b: ProcessingBook, now: number): string {
   if (b.state === "failed") return PROCESSING.failed;
   return PROCESSING.paused;
 }
+
+/** A book of the Library as an answer names it, for `processingLine`. */
+export const asProcessing = (b: LibraryBook): ProcessingBook => ({
+  book_id: b.id, title: b.title, stage: b.job?.stage ?? null, done: b.job?.done ?? null, total: b.job?.total ?? null,
+  state: b.processing ? "running" : b.job?.state ?? "not_started", resumable_at: b.job?.resumable_at ?? null });
 
 /** What the chat says of one book an empty answer could not search: the text after its title. */
 export function processingLine(b: ProcessingBook, now: number): string {
