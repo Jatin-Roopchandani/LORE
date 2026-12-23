@@ -38,6 +38,12 @@ def _block_remote_sockets(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_answer_floor(monkeypatch):
+    """A request for a sign-in link is padded to a fixed time; not in tests."""
+    monkeypatch.setattr("lore.auth.signin.MIN_ANSWER_SECONDS", 0)
+
+
+@pytest.fixture(autouse=True)
 def _prose_for_factual_answers(request, monkeypatch):
     """The writer's tests ask factual questions, so they run with prose for
     factual answers on (write.PROSE_FACTUAL, off by default since round 7).

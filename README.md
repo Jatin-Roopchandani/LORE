@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://lore.jrvn.site">Live beta</a> ·
+  <a href="https://lore.jrvn.site">Live site</a> ·
   <a href="docs/guide.md">User guide</a> ·
   <a href="docs/how-it-works.md">How it works</a> ·
   <a href="https://lore.jrvn.site/blog">Blog</a> ·
@@ -45,7 +45,7 @@ looks past your chapter.
 - **Explore the graph.** Click any character for a profile, a story timeline and their relationships, each with the passage behind it.
 - **Bring your own model.** Gemini (the free tier works), Claude or OpenAI for reading and writing; embeddings run locally on Ollama.
 - **Use it from Claude.** An MCP server lets claude.ai, Claude Desktop, Claude Code or any MCP client search your library and ask LORE questions.
-- **Private by design.** Self-host it on your own machine, or use the hosted beta where each reader's library is kept separately.
+- **Private by design.** Self-host it on your own machine, or use the hosted site where each reader's library is kept separately.
 
 <p align="center">
   <img src="docs/images/answer.png" alt="A cited answer to 'How did Dr. Watson meet Holmes?' beside the graph of the relationships it used" width="900">
@@ -65,8 +65,8 @@ while it runs. Books are only processed when you ask, unless you turn on
 
 ## Try it
 
-The fastest way is the hosted beta at **[lore.jrvn.site](https://lore.jrvn.site)**:
-request an invite on the homepage. You can add books and read them at once, or
+The fastest way is the hosted site at **[lore.jrvn.site](https://lore.jrvn.site)**:
+sign in with Google, GitHub or a link sent to your email. It's free. You can add books and read them at once, or
 try the sample book, *A Study in Scarlet*, already processed. Asking questions
 needs a free Gemini API key (or a Claude or OpenAI key); the app walks you
 through it when you first ask.
@@ -132,7 +132,7 @@ Ollama): see [Running fully local](docs/guide.md#running-fully-local).
 LORE runs an MCP server, so Claude can search your library and ask LORE
 questions with your reading position applied:
 
-- **Hosted beta:** in claude.ai, open Settings → Connectors → *Add custom connector* and paste `https://lore.jrvn.site/mcp`.
+- **Hosted site:** in claude.ai, open Settings → Connectors → *Add custom connector* and paste `https://lore.jrvn.site/mcp`.
 - **Self-hosted:** run `uv run lore mcp` (stdio) or `uv run lore mcp --http`.
 
 Step by step: [Use your ebook library in Claude](https://lore.jrvn.site/blog/use-your-ebook-library-in-claude) and the [user guide](docs/guide.md#ask-lore-from-an-mcp-client).
@@ -163,12 +163,12 @@ held-out questions. The full pipeline, models and design decisions are in
 </p>
 
 **Stack:** Python, FastAPI, Kuzu (graph), LanceDB (vectors), SQLite and
-Postgres, Ollama (embeddings), React and TypeScript. The hosted beta runs on
+Postgres, Ollama (embeddings), React and TypeScript. The hosted site runs on
 Docker Compose behind a Cloudflare Tunnel ([deploy/](deploy/)).
 
 ## Project status
 
-LORE is in **beta**. It works end to end on full novels and series, and the
+LORE is young. It works end to end on full novels and series, and the
 test suite (4,000+ server tests, 800 web tests) runs on every push. Known
 limits: answers are only as good as the extraction, long series take a while to
 process, and a book must be one you can upload as EPUB or PDF.

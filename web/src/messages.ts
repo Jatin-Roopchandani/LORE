@@ -722,16 +722,16 @@ export const EMAIL_SUGGEST = {
 
 export const AUTH = {
   brand: "LORE",
-  brandTag: "Reader",
   homeLabel: "LORE home",
   signIn: "Sign in",
   requestInvite: "Request an invite",
   // The night brand panel beside every sign-in page (a phone shows only the logo and the first line).
-  brandLine: "Ask your books anything.",
-  brandLineGlow: "Every answer checked against the page.",
+  brandLine: "Read the book.",
+  brandLineGlow: "See the story.",
   graphBookOfLife: "The Book of Life",
-  signInTitle: "Welcome back",
-  signInLead: "Sign in to pick up your reading where you left off.",
+  signInTitle: "Start reading",
+  signInLead: "New here or coming back, it's the same step. No password needed.",
+  freeLine: "It's free, and you don't need an AI key to read.",
   invitedTitle: "You've been invited",
   invited: "Sign in any way below to create your account.",
   withGoogle: "Continue with Google",
@@ -739,13 +739,15 @@ export const AUTH = {
   or: "or continue with email",
   emailLabel: "Email address",
   emailPlaceholder: "you@example.com",
-  sendLink: "Email me a sign-in link",
+  sendLink: "Email me a link",
   sending: "Sending link…",
   // The sent state. It reads the same whoever asks, so it never says whether an address has an account.
   checkInbox: "Check your inbox",
-  sentBefore: "We sent a sign-in link to ",
-  sentAfter: ". It expires in an hour.",
-  sentHint: "Not there? Check your Updates, Promotions and spam folders. If you were invited, use the same email you asked for the invite with: a link only goes to an address with an account or an invite.",
+  sentBefore: "We sent a link to ",
+  sentAfter: ". Open it to start reading. It expires in an hour.",
+  sentHint: "Not there? Check your Updates, Promotions and spam folders.",
+  // Added on an invite-only server, where some addresses are sent nothing.
+  sentHintInvited: "If you were invited, use the same email you asked for the invite with: a link only goes to an address with an account or an invite.",
   didntGet: "Didn't get it?",
   resendIn: (s: number) => `Resend in ${s}s`,
   resend: "Resend link",
@@ -761,6 +763,9 @@ export const AUTH = {
   invalidEmail: "That doesn't look like an email address.",
   rateLimited: "Too many requests. Please try again in a little while.",
   sendFailed: "The request couldn't be sent. Check your connection and try again.",
+  // The mail service refused the send; `others` names the sign-in providers on offer.
+  mailFailed: (others: string[]) =>
+    `We couldn't send the email just now. Try again later${others.length ? `, or sign in with ${others.join(" or ")}` : ""}.`,
   errors: {
     oauth_failed: "Sign-in with that provider didn't complete. Please try again.",
     oauth_denied: "Sign-in was cancelled.",
@@ -769,20 +774,17 @@ export const AUTH = {
     account_disabled: "This account is not active.",
   } as Record<string, string>,
   waitlistTitle: "Request an invite",
-  waitlistLead: "LORE is invite-only while it's in beta. Leave your email and we'll write when there's a place.",
+  waitlistLead: "Sign-up here is invite-only. Leave your email and we'll write when there's a place.",
   waitlistDone: "You're on the list",
   haveAccount: "Already invited?",
-  waitlistUnknown: "We don't have an account for that sign-in yet. LORE is invite-only while it's in beta, so request an invite below.",
   readingLabel: "What are you reading? (optional)",
   // Pressing the button is the consent: the line says plainly what it allows.
   consentLine: "We’ll email you once, when your invite is ready. Nothing else.",
   submit: "Request an invite",
   submitting: "Sending…",
   thanks: "Thanks. We'll email you when there's a place for you.",
-  spamHint: "Your invite will come from login@jrvn.site. LORE is new, so it may land in your spam folder: if it isn't in your inbox, look there and mark it \"Not spam\".",
+  spamHint: "Your invite may land in your spam folder: if it isn't in your inbox, look there and mark it \"Not spam\".",
   signOut: "Sign out",
-  account: "Account",
-  admin: "Admin",
   back: "Back",
   privacy: "Privacy",
   terms: "Terms",
@@ -1344,8 +1346,8 @@ export const BLOG = {
 export interface LegalSection { h: string; body: (string | string[])[] }
 export const LEGAL = {
   updatedLabel: "Last updated",
-  updated: "5 November 2026",
-  // TODO(user): confirm this address exists and is read before the beta opens.
+  updated: "23 December 2026",
+  // TODO(user): confirm this address exists and is read.
   contact: "privacy@jrvn.site",
   privacy: {
     title: "Privacy",
@@ -1361,12 +1363,12 @@ export const LEGAL = {
         "Reports you send with “Report this answer”, and your note.",
         "Usage counts: how many AI requests you make each day.",
         "Your AI key, encrypted. After you add it, LORE only ever shows its last four characters.",
-        "Waitlist requests: your email and, if you tell us, what you’re reading.",
+        "If you asked us for an invite: your email and, if you told us, what you were reading.",
       ]] },
       { h: "Where it goes", body: [
         "Your books and questions go to your own AI provider, under your own key: Gemini (Google), Claude (Anthropic) or OpenAI, whichever you connect. To build a book’s graph, LORE sends the book’s text; when you ask, it sends your question and the passages it found. Your provider’s terms cover what it receives: on Gemini’s free tier, for example, Google may use it to improve its products.",
         "The search index (the embeddings) is made on our own server, not by an outside service.",
-        "Sign-in and invite emails are sent through Resend, an email delivery service, which receives your email address to deliver them. If you sign in with Google or GitHub, they tell us your email address and name.",
+        "Sign-in and other account emails are sent through Resend, an email delivery service, which receives your email address to deliver them. If you sign in with Google or GitHub, they tell us your email address and name.",
         "Our server keeps logs of requests, including your IP address, to keep LORE running and safe.",
         "Nothing is sold or shared. There are no ads and no third-party analytics.",
       ] },
@@ -1378,18 +1380,18 @@ export const LEGAL = {
         "Traces are deleted after 30 days.",
         "You can remove your AI key at any time from the account menu.",
         "Deleting a chat hides it at once and deletes its traces. Its text is removed for good when your history needs the room, or when you delete your account.",
-        "“Delete my account”, in the account menu, removes everything: your library and books, chats, traces, reports, usage counts, your key and your sign-ins. A waitlist request under your email is anonymised.",
+        "“Delete my account”, in the account menu, removes everything: your library and books, chats, traces, reports, usage counts, your key and your sign-ins. An invite request under your email is anonymised.",
       ] },
-      { h: "Contact", body: ["Questions about your data, or a request to see or delete it: write to privacy@jrvn.site."] },
+      { h: "Contact", body: ["LORE is provided by Jatin Roopchandani. Questions about your data, or a request to see or delete it: write to privacy@jrvn.site."] },
     ] as LegalSection[],
   },
   terms: {
     title: "Terms",
     docTitle: "Terms · LORE",
-    lede: "The few rules of LORE’s beta, in plain English.",
+    lede: "The few rules of using LORE, in plain English.",
     sections: [
-      { h: "The beta", body: [
-        "LORE is in a private, invite-only beta. It is provided as is: it may have bugs or get things wrong, and it may change or stop at any time.",
+      { h: "The service", body: [
+        "LORE is provided as is: it may have bugs or get things wrong, and it may change or stop at any time.",
         "Answers are written by an AI model from your books. LORE cites the passages behind every sentence, so check anything that matters against them.",
         "If these terms change, the date at the top changes too.",
       ] },
@@ -1405,9 +1407,9 @@ export const LEGAL = {
       { h: "Accounts", body: [
         "We can disable an account that misuses the service. You can delete yours at any time with “Delete my account”.",
       ] },
-      // TODO(user): who provides LORE (name or company), the governing law and where disputes are heard.
+      // TODO(user): the governing law and where disputes are heard.
       { h: "The legal details", body: [
-        "Who provides LORE, and the law that governs these terms, will be set out here before invitations go out. Questions meanwhile: privacy@jrvn.site.",
+        "LORE is provided by Jatin Roopchandani. The law that governs these terms will be set out here. Questions meanwhile: privacy@jrvn.site.",
       ] },
     ] as LegalSection[],
   },

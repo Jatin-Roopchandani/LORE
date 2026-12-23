@@ -46,8 +46,8 @@ Yes. Each reader's books, graph and chats are kept in their own library, and not
 
 ## Is LORE open source?
 
-Yes. The code is on [GitHub](https://github.com/Jatin-Roopchandani/LORE), and you can run it on your own computer. The hosted version at lore.jrvn.site is in an invite-only beta.
+Yes. The code is on [GitHub](https://github.com/Jatin-Roopchandani/LORE), and you can run it on your own computer. The hosted version is at lore.jrvn.site.
 
 ## How do I get access?
 
-Request an invite on the [homepage](/#beta). Invites go out in small groups and arrive from login@jrvn.site, so check your spam folder if you don't see it.
+Sign-up is open: [sign in](/signin) with Google, GitHub or a link sent to your email.

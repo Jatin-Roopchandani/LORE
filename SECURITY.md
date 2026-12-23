@@ -12,7 +12,7 @@ You'll be credited in the fix unless you'd rather not be.
 
 ## Scope
 
-This covers the code in this repository and the hosted beta at
+This covers the code in this repository and the hosted site at
 [lore.jrvn.site](https://lore.jrvn.site). Of particular interest:
 
 - one reader being able to see another reader's books, chats or keys;
@@ -20,5 +20,5 @@ This covers the code in this repository and the hosted beta at
 - exposure of stored AI provider keys;
 - authentication, session or CSRF weaknesses.
 
-Please don't run automated scans or load tests against the hosted beta, and don't access other
+Please don't run automated scans or load tests against the hosted site, and don't access other
 people's data. Test against your own self-hosted instance where you can.

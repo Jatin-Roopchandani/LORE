@@ -55,4 +55,4 @@ If you do want to look ahead for one question, the spoiler toggle answers that s
 
 ## Try it
 
-LORE is open source on [GitHub](https://github.com/Jatin-Roopchandani/LORE), and the hosted version is in an invite-only beta. You can [request an invite](/#beta), or read the [FAQ](/faq) for more on how it works.
+LORE is open source on [GitHub](https://github.com/Jatin-Roopchandani/LORE), and sign-up for the hosted version is open. You can [sign in](/signin), or read the [FAQ](/faq) for more on how it works.
