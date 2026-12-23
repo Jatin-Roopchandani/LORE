@@ -1,11 +1,12 @@
 """The head of the public pages in multi mode (release step 7).
 
-`/`, `/privacy`, `/terms`, the blog (`/blog`, `/blog/<slug>`) and `/faq` are
-the one web-app page like every other, but link previews and search engines
+`/`, `/privacy`, `/terms`, the guides (`/guide`, `/self-hosting`), the blog
+(`/blog`, `/blog/<slug>`) and `/faq` are the one web-app page like every other, but link previews and search engines
 read the HTML before any script runs, so the server writes each one's title,
 description and Open Graph tags into the head, with JSON-LD (a data block,
 never run, so the CSP is unchanged). A signed-in visitor is marked too, so the
-homepage offers "Open LORE" from its first frame.
+page offers "Open LORE" from its first frame, and so is the repository's star
+count when it is known (lore.web.stars).
 
 The blog's pages are whatever the web build pre-rendered: web/content's
 Markdown, listed in static/prerender/blog.json (web/scripts/prerender.tsx).
@@ -20,14 +21,24 @@ from pathlib import Path
 
 PITCH = ("Ask about the books you own. LORE answers from the text, cites every "
          "sentence, and lights up the people and links behind the answer.")
+# The homepage's own line, under its headline.
+HOME_LEDE = ("An open-source ebook reader that maps who\u2019s who, with the line that "
+             "proves it.")
 
 # path -> (title, description); keep the titles in step with web/src/messages.ts (HOME).
 PAGES: dict[str, tuple[str, str]] = {
-    "/": ("LORE · Ask your books", PITCH),
+    "/": ("LORE — Read the book. See the story.", HOME_LEDE),
     "/privacy": ("Privacy · LORE",
                  "What LORE stores, where it goes, and how to delete it: in plain English."),
     "/terms": ("Terms · LORE",
-               "The few rules of LORE's private beta: in plain English."),
+               "The few rules of using LORE: in plain English."),
+    # Keep these two in step with web/src/messages.ts (DOCS).
+    "/guide": ("User guide · LORE",
+               "Running LORE yourself: the command line, the web app, worlds, the "
+               "kinds of answer, and connecting an MCP client."),
+    "/self-hosting": ("Self-hosting · LORE",
+                      "Run LORE on your own computer or server with Docker: private "
+                      "libraries, your own AI model, backups and settings."),
 }
 # Keep in step with web/src/messages.ts (BLOG).
 BLOG_TITLE = "Blog · LORE"
@@ -35,7 +46,7 @@ BLOG_LEDE = ("Notes on reading with LORE: asking about books without spoilers, u
              "library from Claude, and how it works.")
 AUTHOR = "Jatin Roopchandani"
 SIGNED_IN = '<meta name="lore-signed-in" content="1">'
-# web/public/og.png, 1200 x 630, photographed from the hero (web/scripts/og-image.mjs). Bump the
+# web/public/og.png, 1200 x 630, photographed from the homepage (web/scripts/og-image.mjs). Bump the
 # version whenever the image changes: link previews (LinkedIn, X, Slack) cache it by its address.
 OG_IMAGE = "/og.png?v=2"
 _TITLE = re.compile(r"<title>.*?</title>", re.S)
@@ -54,7 +65,8 @@ class Page:
 
 
 _SLUG = re.compile(r"/blog/([a-z0-9-]+)")
-_BUILT_IN = {"/": "home", "/privacy": "privacy", "/terms": "terms"}
+_BUILT_IN = {"/": "home", "/privacy": "privacy", "/terms": "terms",
+             "/guide": "guide", "/self-hosting": "self-hosting"}
 
 
 def blog_index(static: Path) -> dict | None:
@@ -259,12 +271,15 @@ checks each one against that passage and cuts what the book doesn't say.
   works, deep cited analyses with LORE's reading and the other side.
 - Bring your own AI key (Gemini, Claude or OpenAI); each reader's library is private.
 - An MCP server, so the library can be searched from Claude.
-- Open source. The hosted version is in an invite-only beta.
+- Open source (MIT): run it yourself, or use the hosted site, where
+  sign-up is open.
 
 ## Links
 
-- [Homepage]({origin}/): what LORE does and how it answers, with a worked example
-- [Request an invite]({origin}/#beta)
+- [Homepage]({origin}/): what LORE does, shown as a book and as the real app
+- [Start reading]({origin}/signin)
+- [User guide]({origin}/guide)
+- [Self-hosting]({origin}/self-hosting)
 - [Source code on GitHub]({GITHUB})
 - [Privacy]({origin}/privacy)
 - [Terms]({origin}/terms)
@@ -272,7 +287,9 @@ checks each one against that passage and cuts what the book doesn't say.
 
 
 def with_head(html: str, path: str, origin: str, *, signed_in: bool,
-              blog: dict | None = None) -> str:
+              blog: dict | None = None, stars: int | None = None) -> str:
     """The page's HTML with its own title and tags in place of the shell's title."""
     tags = head_tags(path, origin, blog) + (SIGNED_IN if signed_in else "")
+    if stars is not None:
+        tags += f'<meta name="lore-stars" content="{int(stars)}">'
     return _TITLE.sub("", html, count=1).replace("</head>", tags + "</head>", 1)

@@ -21,7 +21,7 @@ export function Waitlist() {
   };
   if (state === "done") {
     return (
-      <AuthShell mark={false}>
+      <AuthShell>
         <div className="au-badge is-ok"><CheckIcon /></div>
         <div className="au-head">
           <h1 ref={doneHeading} tabIndex={-1}>{AUTH.waitlistDone}</h1>

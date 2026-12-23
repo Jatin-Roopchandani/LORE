@@ -16,7 +16,7 @@ from lore.auth.tokens import hash_token
 from lore.central.models import Invite, User
 from lore.config import LoreConfig
 from tests.auth_fixtures import (
-    BASE_URL, Clock, FakeMailer, FakeProvider, make_app, open_magic_link, sign_in,
+    BASE_URL, Clock, FakeMailer, FakeProvider, make_app, make_settings, open_magic_link, sign_in,
 )
 from tests.central_fixtures import central_sessions
 
@@ -29,7 +29,8 @@ def env(tmp_path):
         db.commit()
     mailer, provider = FakeMailer(), FakeProvider()
     app = make_app(LoreConfig(data_dir=tmp_path / "root"), sessions, mailer=mailer,
-                   auth_clock=Clock(), providers={"google": provider})
+                   auth_clock=Clock(), providers={"google": provider},
+                   auth=make_settings(invite_only=True))
     return app, sessions, mailer, provider
 
 

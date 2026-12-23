@@ -25,7 +25,8 @@ def env(tmp_path):
     root = LoreConfig(data_dir=tmp_path / "root")
     sessions, _ = central_sessions(tmp_path, users=("alice",))
     google, github = FakeProvider("google"), FakeProvider("github")
-    app = make_app(root, sessions, providers={"google": google, "github": github})
+    app = make_app(root, sessions, providers={"google": google, "github": github},
+                   auth=make_settings(invite_only=True))
     client = TestClient(app, base_url=BASE_URL, follow_redirects=False)
     return client, sessions, google, github
 
@@ -104,7 +105,7 @@ def test_the_sign_in_page_lists_only_configured_providers(tmp_path):
     sessions, _ = central_sessions(tmp_path, users=())
     app = make_app(root, sessions, providers={"github": FakeProvider("github")})
     body = TestClient(app, base_url=BASE_URL).get("/auth/providers").json()
-    assert body == {"providers": ["github"], "email": True, "invite_only": True}
+    assert body == {"providers": ["github"], "email": True, "invite_only": False}
 
 
 # --- state and PKCE are mandatory ---

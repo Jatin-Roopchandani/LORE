@@ -385,6 +385,6 @@ defaults to local in code, and `--dry-run` shows precisely what
 Verified: the disambiguation quality was checked against real corpus cases —
 four live cases originally, then a 12-case eval across the model cascade.
 The whole pipeline, disambiguation included, has since run live end to end on
-full novels (both Sherlock Holmes novels and a Wheel of Time book) in the hosted
-beta. The test suite itself never calls a model: every test stubs the transport.
+full novels (both Sherlock Holmes novels and a Wheel of Time book) on the hosted
+site. The test suite itself never calls a model: every test stubs the transport.
 

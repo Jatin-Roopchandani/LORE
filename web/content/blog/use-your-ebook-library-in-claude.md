@@ -56,4 +56,4 @@ Claude can combine LORE's cited answers with its own writing, so this works well
 
 ## Get started
 
-The hosted LORE is in an invite-only beta: [request an invite](/#beta). LORE is also open source on [GitHub](https://github.com/Jatin-Roopchandani/LORE), and the local version runs an MCP server on your own computer. The [FAQ](/faq) covers the rest.
+Sign-up for the hosted LORE is open: [sign in](/signin). LORE is also open source on [GitHub](https://github.com/Jatin-Roopchandani/LORE), and the local version runs an MCP server on your own computer. The [FAQ](/faq) covers the rest.

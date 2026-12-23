@@ -3,6 +3,6 @@ contact_links:
   - name: Security vulnerability
     url: https://github.com/Jatin-Roopchandani/LORE/security/advisories/new
     about: Please report security problems privately, not as a public issue.
-  - name: Try the hosted beta
+  - name: Try the hosted version
     url: https://lore.jrvn.site
-    about: Request an invite to the hosted version.
+    about: Sign-up is open and free.
