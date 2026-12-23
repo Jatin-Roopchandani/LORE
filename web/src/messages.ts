@@ -732,8 +732,6 @@ export const AUTH = {
   signInTitle: "Start reading",
   signInLead: "New here or coming back, it's the same step. No password needed.",
   freeLine: "It's free, and you don't need an AI key to read.",
-  // The handwritten note in the margin of the passwordless sign-in form (decoration).
-  marginNote: "no password. one less thing to forget.",
   invitedTitle: "You've been invited",
   invited: "Sign in any way below to create your account.",
   withGoogle: "Continue with Google",

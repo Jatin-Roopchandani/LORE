@@ -1,4 +1,3 @@
-import "@fontsource/caveat/700.css";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { authApi, isError } from "../api";
 import { AUTH } from "../messages";
@@ -141,10 +140,7 @@ export function SignIn({ search = window.location.search }: { search?: string })
           <EmailSuggestion email={email} onUse={setEmail} />
         </div>
         {problem && <Alert>{problem}</Alert>}
-        <div className="au-noted">
-          <PrimaryButton busy={state === "sending"} busyLabel={AUTH.sending}>{AUTH.sendLink}</PrimaryButton>
-          <p className="au-note" aria-hidden="true">{AUTH.marginNote}</p>
-        </div>
+        <PrimaryButton busy={state === "sending"} busyLabel={AUTH.sending}>{AUTH.sendLink}</PrimaryButton>
       </form>
       <AgreeLine />
       {inviteOnly && <p className="au-switch">{AUTH.newHere} <a href="/waitlist">{AUTH.requestInvite}</a></p>}
