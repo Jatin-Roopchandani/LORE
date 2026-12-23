@@ -55,3 +55,10 @@ def ordinary_pipeline(monkeypatch):
     their questions reach those paths."""
     from lore.query import storymap
     monkeypatch.setattr(storymap, "STORY_MAP", False)
+
+
+@pytest.fixture(autouse=True)
+def _no_star_fetch(request, monkeypatch):
+    """The hosted app asks GitHub for its star count in the background: not here."""
+    if "test_stars" not in request.node.nodeid:
+        monkeypatch.setattr("lore.web.stars.fetch_stars", lambda: None)
