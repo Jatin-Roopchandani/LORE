@@ -190,13 +190,6 @@ def test_a_malformed_address_is_400(env):
         assert ask_link(client, bad).status_code == 400
 
 
-def test_a_mail_failure_does_not_change_the_answer(env):
-    client, _, mailer, *_ = env
-    mailer.fail = True
-    r = ask_link(client, "alice@example.org")
-    assert r.status_code == 202 and r.json() == {"sent": True}
-
-
 def test_a_disabled_user_gets_no_link(env):
     client, sessions, mailer, *_ = env
     with sessions() as db:

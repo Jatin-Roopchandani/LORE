@@ -157,7 +157,7 @@ LORE_RESEND_API_KEY=…
 LORE_MAIL_FROM=LORE <login@jrvn.site>
 # limits (defaults shown): LORE_UPLOADS_PER_DAY=10  LORE_UPLOADS_PER_HOUR=30  LORE_MAX_BOOKS=30
 ```
-Sign-up is open by default: anyone who proves an email address (Google, GitHub or the mailed link) gets an account. `LORE_INVITE_ONLY=1` lets in only the people you invite, or approve from the waitlist, in `/admin`. (Self-host mode is separate: the admin adds people.) Check that your mail plan's daily sending limit suits open sign-up. The limits are listed in `deploy/.env.example`.
+Sign-up is open by default: anyone who proves an email address (Google, GitHub or the mailed link) gets an account. `LORE_INVITE_ONLY=1` lets in only the people you invite, or approve from the waitlist, in `/admin`. (Self-host mode is separate: the admin adds people.) Sign-in link emails are limited to 5 an hour and 10 a day per address, and 20 an hour and 60 a day per IP (an IPv6 /64). Check that your mail plan's daily sending limit suits open sign-up: when the mail service refuses a send, the sign-in page says so. The limits are listed in `deploy/.env.example`.
 
 ## 7. Connecting Claude to LORE (MCP)
 

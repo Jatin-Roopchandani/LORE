@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import ipaddress
 import logging
+import time
 from datetime import timedelta
 
 import sqlalchemy as sa
 from authlib.common.security import generate_token
-from fastapi import APIRouter, BackgroundTasks, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from pydantic import BaseModel
@@ -29,7 +30,7 @@ from lore.auth.mailer import MailError, sign_in_message
 from lore.auth.providers import ProviderError
 from lore.auth.sessions import LIFETIME, create_session, delete_session
 from lore.auth.tokens import csrf_token, hash_token, new_token, same
-from lore.central.models import LoginToken
+from lore.central.models import LoginToken, RateHit
 
 log = logging.getLogger("lore.auth")
 
@@ -38,7 +39,15 @@ FLOW_MAX_AGE = 600           # an OAuth round trip, seconds
 # often lands in Gmail's Updates or Promotions tab and is found later.
 MAGIC_MAX_AGE = 60 * 60
 EMAIL_PER_HOUR = 5
+EMAIL_PER_DAY = 10
 IP_PER_HOUR = 20
+IP_PER_DAY = 60
+# A request for a link is answered no sooner than this, so the time taken does
+# not show whether anything was sent to the address.
+MIN_ANSWER_SECONDS = 1.5
+# After the mail service refuses a send, an address that is sent nothing gets
+# the same "could not be sent" answer for this long, or until a send works.
+MAIL_DOWN_FOR = timedelta(minutes=10)
 _FLOW_SALT = "lore.oauth-flow"
 _MAGIC_SALT = "lore.magic-link"
 _SIGNIN_ERRORS = {"oauth_failed", "oauth_denied", "email_unverified", "link_invalid",
@@ -205,18 +214,38 @@ def build_signin_router(ctx: AuthContext) -> APIRouter:
 
     # --- magic links ---------------------------------------------------
 
-    def send_link(email: str, link: str) -> None:
+    mail_down = "mail_down"  # the key of the last refused send, in rate_hits
+
+    def send_link(email: str, link: str) -> bool:
         subject, text, html = sign_in_message(link)
         try:
             ctx.mailer.send(to=email, subject=subject, text=text, html=html)
         except MailError as exc:
             log.warning("sign-in email not sent: %s", exc)
+            return False
+        return True
+
+    def mailed(email: str, link: str | None, now) -> bool:
+        """Send the link, if there is one to send; False when the page should
+        say the email could not be sent."""
+        if link is None:
+            with ctx.sessions() as db:
+                return not ratelimit.count(db, mail_down, now, MAIL_DOWN_FOR)
+        sent = send_link(email, link)
+        with ctx.sessions() as db:
+            if sent:
+                db.execute(sa.delete(RateHit).where(RateHit.key == mail_down))
+            else:
+                ratelimit.record(db, mail_down, now)
+            db.commit()
+        return sent
 
     @router.post("/auth/email", status_code=202)
-    def email(body: EmailBody, request: Request, background: BackgroundTasks):
-        """Ask for a sign-in link. The answer is 202 whether or not the address
-        has an account, and the mail goes out after the response, so neither
-        the body nor the timing tells a caller whether it exists."""
+    def email(body: EmailBody, request: Request):
+        """Ask for a sign-in link. The answer and its timing are the same
+        whether or not the address has an account: 202 when the mail service
+        is taking mail, 503 `mail_failed` when it is not."""
+        started = time.monotonic()
         address = accounts.normalize_email(body.email)
         if address is None:
             return JSONResponse({"error": {"code": "invalid_email",
@@ -225,10 +254,12 @@ def build_signin_router(ctx: AuthContext) -> APIRouter:
         invite = accounts.clean_invite(body.invite)
         invite_hash = hash_token(invite) if invite else None
         now = ctx.now()
+        link = None
         with ctx.sessions() as db:
             ok = (ratelimit.allow(db, "ip", client_ip(request, settings.trust_proxy),
-                                  IP_PER_HOUR, now)
-                  and ratelimit.allow(db, "email", address, EMAIL_PER_HOUR, now))
+                                  IP_PER_HOUR, now, daily=IP_PER_DAY)
+                  and ratelimit.allow(db, "email", address, EMAIL_PER_HOUR, now,
+                                      daily=EMAIL_PER_DAY))
             if not ok:
                 db.commit()  # keep the hit that was counted
                 return JSONResponse(
@@ -243,8 +274,13 @@ def build_signin_router(ctx: AuthContext) -> APIRouter:
                     token_hash=hash_token(raw), email=address, invite_hash=invite_hash,
                     created_at=now, expires_at=now + timedelta(seconds=MAGIC_MAX_AGE)))
                 link = f"{settings.origin}/auth/email/verify?token={magic.dumps(raw)}"
-                background.add_task(send_link, address, link)
             db.commit()
+        sent = mailed(address, link, now)
+        time.sleep(max(0.0, MIN_ANSWER_SECONDS - (time.monotonic() - started)))
+        if not sent:
+            return JSONResponse({"error": {"code": "mail_failed",
+                                           "message": "the email could not be sent"}},
+                                status_code=503)
         return {"sent": True}
 
     # GET /auth/email/verify (the mailed link) only draws a "Continue signing
