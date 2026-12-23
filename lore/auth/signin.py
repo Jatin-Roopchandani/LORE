@@ -6,6 +6,7 @@ refused. Redirect targets are fixed paths, never taken from the request.
 """
 from __future__ import annotations
 
+import ipaddress
 import logging
 from datetime import timedelta
 
@@ -49,15 +50,29 @@ class EmailBody(BaseModel):
     invite: str | None = None
 
 
+def _network(address: str) -> str:
+    """What the per-address limits count: an IPv6 caller's /64 (one line holds
+    all of it, so single addresses cost nothing to change), else the address."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    if ip.version == 4:
+        return address
+    if ip.ipv4_mapped is not None:
+        return str(ip.ipv4_mapped)
+    return str(ipaddress.ip_network((int(ip), 64), strict=False))
+
+
 def client_ip(request: Request, trust_proxy: bool) -> str:
-    """The caller's address. Behind our own proxy (Caddy) that is the LAST
+    """The caller's address, for rate limits (see `_network`). Behind our own proxy (Caddy) that is the LAST
     X-Forwarded-For entry, the one the proxy appended; earlier ones are
     client-supplied and can be anything."""
     if trust_proxy:
         forwarded = request.headers.get("x-forwarded-for", "")
         if forwarded:
-            return forwarded.split(",")[-1].strip()[:64]
-    return request.client.host if request.client else "unknown"
+            return _network(forwarded.split(",")[-1].strip()[:64])
+    return _network(request.client.host) if request.client else "unknown"
 
 
 def _redirect(path: str, extra: list[tuple[bytes, bytes]] | None = None

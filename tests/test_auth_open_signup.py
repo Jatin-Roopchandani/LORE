@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from lore.auth import accounts
 from lore.auth.settings import AuthSettings
+from lore.auth.signin import client_ip
 from lore.auth.tokens import hash_token
 from lore.central.models import Invite, User
 from lore.config import LoreConfig
@@ -86,3 +87,18 @@ def test_the_sign_in_email_reads_for_a_new_person_too(env):
     client.post("/auth/email", json={"email": "reader@example.org"})
     (mail,) = mailer.sent
     assert "creates your account" in mail["text"] and "creates your account" in mail["html"]
+
+
+class _Request:
+    def __init__(self, host, forwarded=""):
+        self.headers = {"x-forwarded-for": forwarded} if forwarded else {}
+        self.client = type("Client", (), {"host": host})()
+
+
+def test_rate_limits_count_an_ipv6_network_not_each_of_its_addresses():
+    ip = lambda host: client_ip(_Request(host), False)  # noqa: E731
+    assert ip("2001:db8:1:2::1") == ip("2001:db8:1:2:ffff::9") == "2001:db8:1:2::/64"
+    assert ip("2001:db8:1:3::1") != ip("2001:db8:1:2::1")
+    assert ip("203.0.113.7") == ip("::ffff:203.0.113.7") == "203.0.113.7"
+    assert ip("testclient") == "testclient"
+    assert client_ip(_Request("10.0.0.1", "1.2.3.4, 2001:db8::5"), True) == "2001:db8::/64"
