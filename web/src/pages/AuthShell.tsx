@@ -1,3 +1,5 @@
+import "@fontsource/newsreader/500.css";
+import "@fontsource/newsreader/500-italic.css";
 import "./auth.css";
 import type { ReactNode } from "react";
 import { AUTH } from "../messages";
@@ -8,8 +10,7 @@ import { Logo } from "./Logo";
 // The frame of the sign-in, waitlist and continue-signing-in pages: the homepage's night sky on the left (logo, the
 // promise and a mirror-symmetric chapters 1-2 constellation, all on one centre line), the form on the right. On a phone the
 // sky shrinks to a strip with the logo and the first line.
-// `mark` false drops the small logo above the heading, for a page that leads with its own icon instead.
-export function AuthShell({ children, mark = true }: { children: ReactNode; mark?: boolean }) {
+export function AuthShell({ children }: { children: ReactNode }) {
   return (
     <div className="au">
       <div className="au-brand">
@@ -22,10 +23,7 @@ export function AuthShell({ children, mark = true }: { children: ReactNode; mark
         <div className="au-art" aria-hidden="true"><StoryGraph /></div>
       </div>
       <main className="au-main">
-        <div className="au-col">
-          {mark && <a className="au-mark" href="/" aria-label={AUTH.homeLabel}><Logo size={28} /></a>}
-          {children}
-        </div>
+        <div className="au-col">{children}</div>
       </main>
     </div>
   );

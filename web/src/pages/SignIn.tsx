@@ -1,3 +1,4 @@
+import "@fontsource/caveat/700.css";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { authApi, isError } from "../api";
 import { AUTH } from "../messages";
@@ -46,6 +47,9 @@ export function SignIn({ search = window.location.search }: { search?: string })
     if (state === "idle" && backToForm.current) { backToForm.current = false; input.current?.focus(); }
   }, [state]);
 
+  // Unknown until the server answers: neither the invite wording nor the open one shows before then.
+  const inviteOnly = providers?.invite_only === true;
+  const open = providers?.invite_only === false;
   const start = (name: string) => `/auth/${name}/start${invite ? `?invite=${encodeURIComponent(invite)}` : ""}`;
   // Asks for a link; says which message to show, if any (none when the link went).
   const request = async (address: string): Promise<{ field?: string; alert?: string }> => {
@@ -84,13 +88,13 @@ export function SignIn({ search = window.location.search }: { search?: string })
 
   if (state === "sent") {
     return (
-      <AuthShell mark={false}>
+      <AuthShell>
         <div className="au-badge"><MailIcon /></div>
         <div className="au-head">
           <h1 ref={sentHeading} tabIndex={-1}>{AUTH.checkInbox}</h1>
           <p className="au-sub" role="status">{AUTH.sentBefore}<b className="au-email">{email.trim()}</b>{AUTH.sentAfter}</p>
         </div>
-        <p className="au-fine">{AUTH.sentHint}</p>
+        <p className="au-fine">{AUTH.sentHint}{inviteOnly && ` ${AUTH.sentHintInvited}`}</p>
         {problem && <Alert>{problem}</Alert>}
         {resent && <p className="au-ok" role="status">{AUTH.resent}</p>}
         <div className="au-resend">
@@ -111,7 +115,7 @@ export function SignIn({ search = window.location.search }: { search?: string })
         <h1>{AUTH.signInTitle}</h1>
         <p className="au-sub">{AUTH.signInLead}</p>
       </div>
-      {invite && (
+      {invite && inviteOnly && (
         <div className="au-banner"><InviteIcon /><div><b>{AUTH.invitedTitle}</b> <span>{AUTH.invited}</span></div></div>
       )}
       {error && <Alert>{AUTH.errors[error] ?? AUTH.errors.oauth_failed}</Alert>}
@@ -136,10 +140,14 @@ export function SignIn({ search = window.location.search }: { search?: string })
           <EmailSuggestion email={email} onUse={setEmail} />
         </div>
         {problem && <Alert>{problem}</Alert>}
-        <PrimaryButton busy={state === "sending"} busyLabel={AUTH.sending}>{AUTH.sendLink}</PrimaryButton>
+        <div className="au-noted">
+          <PrimaryButton busy={state === "sending"} busyLabel={AUTH.sending}>{AUTH.sendLink}</PrimaryButton>
+          <p className="au-note" aria-hidden="true">{AUTH.marginNote}</p>
+        </div>
       </form>
       <AgreeLine />
-      <p className="au-switch">{AUTH.newHere} <a href="/waitlist">{AUTH.requestInvite}</a></p>
+      {inviteOnly && <p className="au-switch">{AUTH.newHere} <a href="/waitlist">{AUTH.requestInvite}</a></p>}
+      {open && <p className="au-switch">{AUTH.freeLine}</p>}
     </AuthShell>
   );
 }
