@@ -2,7 +2,8 @@ import { Icon } from "./icons";
 import { createPortal } from "react-dom";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, isError } from "../api";
-import { READER } from "../messages";
+import { LOADING, READER } from "../messages";
+import { Loading } from "./Loading";
 import { DEFAULT_TEXT, loadFill, loadLastBook, loadPlace, loadText, saveFill, savePlace, saveText, SIZE_MAX, SIZE_MIN, type FontFamily, type ReadMode, type TextSettings, type Width } from "../readerStore";
 import type { ReaderTarget } from "../readerLink";
 import { useTouchLayout } from "../narrow";
@@ -610,7 +611,7 @@ export function Reader({ books, worlds = [], target, onAsk, onWhat, onPositionCh
           </nav>
         )}
         <div className="reader-stage">
-          {!range && !failed && <p className="note reader-note" role="status">{READER.loading}</p>}
+          {!range && !failed && <Loading label={LOADING.book} />}
           {failed && (
             <p className="note reader-note" role="alert">{READER.failed}{" "}
               <button className="tbtn" type="button" onClick={() => view ? go({ seq: view.seq }) : order?.[0] && void open(order[0].seq)}>{READER.retry}</button></p>

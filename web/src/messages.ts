@@ -196,6 +196,14 @@ function duration(seconds: number | null): string {
   return `~${h % 1 ? h.toFixed(1) : h.toFixed(0)} h`;
 }
 
+// The loading mark's line (components/Loading).
+export const LOADING = {
+  app: "Opening your library\u2026",
+  book: "Opening the book\u2026",
+  graph: "Drawing the graph\u2026",
+  slow: "This is taking longer than usual. If nothing happens, reload the page.",
+};
+
 export const LIBRARY = {
   open: "Books", manage: "Manage library\u2026", title: "Library", close: "Close", loading: "Loading the library…", empty: "No books yet.",
   unreachable: "LORE isn't reachable. Check that `lore ui` is still running.",
@@ -329,7 +337,6 @@ export const LIBPAGE = {
   noMatchTitle: "No books match", noMatchLead: "Try a different search, or clear the filters.",
   worldEmpty: "No books in this world yet.",
   // Page chrome.
-  loading: "Loading the library\u2026",
   sheetClose: "Close filters",
 };
 
@@ -1835,7 +1842,7 @@ export const READER = {
   prev: "\u2039 Previous", next: "Next \u203a", prevLabel: "Previous chapter", nextLabel: "Next chapter",
   chapterTitle: (n: number | null, heading: string | null) => (n ? `Chapter ${n}${heading ? ` \u00b7 ${heading}` : ""}` : heading ?? "Front or back matter"),
   chapterItem: (n: number, heading: string | null) => (heading ? `${n} \u00b7 ${heading}` : `Chapter ${n}`),
-  loading: "Loading\u2026", failed: "Couldn\u2019t open this chapter.", retry: "Try again",
+  failed: "Couldn\u2019t open this chapter.", retry: "Try again",
   noBooks: "Add a book to read it here.", noBooksPicked: "Choose a book to read.",
   sceneBreak: "Scene break",
   askAbout: "Ask about this", whatIsThis: "What is this?", selectionLabel: "Selected passage",

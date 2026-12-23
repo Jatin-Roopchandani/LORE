@@ -6,7 +6,8 @@ import { loadFilters, loadFocus, saveFilters, saveFocus, type Filters, type Focu
 import { focusable, focusGraph, highlightPart } from "../graphFocus";
 import { deriveGraph, UNCATEGORIZED, unknownKinds, worldsIn, type KindMap } from "../graphView";
 import { place, type Positions } from "../layout";
-import { EXPLORE, STEP_LABEL, UI, UNSTARTED, WORLDS } from "../messages";
+import { EXPLORE, LOADING, STEP_LABEL, UI, UNSTARTED, WORLDS } from "../messages";
+import { Loading } from "./Loading";
 import { ReaderLinkContext } from "../readerLink";
 import type { Book, Depth, LibraryBook, PathResult, SearchHit, SubgraphData, SubgraphLink } from "../types";
 import { HiddenBooks, lookupEntities, outOfScope } from "../scope";
@@ -274,7 +275,7 @@ export function GraphPane({ state, hiddenBooks, hoverChunks, noBooks, books = []
             </p>)
           : showHint ? <p className="hint" style={{ padding: 16 }}>{UI.overviewHint}</p>
           // Still loading: the drawing (three WebGL contexts) starts once there is something to draw.
-          : overview === undefined && mode === "library" && view.nodes.length === 0 ? null
+          : overview === undefined && mode === "library" && view.nodes.length === 0 ? <Loading label={LOADING.graph} />
           : <GraphCanvas view={drawn} positions={pos} onNodeClick={(id) => openEntity(id, false)} onEdgeClick={openEdge}
             pinned={pinned} fitRequest={fitRequest} focusId={focus.id} focusRequest={focus.n} />}
         {(panel || connection) && (

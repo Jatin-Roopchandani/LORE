@@ -29,15 +29,17 @@ export async function refreshBookStatus(): Promise<void> {
   } catch { /* the next read may work */ }
 }
 
-export function useBookStatus(refreshKey: string | number = 0): LibraryStatus | null {
-  const [status, setStatus] = useState<LibraryStatus | null>(latest);
+/** undefined until it has been read; null when it couldn't be. */
+export function useBookStatus(refreshKey: string | number = 0): LibraryStatus | null | undefined {
+  const [status, setStatus] = useState<LibraryStatus | null | undefined>(latest ?? undefined);
   useEffect(() => subscribeBookStatus(setStatus), []);
   useEffect(() => {
     let live = true;
-    // A hint only: a failed read (or an older server) just shows no note.
+    // A hint only: a failed read (or an older server) just shows no note, and keeps what was known.
+    const unread = () => { if (live) setStatus((s) => s ?? null); };
     Promise.resolve().then(() => api.books())
-      .then((r) => { if (live && r && !isError(r) && Array.isArray(r.books)) publishBookStatus(r); })
-      .catch(() => {});
+      .then((r) => { if (r && !isError(r) && Array.isArray(r.books)) { if (live) publishBookStatus(r); } else unread(); })
+      .catch(unread);
     return () => { live = false; };
   }, [refreshKey]);
   return status;
@@ -48,7 +50,7 @@ export function resetBookStatus(): void { latest = null; }
 
 /** The books in `world` (a world id, or "all") still being set up, so not searched yet. One never started is offered
  *  set-up instead (components/ProcessOffer). */
-export function unprocessedBooks(status: LibraryStatus | null, world: string, worlds: World[] | null): LibraryBook[] {
+export function unprocessedBooks(status: LibraryStatus | null | undefined, world: string, worlds: World[] | null): LibraryBook[] {
   if (!status) return [];
   const inWorld = world === ALL_WORLDS ? null
     : new Set((worlds ?? []).find((w) => String(w.id) === world)?.books.map((b) => b.id) ?? []);

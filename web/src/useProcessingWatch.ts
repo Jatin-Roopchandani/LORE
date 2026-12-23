@@ -9,7 +9,7 @@ export const PAUSED_MS = 60_000;
 export const isWorking = (b: LibraryBook) => Boolean(b.processing) || b.job?.state === "running";
 
 /** `paused`: something else is polling (the Library). Returns a way to say a book was just started. */
-export function useProcessingWatch(status: LibraryStatus | null, paused: boolean, onReady: (book: LibraryBook) => void) {
+export function useProcessingWatch(status: LibraryStatus | null | undefined, paused: boolean, onReady: (book: LibraryBook) => void) {
   const watched = useRef(new Set<string>());
   const ready = useRef(onReady);
   ready.current = onReady;

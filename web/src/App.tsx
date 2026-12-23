@@ -18,13 +18,14 @@ import { loadChatOpen, loadMode, loadReadChat, saveChatOpen, saveMode, saveReadC
 import { LibraryPage } from "./components/LibraryPage";
 import { TopBar } from "./components/TopBar";
 import { closeLibrary, useIsLibrary } from "./libraryRoute";
-import { HISTORY, OFFER, READER } from "./messages";
+import { errorMessage, HISTORY, LOADING, OFFER, READER } from "./messages";
+import { Loading } from "./components/Loading";
 import { scopeGroups } from "./scope";
 import { isUnstarted, offerBookOf, SetUpContext, type OfferBook } from "./offer";
 import { isMulti } from "./routing";
 import { applyMotion, loadInternals, loadMotion, saveInternals } from "./settings";
 import { applyTheme, loadTheme } from "./theme";
-import type { Book, LibraryBook, SubgraphData, UploadResult, World } from "./types";
+import type { ApiError, Book, LibraryBook, SubgraphData, UploadResult, World } from "./types";
 import { useAsk } from "./useAsk";
 import { unprocessedBooks, useBookStatus } from "./bookStatus";
 import { useProcessingWatch } from "./useProcessingWatch";
@@ -44,8 +45,9 @@ function ReadingApp() {
   const chooseWorld = useCallback((w: string) => { setStored(w); saveWorld(w); }, []);
   const ask = useAsk(world, chooseWorld);
   const [books, setBooks] = useState<Book[]>([]);
-  // Whether the books have been read at least once (the first screen depends on them).
-  const [shelfRead, setShelfRead] = useState(false);
+  // Whether the books have been read at least once: until then nothing says what the library holds. An error when they
+  // couldn't be.
+  const [shelfRead, setShelfRead] = useState<boolean | ApiError>(false);
   // Internals: the server's default (lore.toml; always off in multi mode), unless this browser chose otherwise in
   // Settings, Reading (local mode only).
   const [serverInternals, setServerInternals] = useState(true);
@@ -88,7 +90,7 @@ function ReadingApp() {
   // The Library is a page of its own (its address says so); Explore and Read are what the app returns to.
   const inLibrary = useIsLibrary();
   const chatOpen = mode === "read" ? readChat : exploreChat;
-  const { hidden: barHidden, setHidden: setBarHidden, reset: hideBar } = useChrome(mode === "read", shelfRead && !books.length);
+  const { hidden: barHidden, setHidden: setBarHidden, reset: hideBar } = useChrome(mode === "read", shelfRead !== false && !books.length);
   const nav = useNav();
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
   const [readBook, setReadBook] = useState<string | null>(null);
@@ -96,7 +98,7 @@ function ReadingApp() {
   const [attached, setAttached] = useState<ReadSelection | null>(null);
   const chooseMode = useCallback((m: Mode) => { setMode(m); saveMode(m); hideBar(); }, [hideBar]);
   useEffect(() => {
-    if (chosenMode === null && shelfRead) setMode(books.some((b) => b.status === "graphed") ? "explore" : "read");
+    if (chosenMode === null && shelfRead === true) setMode(books.some((b) => b.status === "graphed") ? "explore" : "read");
   }, [chosenMode, shelfRead, books]);
   const modeRef = useRef(mode);
   modeRef.current = mode;
@@ -146,7 +148,11 @@ function ReadingApp() {
   // world that has since been left is dropped.
   useEffect(() => {
     let live = true;
-    api.library(world).then((l) => { if (!live) return; if (!isError(l)) setBooks(l.books); setShelfRead(true); });
+    api.library(world).then((l) => { if (!live) return; 
+      if (!isError(l)) { setBooks(l.books); setShelfRead(true); }
+      // `no_graph`: a library nothing was ever added to.
+      else setShelfRead((read) => read === true || l.error.code === "no_graph" || l.error);
+    });
     api.overview(world).then((o) => { if (live) setOverview(!isError(o) && Array.isArray(o.nodes) && o.nodes.length ? o : null); });
     return () => { live = false; };
   }, [world, libraryVersion, positionVersion]);
@@ -230,7 +236,7 @@ function ReadingApp() {
   const readyNote = ready && (ready.shown || !inRead) ? (
     <ReadyToast title={ready.title} onClose={() => setReady(null)} onAsk={() => { setReady(null); closeLibrary(); setChat(true); focusAsk(); }} />
   ) : null;
-  if (chosenMode === null && !shelfRead) return <div className="app" aria-busy="true" />;
+  if (chosenMode === null && !shelfRead) return <Loading screen label={LOADING.app} />;
   return (
     <SetUpContext.Provider value={setUp}>
     <div className={`app${mode === "read" && !inLibrary ? " reading" : ""}${mode === "read" && !inLibrary && barHidden ? " bar-hidden" : ""}`}>
@@ -251,6 +257,12 @@ function ReadingApp() {
       {inLibrary ? (
         <LibraryPage showInternals={showInternals} onChange={libraryChanged}
           onRead={readBookFromLibrary} onAsk={(b) => focusOnBook(b, true)} onGraph={(b) => focusOnBook(b, false)} />
+      ) : shelfRead === false || (shelfRead === true && !books.length && bookStatus === undefined) ? <Loading screen label={LOADING.app} />
+      : shelfRead !== true ? (
+        <div className="shelf-empty app-failed" role="alert">
+          <p>{errorMessage(shelfRead, { showInternals }).text}</p>
+          <button className="tbtn primary" type="button" onClick={() => { setShelfRead(false); libraryChanged(); }}>{READER.retry}</button>
+        </div>
       ) : (<>
       <StoryChaptersContext.Provider value={storyChapters}>
       <ReaderLinkContext.Provider value={openInReader}>
