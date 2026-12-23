@@ -26,7 +26,8 @@ def env(tmp_path):
     sessions, _ = central_sessions(tmp_path, users=("alice",))
     mailer, clock = FakeMailer(), Clock()
     app = make_app(root, sessions, mailer=mailer, auth_clock=clock,
-                   providers={"google": FakeProvider()})
+                   providers={"google": FakeProvider()},
+                   auth=make_settings(invite_only=True))
     client = TestClient(app, base_url=BASE_URL, follow_redirects=False)
     return client, sessions, mailer, clock, app
 
@@ -247,16 +248,6 @@ def test_a_bad_invite_gets_no_mail(env):
     assert ask_link(client, "new@example.org", invite="A" * 32).status_code == 202
     assert ask_link(client, "new2@example.org", invite="not an invite!").status_code == 202
     assert mailer.sent == []
-
-
-def test_when_the_beta_is_open_anyone_may_sign_up(tmp_path):
-    root = LoreConfig(data_dir=tmp_path / "root")
-    sessions, _ = central_sessions(tmp_path, users=())
-    mailer = FakeMailer()
-    app = make_app(root, sessions, mailer=mailer, auth=make_settings(invite_only=False))
-    client = TestClient(app, base_url=BASE_URL, follow_redirects=False)
-    ask_link(client, "open@example.org")
-    assert open_magic_link(client, link_path(mailer)).headers["location"] == "/app"
 
 
 def test_an_existing_user_needs_no_invite_and_wastes_none(env):

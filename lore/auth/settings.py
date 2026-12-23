@@ -42,7 +42,9 @@ class AuthSettings:
     # links are built from this, never from the request's Host header.
     base_url: str = "http://127.0.0.1:8766"
     cookie_secure: bool = True
-    invite_only: bool = True
+    # Sign-up is open unless LORE_INVITE_ONLY says otherwise (self-host: the
+    # admin adds people, so from_env keeps it on there).
+    invite_only: bool = False
     # Behind Caddy: take the client address from X-Forwarded-For (last entry).
     trust_proxy: bool = False
     google: OAuthClient | None = None
@@ -106,7 +108,7 @@ class AuthSettings:
             cookie_secure=flag(ENV_COOKIE_SECURE,
                                base_url.startswith("https://") if selfhost else True),
             selfhost=selfhost,
-            invite_only=flag(ENV_INVITE_ONLY, True),
+            invite_only=flag(ENV_INVITE_ONLY, selfhost),
             trust_proxy=flag(ENV_TRUST_PROXY, False),
             google=client("GOOGLE"), github=client("GITHUB"),
             resend_api_key=env.get(ENV_RESEND_KEY, "").strip() or None,

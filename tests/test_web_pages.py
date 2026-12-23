@@ -13,6 +13,7 @@ from lore.config import LoreConfig
 from lore.tenancy import config_for
 from lore.web import app as web_app
 from tests.auth_fixtures import (
+    make_settings,
     BASE_URL, NOW, FakeMailer, FakeProvider, give_key, make_app, sign_in,
 )
 from tests.central_fixtures import central_sessions
@@ -36,7 +37,8 @@ def env(tmp_path, static):
     root = LoreConfig(data_dir=tmp_path / "root")
     sessions, _ = central_sessions(tmp_path, users=("alice",))
     provider = FakeProvider()
-    app = make_app(root, sessions, mailer=FakeMailer(), providers={"google": provider})
+    app = make_app(root, sessions, mailer=FakeMailer(), providers={"google": provider},
+                   auth=make_settings(invite_only=True))  # the waitlist page exists
     anon = TestClient(app, base_url=BASE_URL, follow_redirects=False)
     return app, sessions, anon, root, provider
 
