@@ -988,7 +988,7 @@ a.tbtn.primary{color:var(--panel)}
 .check input,.book-pick input{accent-color:var(--accent);width:16px;height:16px;margin:0}
 .world-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
 .world-row{display:flex;align-items:center;gap:2px}
-.world-btn{flex:1;min-width:0;display:flex;justify-content:space-between;gap:8px;align-items:center;border:0;background:none;padding:6px 8px;border-radius:8px;cursor:pointer;color:var(--ink);text-align:left;font-size:14px}
+.world-btn{flex:0 1 auto;min-width:0;max-width:100%;display:flex;gap:8px;align-items:center;border:0;background:none;padding:6px 8px;border-radius:8px;cursor:pointer;color:var(--ink);text-align:left;font-size:14px}
 .world-btn:hover{background:var(--sunk)}
 .world-btn[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
 .world-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
