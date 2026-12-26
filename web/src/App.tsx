@@ -20,12 +20,14 @@ import { TopBar } from "./components/TopBar";
 import { closeLibrary, useIsLibrary } from "./libraryRoute";
 import { errorMessage, HISTORY, LOADING, OFFER, READER } from "./messages";
 import { Loading } from "./components/Loading";
+import { ProgressChoice } from "./components/ProgressChoice";
+import { undecided } from "./progress";
 import { scopeGroups } from "./scope";
 import { isUnstarted, offerBookOf, SetUpContext, type OfferBook } from "./offer";
 import { isMulti } from "./routing";
 import { applyMotion, loadInternals, loadMotion, saveInternals } from "./settings";
 import { applyTheme, loadTheme } from "./theme";
-import type { ApiError, Book, LibraryBook, SubgraphData, UploadResult, World } from "./types";
+import type { ApiError, Book, LibraryBook, ReadingPositionData, SubgraphData, UploadResult, World } from "./types";
 import { useAsk } from "./useAsk";
 import { unprocessedBooks, useBookStatus } from "./bookStatus";
 import { useProcessingWatch } from "./useProcessingWatch";
@@ -70,6 +72,8 @@ function ReadingApp() {
   const positionChanged = useCallback(() => setPositionVersion((v) => v + 1), []);
   // Whether the reading progress holds anything back: the ask box then offers to show spoilers for one question.
   const [limited, setLimited] = useState(false);
+  // The reading progress of the worlds shown; null while it is being read.
+  const [lists, setLists] = useState<ReadingPositionData[] | null>(null);
   // Ctrl/Cmd+K opens the quick switcher; the chat panel has the History view.
   const [quickOpen, setQuickOpen] = useState(false);
   const closeQuick = useCallback(() => setQuickOpen(false), []);
@@ -214,12 +218,17 @@ function ReadingApp() {
     const sample = bookStatus?.books.find((s) => s.is_sample && books.some((b) => b.id === s.id));
     return { offer: sample ? offerBookOf(sample) : null, settingUp: [] };
   }, [books, bookStatus, pending, readBook, worlds, world, hiddenBooks]);
-  // "What is this?": asked at once, with the passage as context.
+  // Books that could be asked about but whose reader hasn't said how far they are: that comes before the chat and the graph.
+  const unsaid = useMemo(() => undecided(lists ?? [], new Set(books.filter((b) => b.status === "graphed" && !hiddenBooks.has(b.id)).map((b) => b.id))),
+    [lists, books, hiddenBooks]);
+  const choice = unsaid.length ? <ProgressChoice key={unsaid.map((u) => u.book.id).join()} books={unsaid} onDone={positionChanged} /> : null;
+  // "What is this?": asked at once, with the passage as context (or kept attached, when the choice comes first).
   const whatIsThis = useCallback((s: ReadSelection) => {
     setChat(true);
+    if (unsaid.length) { setAttached(s); return; }
     setAttached(null);
     ask.ask(READER.whatIsQuestion(s.quote.length > 160 ? `${s.quote.slice(0, 157)}\u2026` : s.quote), undefined, undefined, contextOf(s));
-  }, [ask.ask, setChat]);
+  }, [ask.ask, setChat, unsaid.length]);
   // From the Library page: the graph shows this book alone, in its world; "Ask" also opens the chat on it.
   const focusOnBook = useCallback((book: LibraryBook, ask: boolean) => {
     const home = worlds?.find((w) => w.name === book.world);
@@ -243,7 +252,7 @@ function ReadingApp() {
       {mode === "read" && !inLibrary && <div className="bar-hover" onMouseEnter={() => setBarHidden(false)} />}
       <TopBar readBook={mode === "read" ? readBook : null} books={books} hiddenBooks={hiddenBooks} onBooksChange={setHiddenBooks} showInternals={showInternals} refreshKey={refreshKey}
         worlds={worlds ?? []} world={world} onWorldChange={switchWorld} onLibraryChange={libraryChanged} onReadAdded={readAdded} onPositionChange={positionChanged}
-        libraryKey={libraryVersion} positionKey={positionVersion} onLimited={setLimited}
+        libraryKey={libraryVersion} positionKey={positionVersion} onLimited={setLimited} onLists={setLists}
         mode={mode} onMode={chooseMode} chatOpen={chatOpen} onToggleChat={toggleChat}
         depth={ask.depth} onDepth={ask.setDepth} onShowInternals={chooseInternals} nav={nav} onSlot={setBarSlot} />
       {ask.importable > 0 && (
@@ -263,11 +272,13 @@ function ReadingApp() {
           <p>{errorMessage(shelfRead, { showInternals }).text}</p>
           <button className="tbtn primary" type="button" onClick={() => { setShelfRead(false); libraryChanged(); }}>{READER.retry}</button>
         </div>
-      ) : (<>
+      ) : mode === "explore" && lists === null && graphed.length ? <Loading screen label={LOADING.graph} />
+      : mode === "explore" && choice ? <div className="choosing">{choice}</div>
+      : (<>
       <StoryChaptersContext.Provider value={storyChapters}>
       <ReaderLinkContext.Provider value={openInReader}>
       <div className={`panes${mode === "read" ? " read" : ""}${chatOpen ? "" : " chat-closed"}`}>
-        <ChatPane history={{ items: ask.history, current: ask.current, world, worlds: worlds ?? [], onReplay: ask.replay, onDelete: ask.remove, onClear: ask.clearHistory, onNew: newQuestion }} attached={attached} onDetach={() => setAttached(null)} onClose={() => setChat(false)} ask={ask} limited={limited} pending={pending} showInternals={showInternals} resetsAt={resetsAt} onHoverChunks={setHoverChunks} overview={overview} offer={offer} settingUp={settingUp}
+        <ChatPane history={{ items: ask.history, current: ask.current, world, worlds: worlds ?? [], onReplay: ask.replay, onDelete: ask.remove, onClear: ask.clearHistory, onNew: newQuestion }} attached={attached} onDetach={() => setAttached(null)} onClose={() => setChat(false)} ask={ask} limited={limited} pending={pending} showInternals={showInternals} resetsAt={resetsAt} onHoverChunks={setHoverChunks} overview={overview} offer={offer} settingUp={settingUp} choice={choice}
           onSection={(index) => setReading((r) => (r.run === ask.run && r.index === index ? r : { run: ask.run, index }))} />
         <GraphPane key={ask.run} state={ask.state} hiddenBooks={hiddenBooks} hoverChunks={hoverChunks} noBooks={noBooks} books={books} overview={overview} world={world} positionVersion={positionVersion} onAsk={ask.ask}
           section={reading.run === ask.run ? reading.index : null} offer={offer} settingUp={settingUp[0] ?? null} />

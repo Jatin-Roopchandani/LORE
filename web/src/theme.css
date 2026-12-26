@@ -946,7 +946,8 @@ a.tbtn.primary{color:var(--panel)}
 
 @media (max-width:640px){
   /* Nothing may make the page wider than the screen: flex and grid children may shrink below their content. */
-  .app,.panes,.pane,.gbar,.gtools,.gwrap,.legend,header{min-width:0;max-width:100%}
+  .app,.panes,.pane,.gbar,.gtools,.gwrap,.legend{min-width:0;max-width:100%}
+  header{min-width:0}
   .panes > *{min-width:0}
   .gbar .legend{min-width:0;max-width:100%;overflow-x:auto}
   html,body{overflow-x:hidden}

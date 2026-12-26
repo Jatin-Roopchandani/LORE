@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { useAsk } from "../useAsk";
 import { foldEvents, type AskState } from "../askReducer";
 import type { HistoryItem, ThreadEntry } from "../history";
@@ -43,10 +43,12 @@ type Hover = (chunks: string[]) => void;
 // `onSection`: the latest answer's section being read (a deep answer), for the graph. `limited`: the reading progress
 // holds something back, so the ask box offers "Show spoilers for this question". `pending`: books in scope still being
 // processed, for the ask box's note.
-export function ChatPane({ attached = null, onDetach, onClose, ask, limited = false, showInternals, resetsAt, onHoverChunks, overview, onSection, pending = [], settingUp = [], history, offer = null }:
+export function ChatPane({ attached = null, onDetach, onClose, ask, limited = false, showInternals, resetsAt, onHoverChunks, overview, onSection, pending = [], settingUp = [], history, offer = null, choice = null }:
   { history?: HistoryProps; attached?: ReadSelection | null; onDetach?: () => void; onClose?: () => void;
     ask: Pick<AskApi, "state" | "run" | "ask" | "retry" | "busy" | "depth" | "setDepth"> & Partial<Pick<AskApi, "thread" | "clear" | "stopAnswer" | "finishing">>;
     limited?: boolean; pending?: LibraryBook[];
+    // How much of the books may be used is to be said first: stands where questions are asked.
+    choice?: ReactNode;
     // Nothing in scope can answer until these are ready.
     settingUp?: LibraryBook[];
     // The book an answer can't be had about yet: not set up, or (`processed`) asking it needs the reader's key.
@@ -75,9 +77,10 @@ export function ChatPane({ attached = null, onDetach, onClose, ask, limited = fa
         <HistoryView {...history} onReplay={(id) => { history.onReplay(id); back(); }} onClose={back} />
       ) : (<>
       <div className="thread" aria-live="polite">
-        {!inChat && settingUp.length > 0 && <NotReadyYet books={settingUp} />}
-        {!inChat && offer && !offer.processed && <ProcessOffer context="chat" book={offer} />}
-        {!inChat && !settingUp.length && !(offer && !offer.processed) && (
+        {!inChat && choice}
+        {!inChat && !choice && settingUp.length > 0 && <NotReadyYet books={settingUp} />}
+        {!inChat && !choice && offer && !offer.processed && <ProcessOffer context="chat" book={offer} />}
+        {!inChat && !choice && !settingUp.length && !(offer && !offer.processed) && (
           <div className="empty">
             <p>{UI.emptyIntro}</p>
             {examples.length > 0 && (
@@ -102,10 +105,11 @@ export function ChatPane({ attached = null, onDetach, onClose, ask, limited = fa
           </div>
         )}
       </div>
-      <AskBox attachment={attached ? { quote: attached.quote, chapter: attached.chapter } : undefined} onDetach={onDetach}
+      {inChat && choice}
+      {!choice && <AskBox attachment={attached ? { quote: attached.quote, chapter: attached.chapter } : undefined} onDetach={onDetach}
         onAsk={(q, spoilers) => (attached ? (ask.ask(q, undefined, spoilers, contextOf(attached)), onDetach?.()) : spoilers ? ask.ask(q, undefined, true) : ask.ask(q))} busy={ask.busy} depth={ask.depth} onDepth={ask.setDepth}
         spoilerGuard={limited} onStop={ask.stopAnswer} finishing={ask.finishing} pending={!inChat && settingUp.length ? [] : pending}
-        placeholder={attached ? READER.askAttachedPlaceholder : inChat ? CHAT.followupPlaceholder : UI.askPlaceholder} />
+        placeholder={attached ? READER.askAttachedPlaceholder : inChat ? CHAT.followupPlaceholder : UI.askPlaceholder} />}
       </>)}
     </section>
   );

@@ -5,7 +5,7 @@ import { closeLibrary, openLibrary, useIsLibrary } from "../libraryRoute";
 import { SHELL } from "../messages";
 import { SETTINGS_BUTTON_ID } from "./SettingsDialog";
 import type { Mode } from "../readerStore";
-import type { Book, Quota, UploadResult, World } from "../types";
+import type { Book, Quota, ReadingPositionData, UploadResult, World } from "../types";
 import { AddBookDialog } from "./AddBookDialog";
 import type { NavState } from "../useNav";
 import { Nav } from "./Nav";
@@ -17,11 +17,11 @@ import { QuotaChip } from "./QuotaChip";
 import { isMulti } from "../routing";
 import type { Depth } from "../types";
 
-export function TopBar({ books, hiddenBooks, onBooksChange, showInternals, refreshKey, worlds = [], world = "all", onWorldChange = () => {}, onLibraryChange, onPositionChange, onLimited, libraryKey = 0, positionKey = 0,
+export function TopBar({ books, hiddenBooks, onBooksChange, showInternals, refreshKey, worlds = [], world = "all", onWorldChange = () => {}, onLibraryChange, onPositionChange, onLimited, onLists, libraryKey = 0, positionKey = 0,
   depth, onDepth, onShowInternals, onReadAdded, mode, onMode, chatOpen, onToggleChat, readBook = null, nav, onSlot }:
   { books: Book[]; hiddenBooks: Set<string>; onBooksChange: (s: Set<string>) => void; showInternals: boolean; refreshKey: number;
     worlds?: World[]; world?: string; onWorldChange?: (w: string) => void; onLibraryChange?: () => void; onPositionChange?: () => void;
-    onLimited?: (limited: boolean) => void; libraryKey?: number; positionKey?: number;
+    onLimited?: (limited: boolean) => void; onLists?: (lists: ReadingPositionData[] | null) => void; libraryKey?: number; positionKey?: number;
     depth?: Depth; onDepth?: (d: Depth) => void; onShowInternals?: (on: boolean) => void;
     // A book just added: open it in Read.
     onReadAdded?: (r: UploadResult) => void;
@@ -42,7 +42,7 @@ export function TopBar({ books, hiddenBooks, onBooksChange, showInternals, refre
       {mode === "read" && !library && <span className="bar-slot" ref={onSlot} />}
       <span className="spacer" />
       <ScopeMenu books={books} hiddenBooks={hiddenBooks} onBooksChange={onBooksChange} worlds={worlds} world={world} onWorldChange={onWorldChange}
-        focusBook={readBook} refreshKey={`${libraryKey}:${positionKey}`} onPositionChange={onPositionChange} onLimited={onLimited} />
+        focusBook={readBook} refreshKey={`${libraryKey}:${positionKey}`} onPositionChange={onPositionChange} onLimited={onLimited} onLists={onLists} />
       {onToggleChat && !library && (
         <button className="tbtn" type="button" aria-label={SHELL.chat} aria-pressed={chatOpen} aria-keyshortcuts="Control+\ Meta+\"
           title={SHELL.chatToggleHint(Boolean(chatOpen))} onClick={onToggleChat}><Icon name="chat" size={16} /><span className="lbl">{SHELL.chat}</span></button>

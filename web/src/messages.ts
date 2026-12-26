@@ -153,6 +153,19 @@ export const POSITION = {
   failed: "Your progress could not be saved.",
   loadFailed: "Your progress could not be loaded.",
   noBooks: "This world has no books yet.",
+  // Asked before the chat or the graph shows anything of a book nothing was said about (components/ProgressChoice).
+  askLabel: "How much have you read?",
+  askOne: (title: string) => `How much of ${title} have you read?`,
+  askMany: (n: number) => `How much of these ${n} books have you read?`,
+  askLead: "So answers and the graph never spoil what\u2019s ahead.",
+  askRead: "Only what I\u2019ve read",
+  askReadHint: (chapter: number) => `Up to chapter ${chapter} for now. It moves along as you read in LORE.`,
+  askReadHintMany: "Up to where you are in the books you\u2019ve opened here. The others stay out until you start them.",
+  askReadNone: "You haven\u2019t opened any of them here, so they stay out until you start them.",
+  askAll: "The whole book", askAllMany: "All of them, whole",
+  askAllHint: "I\u2019ve finished, or I don\u2019t mind spoilers.",
+  askLater: "You can change this any time from the bar at the top.",
+  unsaid: "Not set yet, so LORE uses the whole book.",
 };
 
 export const WORLDS = {
