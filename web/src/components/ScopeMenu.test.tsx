@@ -1,5 +1,6 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { openProgress } from "../openScope";
 import { ScopeMenu } from "./ScopeMenu";
 import type { Book, World } from "../types";
 
@@ -51,4 +52,10 @@ test("a world with nothing started still counts and lists its book, labelled; it
   const dialog = screen.getByRole("dialog");
   expect(within(dialog).getByRole("checkbox", { name: /Eye of the World.*Not started: not used in answers yet/ })).toBeChecked();
   expect(within(dialog).queryByText("No books")).toBeNull();
+});
+
+test("opens, with the focus, when the reading progress is asked for from elsewhere (Settings)", () => {
+  render(<ScopeMenu books={books} hiddenBooks={new Set()} onBooksChange={() => {}} worlds={worlds} world="1" onWorldChange={() => {}} />);
+  act(() => openProgress());
+  expect(screen.getByRole("dialog")).toHaveFocus();
 });

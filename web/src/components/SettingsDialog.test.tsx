@@ -113,10 +113,9 @@ beforeEach(() => { clearHash(); sessionStorage.clear(); localStorage.clear(); do
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); document.head.innerHTML = ""; clearHash();
   document.documentElement.removeAttribute("data-motion"); });
 
-// The ⚙ button as the top bar has it, a stand-in for the reading-position button, and the popup.
+// The ⚙ button as the top bar has it, and the popup.
 function setup(props: SettingsDialogProps = {}) {
   render(<><button id="settings-button" type="button" onClick={() => openSettings()}>⚙</button>
-    <header><button type="button" className="pos-btn">Position</button></header>
     <SettingsDialog {...props} /></>);
   return screen.getByRole("button", { name: "⚙" });
 }
@@ -510,16 +509,15 @@ test("Reading: world, depth, steps and internals", async () => {
   expect(screen.getByRole("button", { name: SETTINGS.positionOpen })).toBeEnabled();
 });
 
-test("Reading: the reading-position button closes Settings and opens the top bar's control", async () => {
+test("Reading: the progress button closes Settings and asks for the scope menu", async () => {
   serve();
   await openAt("reading", { worlds, world: "1" });
-  const pos = screen.getByRole("button", { name: "Position" });
-  const clicked = vi.fn();
-  pos.addEventListener("click", clicked);
+  const asked = vi.fn();
+  window.addEventListener("lore-open-scope", asked);
   await userEvent.click(screen.getByRole("button", { name: SETTINGS.positionOpen }));
   expect(screen.queryByRole("dialog")).toBeNull();
-  await waitFor(() => expect(clicked).toHaveBeenCalled());
-  expect(pos).toHaveFocus();
+  await waitFor(() => expect(asked).toHaveBeenCalledOnce());
+  window.removeEventListener("lore-open-scope", asked);
 });
 
 test("Reading (multi): no internals switch", async () => {

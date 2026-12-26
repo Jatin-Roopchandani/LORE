@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useProgressRequests } from "./openScope";
 
 /** How long the reader's bar stays up with nothing happening. */
 export const IDLE_MS = 3000;
@@ -18,6 +19,7 @@ export function useChrome(active: boolean, pinned = false) {
   const [hidden, setHidden] = useState(true);
   const [touched, setTouched] = useState(0);
   const set = useCallback((h: boolean) => { if (!h || !popoverOpen()) setHidden(h); }, []);
+  useProgressRequests(useCallback(() => setHidden(false), []));
   const reset = useCallback(() => setHidden(true), []);
   useLayoutEffect(() => (pinned ? () => setHidden(false) : undefined), [pinned]);
   useEffect(() => {

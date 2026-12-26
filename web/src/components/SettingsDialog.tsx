@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, authApi, isError } from "../api";
+import { openProgress } from "../openScope";
 import { SETTINGS } from "../messages";
 import { isMulti } from "../routing";
 import {
@@ -15,7 +16,6 @@ import { AppearanceTab, ReadingTab, UsageTab } from "./settings/PrefsTabs";
 import { Overlay } from "./Overlay";
 
 export const SETTINGS_BUTTON_ID = "settings-button";
-const POSITION_BUTTON = "header .pos-btn";
 
 /** The tabs that apply: account and admin are multi-user only (admin for admins). In local mode the providers tab
  * connects keys kept on this computer, or a model on it (LocalProviderSettings), instead of the user's own keys. */
@@ -58,7 +58,6 @@ export function SettingsDialog({ worlds = [], world = "all", onWorldChange = () 
   const [mcp, setMcp] = useState<McpInfo | null>(null);
   const dialog = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const returnTo = useRef<HTMLElement | null>(null);
 
   useEffect(() => { if (open && multi && !me) authApi.me().then((r) => { if (!isError(r) && r.user) setMe(r); }); }, [open, multi, me]);
   useEffect(() => { if (open && !multi && !mcp) api.mcp().then((r) => { if (!isError(r)) setMcp(r); }); }, [open, multi, mcp]);
@@ -69,10 +68,7 @@ export function SettingsDialog({ worlds = [], world = "all", onWorldChange = () 
     : remembered && tabs.includes(remembered) ? remembered : tabs[0];
   useEffect(() => { if (open) rememberTab(tab); }, [open, tab]);
 
-  const close = useCallback((focusTarget?: HTMLElement | null) => {
-    returnTo.current = focusTarget ?? null;
-    closeSettings();
-  }, []);
+  const close = closeSettings;
 
   // Opening: remember who had focus, and focus the current tab. Closing: give focus back.
   useEffect(() => {
@@ -81,8 +77,7 @@ export function SettingsDialog({ worlds = [], world = "all", onWorldChange = () 
     opener.current = active && !dialog.current?.contains(active) && active !== document.body ? active : null;
     dialog.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
     return () => {
-      const target = returnTo.current ?? (opener.current?.isConnected ? opener.current : document.getElementById(SETTINGS_BUTTON_ID));
-      returnTo.current = null;
+      const target = opener.current?.isConnected ? opener.current : document.getElementById(SETTINGS_BUTTON_ID);
       target?.focus();
     };
   }, [open]);
@@ -92,7 +87,7 @@ export function SettingsDialog({ worlds = [], world = "all", onWorldChange = () 
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); close(); } };
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
-  }, [open, close]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -118,9 +113,8 @@ export function SettingsDialog({ worlds = [], world = "all", onWorldChange = () 
     else if (e.key === "End") go(tabs.length - 1);
   };
   const openPosition = () => {
-    const button = document.querySelector<HTMLElement>(POSITION_BUTTON);
-    close(button);
-    setTimeout(() => button?.click(), 0);
+    close();
+    setTimeout(openProgress, 0);   // once Settings has given the focus back
   };
 
   return (

@@ -1118,7 +1118,7 @@ export const SETTINGS = {
   worldHint: "The same choice as the World menu in the top bar.",
   allWorlds: "All worlds",
   position: "Reading progress",
-  positionHint: "Mark each book finished, reading (with the chapter you've reached) or not started. LORE only uses what you've read; every book counts as finished until you say otherwise.",
+  positionHint: "Mark each book finished, reading (with the chapter you've reached) or not started. LORE only uses what you've read; until you say, it uses the whole book.",
   positionOpen: "Open your progress",
   steps: "Show how this was found",
   stepsHint: "Open the steps panel under each answer by default.",

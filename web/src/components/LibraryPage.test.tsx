@@ -693,6 +693,22 @@ test("create a world from the column", async () => {
   expect(screen.queryByRole("textbox", { name: "Name for the new world" })).toBeNull();
 });
 
+test("creating a world can be called off, with Cancel or Escape", async () => {
+  status = { gemini, books: [book("a", null)] };
+  await open();
+  const field = () => screen.queryByRole("textbox", { name: "Name for the new world" });
+  const before = sent.length;
+  await click(screen.getByRole("button", { name: "New world" }));
+  typeInto(field()!, "S");
+  await click(screen.getByRole("button", { name: "Cancel" }));
+  expect(field()).toBeNull();
+  await click(screen.getByRole("button", { name: "New world" }));
+  expect(field()).toHaveValue("");
+  fireEvent.keyDown(field()!, { key: "Escape" });
+  expect(field()).toBeNull();
+  expect(sent).toHaveLength(before);
+});
+
 test("rename a world; a refusal keeps the form open and shows why", async () => {
   status = { gemini, books: [book("a", null)] };
   await open();
