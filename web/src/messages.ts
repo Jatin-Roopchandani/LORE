@@ -90,6 +90,8 @@ export const PROCESSING = {
   pausedKey: "It is paused until your AI provider\u2019s key is fixed in Settings.",
   failed: "Its processing stopped with an error: press Retry in the Library.",
   paused: "It is paused: press Continue in the Library.",
+  // In the answer's place while nothing in scope can answer: how long is left.
+  timeLeft: (left: string) => `About ${left.replace(/^~/, "")}.`,
   askAgain: (n: number) => (n === 1 ? "Ask again when it\u2019s ready." : "Ask again when they\u2019re ready."),
   // Under an answer the ready books gave: the unready ones were not searched.
   leftOut: "is still being processed, so this answer leaves it out.",
@@ -151,6 +153,19 @@ export const POSITION = {
   failed: "Your progress could not be saved.",
   loadFailed: "Your progress could not be loaded.",
   noBooks: "This world has no books yet.",
+  // Asked before the chat or the graph shows anything of a book nothing was said about (components/ProgressChoice).
+  askLabel: "How much have you read?",
+  askOne: (title: string) => `How much of ${title} have you read?`,
+  askMany: (n: number) => `How much of these ${n} books have you read?`,
+  askLead: "So answers and the graph never spoil what\u2019s ahead.",
+  askRead: "Only what I\u2019ve read",
+  askReadHint: (chapter: number) => `Up to chapter ${chapter} for now. It moves along as you read in LORE.`,
+  askReadHintMany: "Up to where you are in the books you\u2019ve opened here. The others stay out until you start them.",
+  askReadNone: "You haven\u2019t opened any of them here, so they stay out until you start them.",
+  askAll: "The whole book", askAllMany: "All of them, whole",
+  askAllHint: "I\u2019ve finished, or I don\u2019t mind spoilers.",
+  askLater: "You can change this any time from the bar at the top.",
+  unsaid: "Not set yet, so LORE uses the whole book.",
 };
 
 export const WORLDS = {
@@ -194,10 +209,18 @@ function duration(seconds: number | null): string {
   return `~${h % 1 ? h.toFixed(1) : h.toFixed(0)} h`;
 }
 
+// The loading mark's line (components/Loading).
+export const LOADING = {
+  app: "Opening your library\u2026",
+  book: "Opening the book\u2026",
+  graph: "Drawing the graph\u2026",
+  slow: "This is taking longer than usual. If nothing happens, reload the page.",
+};
+
 export const LIBRARY = {
   open: "Books", manage: "Manage library\u2026", title: "Library", close: "Close", loading: "Loading the library…", empty: "No books yet.",
   unreachable: "LORE isn't reachable. Check that `lore ui` is still running.",
-  ready: "Ready", paused: "Paused", failed: "Failed", unprocessed: "Not processed yet",
+  ready: "Ready", paused: "Paused", failed: "Failed", unprocessed: "Not processed yet", waitingToStart: "Waiting to start",
   stage: (stage: string) => STAGE_LABEL[stage] ?? stage,
   // A running job's stage and the provider it runs on: "Reading passages · Claude".
   stageOn: (stage: string, provider: string) => `${STAGE_LABEL[stage] ?? stage} · ${provider}`,
@@ -327,7 +350,6 @@ export const LIBPAGE = {
   noMatchTitle: "No books match", noMatchLead: "Try a different search, or clear the filters.",
   worldEmpty: "No books in this world yet.",
   // Page chrome.
-  loading: "Loading the library\u2026",
   sheetClose: "Close filters",
 };
 
@@ -686,7 +708,9 @@ export function errorMessage(error: ApiError, ctx: { showInternals: boolean; res
     case "rate_limited":
       return { text: error.message || "Too many requests. Please wait a moment and try again.", retry: true };
     case "no_graph":
-      return { text: error.message || "There's no graph yet. Process a book first." };
+      // Also what a graph that exists but is locked or damaged answers: whoever runs the server sees why.
+      return { text: i && /could not be opened/i.test(error.message) ? error.message
+        : "There was nothing to answer from yet when you asked this. Ask again once your book has been processed.", retry: true };
     case "bad_request":
       return { text: error.message || "That question couldn't be sent. Questions are 1 to 2,000 characters." };
     case "key_required":
@@ -722,16 +746,16 @@ export const EMAIL_SUGGEST = {
 
 export const AUTH = {
   brand: "LORE",
-  brandTag: "Reader",
   homeLabel: "LORE home",
   signIn: "Sign in",
   requestInvite: "Request an invite",
   // The night brand panel beside every sign-in page (a phone shows only the logo and the first line).
-  brandLine: "Ask your books anything.",
-  brandLineGlow: "Every answer checked against the page.",
+  brandLine: "Read the book.",
+  brandLineGlow: "See the story.",
   graphBookOfLife: "The Book of Life",
-  signInTitle: "Welcome back",
-  signInLead: "Sign in to pick up your reading where you left off.",
+  signInTitle: "Start reading",
+  signInLead: "New here or coming back, it's the same step. No password needed.",
+  freeLine: "It's free, and you don't need an AI key to read.",
   invitedTitle: "You've been invited",
   invited: "Sign in any way below to create your account.",
   withGoogle: "Continue with Google",
@@ -739,13 +763,15 @@ export const AUTH = {
   or: "or continue with email",
   emailLabel: "Email address",
   emailPlaceholder: "you@example.com",
-  sendLink: "Email me a sign-in link",
+  sendLink: "Email me a link",
   sending: "Sending link…",
   // The sent state. It reads the same whoever asks, so it never says whether an address has an account.
   checkInbox: "Check your inbox",
-  sentBefore: "We sent a sign-in link to ",
-  sentAfter: ". It expires in an hour.",
-  sentHint: "Not there? Check your Updates, Promotions and spam folders. If you were invited, use the same email you asked for the invite with: a link only goes to an address with an account or an invite.",
+  sentBefore: "We sent a link to ",
+  sentAfter: ". Open it to start reading. It expires in an hour.",
+  sentHint: "Not there? Check your Updates, Promotions and spam folders.",
+  // Added on an invite-only server, where some addresses are sent nothing.
+  sentHintInvited: "If you were invited, use the same email you asked for the invite with: a link only goes to an address with an account or an invite.",
   didntGet: "Didn't get it?",
   resendIn: (s: number) => `Resend in ${s}s`,
   resend: "Resend link",
@@ -761,6 +787,9 @@ export const AUTH = {
   invalidEmail: "That doesn't look like an email address.",
   rateLimited: "Too many requests. Please try again in a little while.",
   sendFailed: "The request couldn't be sent. Check your connection and try again.",
+  // The mail service refused the send; `others` names the sign-in providers on offer.
+  mailFailed: (others: string[]) =>
+    `We couldn't send the email just now. Try again later${others.length ? `, or sign in with ${others.join(" or ")}` : ""}.`,
   errors: {
     oauth_failed: "Sign-in with that provider didn't complete. Please try again.",
     oauth_denied: "Sign-in was cancelled.",
@@ -769,20 +798,17 @@ export const AUTH = {
     account_disabled: "This account is not active.",
   } as Record<string, string>,
   waitlistTitle: "Request an invite",
-  waitlistLead: "LORE is invite-only while it's in beta. Leave your email and we'll write when there's a place.",
+  waitlistLead: "Sign-up here is invite-only. Leave your email and we'll write when there's a place.",
   waitlistDone: "You're on the list",
   haveAccount: "Already invited?",
-  waitlistUnknown: "We don't have an account for that sign-in yet. LORE is invite-only while it's in beta, so request an invite below.",
   readingLabel: "What are you reading? (optional)",
   // Pressing the button is the consent: the line says plainly what it allows.
   consentLine: "We’ll email you once, when your invite is ready. Nothing else.",
   submit: "Request an invite",
   submitting: "Sending…",
   thanks: "Thanks. We'll email you when there's a place for you.",
-  spamHint: "Your invite will come from login@jrvn.site. LORE is new, so it may land in your spam folder: if it isn't in your inbox, look there and mark it \"Not spam\".",
+  spamHint: "Your invite may land in your spam folder: if it isn't in your inbox, look there and mark it \"Not spam\".",
   signOut: "Sign out",
-  account: "Account",
-  admin: "Admin",
   back: "Back",
   privacy: "Privacy",
   terms: "Terms",
@@ -1202,128 +1228,287 @@ export const ADMIN_USERS = {
   eventColumns: { when: "When", admin: "Admin", action: "Action", target: "User" },
 };
 
-// The public homepage (release step 7): every string from docs/design/homepage.html, word for word. A segment list
-// is a run of text with inline marks: a string is plain text; {cite} a citation chip; {mark} a highlighted quote;
-// {b}, {i}, {em} bold, the glow-coloured relation and an emphasised title.
-export type Seg = string | { cite: string } | { mark: string } | { b: string } | { i: string } | { em: string };
-
-export const HOME = {
-  title: "LORE · Ask your books",
+// The public pages' shared frame: the top bar and footer.
+export const SITE = {
   brand: "LORE",
-  brandTag: "Reader",
   brandLabel: "LORE home",
   navLabel: "Main",
-  navHow: "How it works",
-  navBeta: "The beta",
-  signIn: "Sign in",
-  requestInvite: "Request an invite",
-  openLore: "Open LORE",
   githubUrl: "https://github.com/Jatin-Roopchandani/LORE",
-  githubLabel: "LORE on GitHub",
+  githubLabel: (stars: string) => `LORE on GitHub, more than ${stars} stars`,
+  // Shown when the real count isn't known (lore/web/stars.py).
+  starsFallback: "300+",
+  start: "Start reading",
+  startMore: " for free",
+  openLore: "Open LORE",
+  tagline: "LORE · an open-source reader",
+  footerLabel: "Footer",
+  guide: "Guide",
+  selfHosting: "Self-hosting",
   github: "GitHub",
-  eyebrow: "Private beta",
-  headline: "Every story is a web.",
-  headlineGlow: "LORE draws it.",
-  lede: "Ask about the books you own. LORE answers from the text, cites every sentence, and lights up the people and links behind the answer.",
-  seeHow: "See how it answers",
-  heroGraphLabel: "A graph of the first two chapters of A Study in Scarlet: Watson meets Stamford at the Criterion Bar, Stamford introduces him to Sherlock Holmes, and the two share rooms at 221B Baker Street.",
+  privacy: "Privacy",
+  terms: "Terms",
+};
+
+// The user guide and self-hosting pages (docs/*.md, rendered by web/src/pages/docs). Keep in step with
+// lore/web/public_pages.py.
+export const DOCS = {
+  contents: "Contents",
+  image: (alt: string) => `${alt || "Image"} (on GitHub)`,
+  guide: { docTitle: "User guide · LORE", description: "Running LORE yourself: the command line, the web app, worlds, the kinds of answer, and connecting an MCP client." },
+  selfHosting: { docTitle: "Self-hosting · LORE", description: "Run LORE on your own computer or server with Docker: private libraries, your own AI model, backups and settings." },
+};
+
+// The homepage: a book whose spreads turn as you scroll, then the real app. Running text with inline marks is a list
+// of Rich parts: a string is plain text; {name} a name that goes on the story map; {ev} a sentence the map can
+// point at; {under} a phrase underlined by the reader's pen; {nowrap} parts that stay on one line.
+export type PersonOrPlace = "watson" | "stamford" | "barts" | "criterion" | "holmes" | "afghanistan" | "baker";
+export type Rich =
+  | string
+  | { em: string }
+  | { b: string }
+  | { i: string }
+  | { br: true }
+  | { cite: string }
+  | { name: PersonOrPlace; text: string }
+  | { ev: number; parts: Rich[] }
+  | { under: string }
+  | { nowrap: Rich[] };
+
+const br: Rich = { br: true };
+
+export const HOME = {
+  title: "LORE — Read the book. See the story.",
+  // The people and places of the sign-in pages' constellation (StoryGraph.tsx).
   heroGraph: {
     watson: "John Watson", stamford: "Stamford", criterion: "Criterion Bar", lab: "the hospital laboratory",
     afghanistan: "Afghanistan", maiwand: "Battle of Maiwand", murray: "Murray", baker: "221B Baker Street",
     lestrade: "Lestrade", yard: "Scotland Yard", holmes: "Sherlock Holmes",
     meetsAgain: "meets again", introduces: "introduces", sharesRooms: "shares rooms with",
   },
-  youAsked: "You asked",
-  scrollCue: "Scroll to see how it answers",
 
-  howTitle: "How LORE answers a question",
-  howIntro: ["Five steps, the same for every book you add. Here's one question about ", { em: "A Study in Scarlet" }, "."] as Seg[],
-  steps: [
-    { n: "01 · YOU ASK", h: "Ask it like you'd ask a friend who's read the book.", p: "Vague, specific, about one chapter or the whole series. LORE splits it into the parts that need answering." },
-    { n: "02 · IT SEARCHES THE GRAPH", h: "It finds the people, places and links that matter.", p: "Every book becomes a map of who knows whom, where things happen and what happens when. The answer starts there, not with a guess." },
-    { n: "03 · IT READS THE PASSAGES", h: "It goes back to the text.", p: "The exact passages behind those links are pulled from the book, and every fact must quote one." },
-    { n: "04 · IT CHECKS EVERY SENTENCE", h: "A second pass cuts anything the book doesn't say.", p: "Every fact is checked against its passage. What the book doesn't say is cut, and you never see it." },
-    { n: "05 · IT WRITES THE ANSWER", h: "Then it tells you, like a reader would.", p: "The checked facts become a short answer and a few clear paragraphs, every sentence cited. Where it offers its own reading, it says so." },
-  ],
-  stepsLabel: "Steps",
-  stepDot: (n: number) => `Step ${n}`,
-  // Read out when the scene moves to a step (the pinned card changes without a page change).
-  stepNow: (n: number, total: number, heading: string) => `Step ${n} of ${total}: ${heading}`,
-  progressLabel: "Step",
-  progress: ["Ask", "Graph", "Passages", "Checked", "Written"],
-  howQuestion: "How did Watson meet Sherlock Holmes?",
-  graphLabel: "The graph",
-  miniGraphLabel: "Watson met Stamford at the Criterion Bar; Stamford introduced him to Holmes",
-  miniGraph: {
-    watson: "Watson", stamford: "Stamford", holmes: "Sherlock Holmes", criterion: "Criterion Bar",
-    afghanistan: "Afghanistan", baker: "Baker Street", lab: "the laboratory",
+  book: {
+    label: "LORE, as a book. Drag a page or use the arrow keys to turn.",
+    spreads: ["Story", "Any line", "No spoilers", "Worlds & library", "Your AI & self-host"],
+    pagesLabel: "Pages",
+    previous: "Previous page",
+    next: "Next page",
+    skip: "Skip the book ↓",
+    cue: "Scroll to see the features",
+    turned: (spread: string) => `${spread}, page turned`,
   },
-  fromBook: "From the book",
-  passages: [
-    { text: ["“…I was standing at the ", { mark: "Criterion Bar" }, ", when some one tapped me on the shoulder, and turning round I recognized ", { mark: "young Stamford" }, ", who had been a dresser under me at Barts.”"] as Seg[], where: "A Study in Scarlet · ch. 1" },
-    { text: ["“", { mark: "Dr. Watson, Mr. Sherlock Holmes" }, ",” said Stamford, introducing us."] as Seg[], where: "A Study in Scarlet · ch. 1" },
-  ],
-  checkedLabel: "The answer, checked",
-  checked: [
-    ["Watson runs into Stamford, who had been a dresser under him at Barts, at the Criterion Bar. ", { cite: "1" }] as Seg[],
-    ["Stamford takes him to the hospital laboratory and introduces him to Sherlock Holmes. ", { cite: "2" }] as Seg[],
-  ],
-  cutClaim: "Holmes had already heard of Watson’s service.",
-  cutWhy: "Cut: no passage says so",
-  tick: "✓",
-  cross: "✕",
-  writtenLabel: "The written answer",
-  shortAnswerLabel: "Short answer",
-  shortAnswer: ["Through Stamford: an old dresser of Watson’s from Barts, met by chance at the Criterion Bar, who knew a man at the hospital laboratory looking for someone to share rooms. ", { cite: "1" }, { cite: "3" }] as Seg[],
-  written: [
-    ["Back in London and short of money, Watson was standing at the Criterion Bar when someone tapped him on the shoulder: young Stamford, who had been a dresser under him at Barts. ", { cite: "1" }, " When Watson said he was looking for cheap lodgings, “That’s a strange thing,” Stamford remarked: he was the second man that day to say so. The first was a fellow at the chemical laboratory up at the hospital, who couldn’t find anyone to go halves with him on some rooms. ", { cite: "3" }] as Seg[],
-    ["Stamford took him there. “Dr. Watson, Mr. Sherlock Holmes,” he said, introducing them, and Holmes, gripping his hand, told him at once that he had been in Afghanistan. ", { cite: "2" }] as Seg[],
-  ],
-  readingKind: "LORE’s reading",
-  reading: "The first thing Holmes ever does in the book is read Watson at a glance. Watson’s astonishment is the reader’s introduction to his method.",
 
-  whyTitle: "Not another chatbot that skimmed the summary",
-  whySub: "LORE only knows what's in the books you give it, and it shows its work.",
-  features: [
-    { num: "01", title: "Checked against the page", body: "Every sentence cites the passage it stands on, and a second pass cuts anything the passage doesn’t say. What you read, you can check.",
-      eg: ["“You have been in Afghanistan, I perceive.” "] as Seg[], egNote: "ch. 1 · cited" },
-    { num: "02", title: "Answers that think", body: "Ask why, or how someone changed. You get LORE’s reading and the other side, each labelled, and what the books leave open.",
-      eg: [{ b: "LORE’s reading" }, " · ", { b: "The other side" }, " · ", { b: "What the books don’t settle" }] as Seg[] },
-    { num: "03", title: "Explore the graph", body: "Characters, places and groups, and how they connect. Click any link to read the passage behind it.",
-      eg: ["Watson —", { i: "meets again" }, "→ Stamford —", { i: "introduces" }, "→ Holmes"] as Seg[] },
-    { num: "04", title: "Spoiler-safe", body: "Tell LORE which chapter you’re on. Answers, the graph and every character profile stop there, so nothing ahead leaks out.",
-      eg: ["Your progress: ", { b: "Ch. 2" }, " · nothing past it"] as Seg[] },
-    { num: "05", title: "Your private library", body: "Your books stay in your own library, read with your own key. Nothing is shared between readers.",
-      eg: ["EPUB or PDF · books you own"] as Seg[] },
-  ] as { num: string; title: string; body: string; eg: Seg[]; egNote?: string }[],
+  // The story map's names: full and short.
+  names: {
+    watson: { full: "Dr. Watson", short: "Watson" },
+    stamford: { full: "Stamford", short: "Stamford" },
+    barts: { full: "Barts", short: "Barts" },
+    criterion: { full: "Criterion Bar", short: "Criterion" },
+    holmes: { full: "Sherlock Holmes", short: "Holmes" },
+    afghanistan: { full: "Afghanistan", short: "Afghanistan" },
+    baker: { full: "Baker Street", short: "Baker St" },
+  },
+  quotes: {
+    dresser: "“a dresser under me”",
+    atBarts: "“at Barts”",
+    atBar: "“standing at the Criterion Bar”",
+    introducing: "“introducing us”",
+    beenIn: "“been in Afghanistan”",
+    suite: "“a suite in Baker Street”",
+  },
+  nameToggle: (name: string) => `${name}: toggle on the map`,
+  quoteLabel: (a: string, b: string, quote: string) => `${a} and ${b}: ${quote}. Show the sentence.`,
 
-  betaTitle: "How the beta works",
-  betaSub: "Invite-only for now, while we let readers in in small groups.",
-  betaSteps: [
-    { b: "Request an invite", span: "Leave your email. We'll send a sign-in link when your spot opens." },
-    { b: "Bring your own AI key", span: "Connect a key from your AI provider, so your questions run on your own account. Gemini (including its free tier), Claude and OpenAI all work today." },
-    { b: "Add a book you own", span: "EPUB or PDF, up to 50 MB. LORE reads it once, then you can explore it and ask anything." },
-  ],
-  formTitle: "Request an invite",
-  emailLabel: "Email",
-  emailPlaceholder: "you@example.com",
-  readingLabel: "What are you reading?",
-  optional: "(optional)",
-  readingPlaceholder: "The Wheel of Time, book 4",
-  consentLine: "We’ll email you once, when your invite is ready. Nothing else.",
-  submit: "Request an invite",
-  sending: "Sending…",
-  done: "You’re on the list ✓",
-  doneNote: "We’ll email your invite from login@jrvn.site. LORE is new, so check your spam folder if it isn’t in your inbox.",
-  // The form's own messages (the mockup's form only said thanks).
-  invalidEmail: "That doesn't look like an email address. Check it and try again.",
-  rateLimited: "Too many requests from here just now. Please try again in a little while.",
-  offline: "We couldn't reach LORE. Check your connection and try again.",
-  failed: "Something went wrong sending that. Please try again.",
+  story: {
+    book: "A Study in Scarlet",
+    chapter: "Chapter I",
+    headline: "Read the book.",
+    headlineAccent: "See the story.",
+    lede: "An open-source ebook reader that maps who’s who, with the line that proves it.",
+    paragraphs: [
+      [{ ev: 0, parts: ["On the very day that ", { name: "watson", text: "I" }, " had come to this conclusion, I was standing at the ", { nowrap: [{ name: "criterion", text: "Criterion Bar" }, ","] }] }, " ",
+        { ev: 1, parts: ["when some one tapped me on the shoulder, and turning round I recognized young ", { name: "stamford", text: "Stamford" }, ", who had been a dresser under me at ", { name: "barts", text: "Barts" }, "."] }],
+      [{ ev: 2, parts: ["“Dr. Watson, Mr. ", { name: "holmes", text: "Sherlock Holmes" }, ",” said Stamford, introducing us."] }],
+      [{ ev: 3, parts: ["“How are you?” he said cordially. … “You have been in ", { name: "afghanistan", text: "Afghanistan" }, ", ", { under: "I perceive" }, ".”"] }],
+      [{ ev: 4, parts: ["“I have my eye on a suite in ", { name: "baker", text: "Baker Street" }, ",” he said\u00a0…"] }],
+    ] as Rich[][],
+    // The reader's pen, one list per line.
+    notes: {
+      hop: [["names hop"], ["across →"]] as Rich[][],
+      meet: [["oh, they"], [{ em: "meet!" }]] as Rich[][],
+      knows: [["he knows"], ["already."], [{ em: "HOW?" }]] as Rich[][],
+    },
+    scrollOr: "Scroll, or tap",
+    tap: "Tap",
+    aName: " a name.",
+    mapPage: "Map the page",
+    startOver: "Start over",
+    stripLabel: "Story map so far",
+  },
 
-  copyright: "© 2026 LORE",
-  privacy: "Privacy",
-  terms: "Terms",
+  map: {
+    running: "The story, so far",
+    chapter: "Ch. 1",
+    label: "Story map",
+    caption: "Any book becomes a graph you can explore: characters, places, events, timelines and a codex.",
+    sample: "Maps and answers on these pages are sample content.",
+    notes: {
+      trouble: [["this one’s"], [{ em: "trouble." }]] as Rich[][],
+      lost: [["one chapter"], ["in. already"], ["lost."]] as Rich[][],
+    },
+  },
+
+  anyLine: {
+    running: "Ask any line",
+    tag: "Spoiler-safe",
+    title: "Stuck on a line? Ask it.",
+    body: "Select any sentence and ask what it means, who’s speaking, or why it matters. The answer comes from the book, and only from the pages you’ve read.",
+    chips: ["What does it mean?", "Who’s speaking?", "Why does it matter?"],
+    reader: "And it’s a proper reader: your place syncs with KOReader, and you don’t need an AI key to start.",
+    cite: "ch. 1",
+    // The first line is struck through.
+    struck: "bed at 11",
+    note: [["one more"], ["chapter."]] as Rich[][],
+  },
+
+  line: {
+    book: "The Count of Monte Cristo",
+    chapter: "Ch. 1",
+    ask: "Ask about this line",
+    note: [["wait, what"], ["does ", { em: "THIS" }], ["mean?"]] as Rich[][],
+    // Paragraphs of chapter 1; {q} is a sentence that can be asked about (an index into `answers`).
+    prose: [
+      [{ q: 0, text: ["On the 24th of February, 1815, the look-out at Notre-Dame de la Garde signalled the three-master, the ", { i: "Pharaon" }, " from Smyrna, Trieste, and Naples."] as Rich[] }],
+      ["As usual, a pilot put off immediately, and rounding the Château d’If, got on board the vessel between Cape Morgiou and Rion island."],
+      ["Immediately, and according to custom, the ramparts of Fort Saint-Jean were covered with spectators; ",
+        { q: 1, text: ["it is always an event at Marseilles for a ship to come into port, especially when this ship, like the ", { i: "Pharaon" }, ", has been built, rigged, and laden at the old Phocée docks, and belongs to an owner of the city."] as Rich[] }],
+      [{ q: 2, text: ["The ship drew on and had safely passed the strait, which some volcanic shock has made between the Calasareigne and Jaros islands; had doubled Pomègue, and approached the harbor under topsails, jib, and spanker, but so slowly and sedately that the idlers, with that instinct which is the forerunner of evil, asked one another what misfortune could have happened on board."] as Rich[] },
+        " However, those experienced in navigation saw plainly that if any accident had occurred, it was not to the vessel herself, for she bore down with all the evidence of being skilfully handled, the anchor a-cockbill, the jib-boom guys already eased off, and standing by the side of the pilot, who was steering the ", { i: "Pharaon" }, " towards the narrow entrance of the inner port, was a young man, who, with activity and vigilant eye, watched every motion of the ship, and repeated each direction of the pilot."],
+      ["The vague disquietude which prevailed among the spectators had so much affected one of the crowd that he did not await the arrival of the vessel in harbor, but jumping into a small skiff, desired to be pulled alongside the ", { i: "Pharaon" }, ", which he reached as she rounded into La Réserve basin."],
+    ] as (Rich | { q: number; text: Rich[] })[][],
+    answers: [
+      { q: "What is the Pharaon?", a: "A three-masted ship coming in from Smyrna, Trieste and Naples. The look-out has just signalled it, on 24 February 1815.", src: "“…signalled the three-master, the Pharaon…”" },
+      { q: "Why the crowd?", a: "Any arrival draws spectators in Marseilles, and this one more so: the Pharaon was built and laden in the city’s old docks and belongs to a local owner.", src: "“…belongs to an owner of the city.”" },
+      { q: "Why does this matter?", a: "The ship is coming in far too slowly, and the people watching take that as bad news. Up to this line, nobody on shore knows what has happened.", src: "“…so slowly and sedately that the idlers… asked one another what misfortune could have happened on board.”" },
+    ],
+  },
+
+  sealed: {
+    running: "A Study in Scarlet",
+    tag: "Spoiler-safe",
+    title: "Unread pages stay sealed.",
+    body: "Set your place, or just read. LORE answers from the chapters behind your bookmark and never looks past it.",
+    artLabel: "A book: chapters one and two lie open, chapters three to fourteen are pressed shut under a wax seal",
+    open: "chapters 1–2",
+    shut: "chapters 3–14",
+    note: [["not read"], ["yet ="], ["not"], [{ em: "answered." }]] as Rich[][],
+  },
+
+  stop: {
+    running: "Ask",
+    tag: "You’re on ch. 2",
+    title: "Answers that stop where you are.",
+    body: "Ask anything about the story so far. Every answer cites the text.",
+    question: "Who is Sherlock Holmes?",
+    answer: ["By his own account, a consulting detective. ", { cite: "ch. 2" }, " Watson, who now shares rooms with him at 221B Baker Street, has been listing the odd gaps and depths in what he knows. ", { cite: "ch. 2" }] as Rich[],
+    source: "“I’m a consulting detective, if you can understand what that is.”",
+    sealedTitle: "Chapters 3–14: sealed.",
+    sealedBody: "LORE hasn’t read them for you yet.",
+    note: [["no spoilers."], ["he doesn’t"], ["even ", { em: "hint." }]] as Rich[][],
+  },
+
+  worlds: {
+    running: "Worlds and series",
+    tag: "Sherlock Holmes",
+    title: "Many books, one world.",
+    body: "Books in a series share one graph, and LORE keeps your place in each.",
+    artLabel: "Holmes and Watson link both books; characters of the second book join them; the third book is sealed",
+    both: ["Watson", "Holmes"],
+    first: ["Stamford", "Lestrade", "Gregson"],
+    second: ["Mary Morstan", "Mrs. Forrester"],
+    sealed: "book three · sealed until you read it",
+    legend: "Red came from book one, blue from book two, amber from both.",
+    note: [["same"], ["Holmes."], ["new"], ["trouble."]] as Rich[][],
+  },
+
+  library: {
+    running: "Library",
+    tag: "Your shelves",
+    title: "Start with a classic.",
+    body: "Add free books from Project Gutenberg in one click, or open the sample book.",
+    coverLabel: (title: string, author: string) => `${title} by ${author}`,
+    covers: {
+      scarlet: { title: ["A Study", "in Scarlet"], author: "Arthur Conan Doyle" },
+      monte: { title: ["The Count of", "Monte Cristo"], author: "Alexandre Dumas" },
+      pride: { title: ["Pride and", "Prejudice"], author: "Jane Austen" },
+      frank: { title: ["Franken-", "stein"], author: "Mary Shelley" },
+      moby: { title: ["Moby-Dick"], author: "Herman Melville" },
+      drac: { title: ["Dracula"], author: "Bram Stoker" },
+    },
+    sticky: ["lend", br, "Dracula to", br, "nobody.", br, "ever."] as Rich[],
+    stickyPhone: [["lend Dracula to nobody. ever."]] as Rich[][],
+  },
+
+  yourAi: {
+    running: "Your AI",
+    tag: "Or none",
+    title: "Bring the model you trust.",
+    body: "Reading needs no model. Maps and answers run on the one you choose.",
+    rows: [
+      { name: "Gemini", how: "the free tier works", badge: "free to start" },
+      { name: "Claude or OpenAI", how: "with your own key", badge: "your key" },
+      { name: "Ollama, llama.cpp", how: "also vLLM and LM Studio", badge: "local" },
+    ],
+    mcp: "Claude can search your library too, through LORE’s MCP server, still within your reading position.",
+    note: [["my old"], ["GPU has"], ["a hobby"], ["now."]] as Rich[][],
+  },
+
+  selfHost: {
+    running: "Open source",
+    tag: "MIT",
+    title: "Run the whole thing yourself.",
+    body: "One Docker Compose file. Private libraries for you and the people you add.",
+    comment: "# with Docker",
+    commands: [
+      "curl -fsSLO https://raw.githubusercontent.com/Jatin-Roopchandani/LORE/main/docker-compose.yml",
+      "docker compose up -d",
+      'docker compose logs lore | grep "setup code"',
+    ],
+    open: "# open http://localhost:8080",
+    local: "With a local model, every word stays at home.",
+    code: "Code on GitHub →",
+    note: [["the end."], ["(of the"], ["tour. go"], ["read!)"]] as Rich[][],
+  },
+
+  real: {
+    title: "Here’s the real app.",
+    line: {
+      title: "Ask about any line.",
+      body: ["Select a sentence while you read, then choose ", { b: "Ask about this" }, " or ", { b: "What is this?" }, " Your question starts from the words in front of you, and the answer cites the passages it came from."] as Rich[],
+      alt: "The LORE reader on chapter 1 of A Study in Scarlet, with a sentence selected and two buttons beside it: Ask about this, and What is this?",
+      note: ["point at it, ", br, "ask it."] as Rich[],
+    },
+    graph: {
+      title: "See who’s who, with the line that proves it.",
+      body: ["Map a book and its people, places and groups become a graph. Open anyone for a profile written only from what you’ve read, each fact linked to the passage it came from."] as Rich[],
+      alt: "The LORE graph for The Eye of the World, read up to chapter 3, with a character’s profile open: a short introduction and a chapter reference beside each fact",
+      note: ["receipts! ", br, "every fact ", br, "has one."] as Rich[],
+    },
+    limit: {
+      title: "No spoilers past your page.",
+      body: ["Say where you are in each book. Answers, the graph and character profiles stop there, and books you haven’t started stay out of it."] as Rich[],
+      alt: "The reading progress panel: A Study in Scarlet set to Reading, chapter 2; The Sign of the Four not started. It says LORE only uses what you’ve read.",
+      note: ["chapter 3? ", br, "never ", br, "heard of it."] as Rich[],
+    },
+  },
+
+  after: {
+    title: "Turn to chapter one.",
+    body: "Sign-up is open to everyone, and reading needs no AI key. Or self-host it: LORE is open source.",
+    selfHost: "Or self-host on GitHub",
+  },
+
+  // The faint names in the night sky.
+  sky: ["Dr. Watson", "Stamford", "Sherlock Holmes", "Criterion Bar", "Afghanistan", "Baker Street", "Barts", "Mercédès", "Dantès", "Marseilles"],
 };
 
 // The blog and FAQ (web/content): pre-rendered written pages in the homepage's style.
@@ -1344,8 +1529,8 @@ export const BLOG = {
 export interface LegalSection { h: string; body: (string | string[])[] }
 export const LEGAL = {
   updatedLabel: "Last updated",
-  updated: "5 November 2026",
-  // TODO(user): confirm this address exists and is read before the beta opens.
+  updated: "23 December 2026",
+  // TODO(user): confirm this address exists and is read.
   contact: "privacy@jrvn.site",
   privacy: {
     title: "Privacy",
@@ -1361,12 +1546,12 @@ export const LEGAL = {
         "Reports you send with “Report this answer”, and your note.",
         "Usage counts: how many AI requests you make each day.",
         "Your AI key, encrypted. After you add it, LORE only ever shows its last four characters.",
-        "Waitlist requests: your email and, if you tell us, what you’re reading.",
+        "If you asked us for an invite: your email and, if you told us, what you were reading.",
       ]] },
       { h: "Where it goes", body: [
         "Your books and questions go to your own AI provider, under your own key: Gemini (Google), Claude (Anthropic) or OpenAI, whichever you connect. To build a book’s graph, LORE sends the book’s text; when you ask, it sends your question and the passages it found. Your provider’s terms cover what it receives: on Gemini’s free tier, for example, Google may use it to improve its products.",
         "The search index (the embeddings) is made on our own server, not by an outside service.",
-        "Sign-in and invite emails are sent through Resend, an email delivery service, which receives your email address to deliver them. If you sign in with Google or GitHub, they tell us your email address and name.",
+        "Sign-in and other account emails are sent through Resend, an email delivery service, which receives your email address to deliver them. If you sign in with Google or GitHub, they tell us your email address and name.",
         "Our server keeps logs of requests, including your IP address, to keep LORE running and safe.",
         "Nothing is sold or shared. There are no ads and no third-party analytics.",
       ] },
@@ -1378,18 +1563,18 @@ export const LEGAL = {
         "Traces are deleted after 30 days.",
         "You can remove your AI key at any time from the account menu.",
         "Deleting a chat hides it at once and deletes its traces. Its text is removed for good when your history needs the room, or when you delete your account.",
-        "“Delete my account”, in the account menu, removes everything: your library and books, chats, traces, reports, usage counts, your key and your sign-ins. A waitlist request under your email is anonymised.",
+        "“Delete my account”, in the account menu, removes everything: your library and books, chats, traces, reports, usage counts, your key and your sign-ins. An invite request under your email is anonymised.",
       ] },
-      { h: "Contact", body: ["Questions about your data, or a request to see or delete it: write to privacy@jrvn.site."] },
+      { h: "Contact", body: ["LORE is provided by Jatin Roopchandani. Questions about your data, or a request to see or delete it: write to privacy@jrvn.site."] },
     ] as LegalSection[],
   },
   terms: {
     title: "Terms",
     docTitle: "Terms · LORE",
-    lede: "The few rules of LORE’s beta, in plain English.",
+    lede: "The few rules of using LORE, in plain English.",
     sections: [
-      { h: "The beta", body: [
-        "LORE is in a private, invite-only beta. It is provided as is: it may have bugs or get things wrong, and it may change or stop at any time.",
+      { h: "The service", body: [
+        "LORE is provided as is: it may have bugs or get things wrong, and it may change or stop at any time.",
         "Answers are written by an AI model from your books. LORE cites the passages behind every sentence, so check anything that matters against them.",
         "If these terms change, the date at the top changes too.",
       ] },
@@ -1405,9 +1590,9 @@ export const LEGAL = {
       { h: "Accounts", body: [
         "We can disable an account that misuses the service. You can delete yours at any time with “Delete my account”.",
       ] },
-      // TODO(user): who provides LORE (name or company), the governing law and where disputes are heard.
+      // TODO(user): the governing law and where disputes are heard.
       { h: "The legal details", body: [
-        "Who provides LORE, and the law that governs these terms, will be set out here before invitations go out. Questions meanwhile: privacy@jrvn.site.",
+        "LORE is provided by Jatin Roopchandani. The law that governs these terms will be set out here. Questions meanwhile: privacy@jrvn.site.",
       ] },
     ] as LegalSection[],
   },
@@ -1670,7 +1855,7 @@ export const READER = {
   prev: "\u2039 Previous", next: "Next \u203a", prevLabel: "Previous chapter", nextLabel: "Next chapter",
   chapterTitle: (n: number | null, heading: string | null) => (n ? `Chapter ${n}${heading ? ` \u00b7 ${heading}` : ""}` : heading ?? "Front or back matter"),
   chapterItem: (n: number, heading: string | null) => (heading ? `${n} \u00b7 ${heading}` : `Chapter ${n}`),
-  loading: "Loading\u2026", failed: "Couldn\u2019t open this chapter.", retry: "Try again",
+  failed: "Couldn\u2019t open this chapter.", retry: "Try again",
   noBooks: "Add a book to read it here.", noBooksPicked: "Choose a book to read.",
   sceneBreak: "Scene break",
   askAbout: "Ask about this", whatIsThis: "What is this?", selectionLabel: "Selected passage",
@@ -1720,12 +1905,14 @@ export const OFFER = {
   start: "Start",
   starting: "Starting\u2026",
   cancel: "Cancel",
-  // While it runs, under the reader's bar.
+  // While it runs, under the page: the progress in full, or folded to a chip.
   chip: (stage: string, percent: number | null) => `Setting up: ${stage}${percent != null ? ` ${percent}%` : ""}`,
   chipQueued: "Setting up: waiting to start",
   chipPaused: "Setting up is paused; it carries on by itself or from the Library.",
-  chipFailed: "Setting up failed. See the Library.",
-  fixKey: "Check key",
+  progressTitle: "Setting up",
+  progressLabel: (title: string) => `Setting up ${title}`,
+  fold: "Make smaller",
+  keepReading: "You can keep reading. LORE will tell you when the graph and chat are ready.",
   ready: (title: string) => `Ready: ask about ${title}`,
   readyAsk: "Ask",
   readyDismiss: "Dismiss",

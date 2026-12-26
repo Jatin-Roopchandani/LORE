@@ -1,4 +1,4 @@
-// Pre-renders the public pages (/, /privacy, /terms) to HTML after `vite build`, so a crawler that runs no script
+// Pre-renders the public pages (/, /privacy, /terms, the guides, the blog) to HTML after `vite build`, so a crawler that runs no script
 // (most AI search crawlers) reads the same page a visitor sees. The server puts each page's HTML inside #root and
 // main.tsx hydrates it. Rendered signed out; a signed-in visitor's page re-renders on the client.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -15,8 +15,10 @@ const BLOG_CHUNK = "src/pages/blog/Blog.tsx";
 // pre-rendered HTML is styled at first paint.
 export const PAGES: Record<string, { name: string; chunk: string }> = {
   "/": { name: "home", chunk: "src/pages/home/Home.tsx" },
-  "/privacy": { name: "privacy", chunk: "src/pages/home/Legal.tsx" },
-  "/terms": { name: "terms", chunk: "src/pages/home/Legal.tsx" },
+  "/privacy": { name: "privacy", chunk: "src/pages/site/Legal.tsx" },
+  "/terms": { name: "terms", chunk: "src/pages/site/Legal.tsx" },
+  "/guide": { name: "guide", chunk: "src/pages/docs/Docs.tsx" },
+  "/self-hosting": { name: "self-hosting", chunk: "src/pages/docs/Docs.tsx" },
   "/blog": { name: "blog", chunk: BLOG_CHUNK },
   "/faq": { name: "faq", chunk: BLOG_CHUNK },
   ...Object.fromEntries(POSTS.map((p) => [`/blog/${p.slug}`, { name: `blog/${p.slug}`, chunk: BLOG_CHUNK }])),

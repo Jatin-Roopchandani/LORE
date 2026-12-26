@@ -1,6 +1,7 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
+import { renderOpened } from "./testUtils";
 
 vi.mock("./components/GraphCanvas", () => ({ GraphCanvas: () => <div data-testid="graph" /> }));
 const asks: { question: string; context?: unknown }[] = [];
@@ -38,7 +39,7 @@ const panes = () => document.querySelector(".panes") as HTMLElement;
 const select = (el: HTMLElement) => act(() => { document.getSelection()!.selectAllChildren(el); document.dispatchEvent(new Event("selectionchange")); });
 
 test("the mode switch swaps the graph view for the reader and is remembered", async () => {
-  const { unmount } = render(<App />);
+  const { unmount } = await renderOpened(<App />);
   expect(panes()).not.toHaveClass("read");
   await userEvent.click(screen.getByRole("button", { name: "Menu" }));
   await userEvent.click(screen.getByRole("button", { name: "Read" }));
@@ -46,12 +47,12 @@ test("the mode switch swaps the graph view for the reader and is remembered", as
   expect(await screen.findByText("The game is afoot.")).toBeInTheDocument();
   expect(localStorage.getItem("lore.mode")).toBe("read");
   unmount();
-  render(<App />);
+  await renderOpened(<App />);
   expect(await screen.findByText("The game is afoot.")).toBeInTheDocument();
 });
 
 test("the chat collapses with the button or Ctrl+\\, and stays that way", async () => {
-  const { unmount } = render(<App />);
+  const { unmount } = await renderOpened(<App />);
   expect(panes()).not.toHaveClass("chat-closed");
   await userEvent.click(screen.getAllByRole("button", { name: "Chat" })[0]);
   expect(panes()).toHaveClass("chat-closed");
@@ -60,13 +61,13 @@ test("the chat collapses with the button or Ctrl+\\, and stays that way", async 
   await userEvent.keyboard("{Control>}\\{/Control}");
   expect(localStorage.getItem("lore.chatOpen")).toBe("0");
   unmount();
-  render(<App />);
+  await renderOpened(<App />);
   expect(panes()).toHaveClass("chat-closed");
 });
 
 test("in Read the chat starts collapsed, a floating button brings it back, and Esc puts it away", async () => {
   localStorage.setItem("lore.mode", "read");
-  render(<App />);
+  await renderOpened(<App />);
   await screen.findByText("The game is afoot.");
   expect(panes()).toHaveClass("chat-closed");
   await userEvent.click(screen.getByRole("button", { name: "Ask about the book" }));
@@ -82,7 +83,7 @@ test("in Read the chat starts collapsed, a floating button brings it back, and E
 
 test("clicking a sentence and choosing Ask about this slides the chat open with the passage attached", async () => {
   localStorage.setItem("lore.mode", "read");
-  render(<App />);
+  await renderOpened(<App />);
   await userEvent.click(await screen.findByText("The game is afoot.", { selector: ".sent" }));
   expect(panes()).toHaveClass("chat-closed");
   await userEvent.click(await screen.findByRole("button", { name: "Ask about this" }));
@@ -92,7 +93,7 @@ test("clicking a sentence and choosing Ask about this slides the chat open with 
 
 test("Ask about this attaches the passage, and the question goes with it as context", async () => {
   localStorage.setItem("lore.mode", "read");
-  render(<App />);
+  await renderOpened(<App />);
   select(await screen.findByText("The game is afoot."));
   await userEvent.click(await screen.findByRole("button", { name: "Ask about this" }));
   const box = await screen.findByPlaceholderText("Ask about this passage…");
@@ -105,7 +106,7 @@ test("Ask about this attaches the passage, and the question goes with it as cont
 
 test("What is this? asks at once, with the same context", async () => {
   localStorage.setItem("lore.mode", "read");
-  render(<App />);
+  await renderOpened(<App />);
   select(await screen.findByText("The game is afoot."));
   await userEvent.click(await screen.findByRole("button", { name: "What is this?" }));
   await waitFor(() => expect(asks).toHaveLength(1));
@@ -116,7 +117,7 @@ test("What is this? asks at once, with the same context", async () => {
 test("on a phone the chat starts closed whatever the desktop saved, and what it does there is not saved", async () => {
   localStorage.setItem("lore.chatOpen", "1");
   phone = true;
-  render(<App />);
+  await renderOpened(<App />);
   expect(panes()).toHaveClass("chat-closed");
   await userEvent.click(screen.getAllByRole("button", { name: "Chat" })[0]);
   expect(panes()).not.toHaveClass("chat-closed");
@@ -124,7 +125,7 @@ test("on a phone the chat starts closed whatever the desktop saved, and what it 
 });
 
 test("opening the navigation overlays the page: nothing about the content's layout changes", async () => {
-  render(<App />);
+  await renderOpened(<App />);
   const app = document.querySelector(".app") as HTMLElement;
   const before = [app.className, panes().className, panes().getAttribute("style")];
   await userEvent.click(screen.getByRole("button", { name: "Menu" }));

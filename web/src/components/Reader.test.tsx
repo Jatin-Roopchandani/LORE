@@ -38,6 +38,15 @@ const open = (props: Partial<React.ComponentProps<typeof Reader>> = {}) => {
 };
 
 describe("Reader", () => {
+  // The continuous text (Scroll); Pages is the default and has its own tests below.
+  beforeEach(() => localStorage.setItem("lore.reader.text", JSON.stringify({ mode: "scroll" })));
+
+  it("opens in Pages when the reader has chosen nothing, and keeps Scroll for one who chose it", () => {
+    expect(loadText().mode).toBe("scroll");
+    localStorage.clear();
+    expect(loadText().mode).toBe("pages");
+  });
+
   it("flows from one chapter into the next with inline chapter headings", async () => {
     open();
     expect(await screen.findByText("First block of 1.")).toBeInTheDocument();
@@ -128,7 +137,17 @@ describe("Reader", () => {
     expect(await screen.findByText("First block of 1.")).toBeInTheDocument();
   });
 
-  it("offers to move the spoiler limit when reading past it, and never moves it by itself", async () => {
+  it("moves the spoiler limit along when reading on into the next chapter", async () => {
+    position.mockResolvedValue({ books: [{ id: "b1", state: "reading", progress_chapter: 1, chapters: 3 }] });
+    const onPositionChange = vi.fn();
+    open({ target: { bookId: "b1", seq: 2, nonce: 1 }, onPositionChange });
+    await waitFor(() => expect(onPositionChange).toHaveBeenCalled());
+    expect(setPosition).toHaveBeenCalledWith("1", { change: { book_id: "b1", state: "reading", chapter: 2 } });
+    expect(screen.queryByText(/move your spoiler limit/)).toBeNull();
+  });
+
+  it("only offers to move the spoiler limit after a jump further ahead", async () => {
+    position.mockResolvedValue({ books: [{ id: "b1", state: "reading", progress_chapter: 0, chapters: 3 }] });
     open({ target: { bookId: "b1", seq: 2, nonce: 1 } });
     expect(await screen.findByText(/You’re reading chapter 2/)).toBeInTheDocument();
     expect(setPosition).not.toHaveBeenCalled();

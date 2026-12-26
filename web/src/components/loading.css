@@ -1,0 +1,20 @@
+/* The loading mark. Still, it is the whole mark (reduced motion); moving, the graph is drawn out of the book, holds, and
+   fades to be drawn again. It appears after a moment, so a quick load shows nothing at all. */
+.loading{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;margin:auto;padding:32px 20px;text-align:center;
+  font:italic 17px/1.4 var(--f-book);color:var(--muted);animation:loading-in .35s ease calc(.2s + var(--start,0s)) both}
+.loading.screen{position:fixed;inset:0;margin:0}
+.loading p{margin:0}
+.loading p.hint{font:13px/1.5 var(--f-ui)}
+.loading .mark-icon{width:84px;height:84px;margin:0;overflow:visible}
+@keyframes loading-in{from{opacity:0}}
+@media (prefers-reduced-motion:no-preference){
+  .loading .mark-line{stroke-dasharray:1;animation:mark-draw 2.6s ease-in-out var(--start,0s) infinite}
+  .loading .mark-line.rim{animation-name:mark-rim}
+  .loading .mark-dot{transform-box:fill-box;transform-origin:center;animation:mark-dot 2.6s ease-out var(--start,0s) infinite}
+  .loading .mark-dot.hub{animation-name:mark-hub}
+}
+@keyframes mark-hub{0%{transform:scale(0)}10%,84%{transform:scale(1);opacity:1}96%,100%{transform:scale(1);opacity:0}}
+@keyframes mark-draw{0%,6%{stroke-dashoffset:1;opacity:1}32%,84%{stroke-dashoffset:0;opacity:1}96%,100%{stroke-dashoffset:0;opacity:0}}
+@keyframes mark-dot{0%,20%{transform:scale(0);opacity:1}32%{transform:scale(1.35)}40%,84%{transform:scale(1);opacity:1}96%,100%{transform:scale(1);opacity:0}}
+@keyframes mark-rim{0%,36%{stroke-dashoffset:1;opacity:1}58%,84%{stroke-dashoffset:0;opacity:1}96%,100%{stroke-dashoffset:0;opacity:0}}
+.app-failed{margin:auto;padding:24px 20px;align-items:center;text-align:center;max-width:460px}

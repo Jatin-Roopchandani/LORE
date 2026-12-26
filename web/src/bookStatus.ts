@@ -21,15 +21,25 @@ export function publishBookStatus(status: LibraryStatus): void {
   listeners.forEach((f) => f(status));
 }
 
-export function useBookStatus(refreshKey: string | number = 0): LibraryStatus | null {
-  const [status, setStatus] = useState<LibraryStatus | null>(latest);
+/** Reads the books' status and tells everyone who follows it. A hint only: a failed read changes nothing. */
+export async function refreshBookStatus(): Promise<void> {
+  try {
+    const r = await api.books();
+    if (r && !isError(r) && Array.isArray(r.books)) publishBookStatus(r);
+  } catch { /* the next read may work */ }
+}
+
+/** undefined until it has been read; null when it couldn't be. */
+export function useBookStatus(refreshKey: string | number = 0): LibraryStatus | null | undefined {
+  const [status, setStatus] = useState<LibraryStatus | null | undefined>(latest ?? undefined);
   useEffect(() => subscribeBookStatus(setStatus), []);
   useEffect(() => {
     let live = true;
-    // A hint only: a failed read (or an older server) just shows no note.
+    // A hint only: a failed read (or an older server) just shows no note, and keeps what was known.
+    const unread = () => { if (live) setStatus((s) => s ?? null); };
     Promise.resolve().then(() => api.books())
-      .then((r) => { if (live && r && !isError(r) && Array.isArray(r.books)) publishBookStatus(r); })
-      .catch(() => {});
+      .then((r) => { if (r && !isError(r) && Array.isArray(r.books)) { if (live) publishBookStatus(r); } else unread(); })
+      .catch(unread);
     return () => { live = false; };
   }, [refreshKey]);
   return status;
@@ -40,7 +50,7 @@ export function resetBookStatus(): void { latest = null; }
 
 /** The books in `world` (a world id, or "all") still being set up, so not searched yet. One never started is offered
  *  set-up instead (components/ProcessOffer). */
-export function unprocessedBooks(status: LibraryStatus | null, world: string, worlds: World[] | null): LibraryBook[] {
+export function unprocessedBooks(status: LibraryStatus | null | undefined, world: string, worlds: World[] | null): LibraryBook[] {
   if (!status) return [];
   const inWorld = world === ALL_WORLDS ? null
     : new Set((worlds ?? []).find((w) => String(w.id) === world)?.books.map((b) => b.id) ?? []);
@@ -69,10 +79,16 @@ function when(b: ProcessingBook, now: number): string {
   return PROCESSING.paused;
 }
 
-/** What the chat says of one book an empty answer could not search: the text after its title. */
-export function processingLine(b: ProcessingBook, now: number): string {
+/** A book of the Library as an answer names it, for `processingLine`. */
+export const asProcessing = (b: LibraryBook): ProcessingBook => ({
+  book_id: b.id, title: b.title, stage: b.job?.stage ?? null, done: b.job?.done ?? null, total: b.job?.total ?? null,
+  state: b.processing ? "running" : b.job?.state ?? "not_started", resumable_at: b.job?.resumable_at ?? null });
+
+/** What the chat says of one book an empty answer could not search: the text after its title. `left`: how long a
+ *  running one still needs, when that is known. */
+export function processingLine(b: ProcessingBook, now: number, left: string | null = null): string {
   if (b.state === "not_started") return PROCESSING.notStarted;
-  return `${PROCESSING.stillBeing(progress(b.stage, b.done, b.total))} ${when(b, now)}`;
+  return `${PROCESSING.stillBeing(progress(b.stage, b.done, b.total))} ${b.state === "running" && left ? PROCESSING.timeLeft(left) : when(b, now)}`;
 }
 
 /** The ask box's count for a book: "969/1,051", or null with nothing counted yet. */

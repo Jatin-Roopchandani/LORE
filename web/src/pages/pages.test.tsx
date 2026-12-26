@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Router from "../Router";
-import { ADMIN, AUTH, HOME, LEGAL, EMAIL_SUGGEST } from "../messages";
+import { ADMIN, AUTH, LEGAL, EMAIL_SUGGEST, SITE } from "../messages";
 import { Admin } from "./Admin";
 import { SignIn } from "./SignIn";
 import { Waitlist } from "./Waitlist";
@@ -75,6 +75,40 @@ describe("SignIn", () => {
     render(<SignIn search="" />);
     await screen.findByRole("link", { name: AUTH.withGoogle });
     expect(screen.queryByText(AUTH.invitedTitle)).toBeNull();
+  });
+
+  describe("with sign-up open", () => {
+    const OPEN = { ...PROVIDERS, invite_only: false };
+
+    test("says it is free, and nothing about invites or a waitlist, even with an old invite link", async () => {
+      serve((url) => ask(url) ? SENT : { body: OPEN });
+      const { container } = render(<SignIn search="?invite=abc_DEF-123" />);
+      expect(await screen.findByText(AUTH.freeLine)).toBeInTheDocument();
+      expect(screen.queryByText(AUTH.invitedTitle)).toBeNull();
+      expect(screen.queryByRole("link", { name: AUTH.requestInvite })).toBeNull();
+      expect(container.querySelector('a[href="/waitlist"]')).toBeNull();
+      await requestLink();
+      await screen.findByRole("heading", { name: AUTH.checkInbox });
+      expect(screen.getByText(AUTH.sentHint)).toBeInTheDocument();
+      expect(container).not.toHaveTextContent(/invite|waitlist/i);
+    });
+
+    test("until the server answers, neither wording is shown", () => {
+      vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+      render(<SignIn search="?invite=abc_DEF-123" />);
+      expect(screen.queryByText(AUTH.freeLine)).toBeNull();
+      expect(screen.queryByText(AUTH.newHere)).toBeNull();
+      expect(screen.queryByText(AUTH.invitedTitle)).toBeNull();
+    });
+  });
+
+  test("an invite-only server's sent screen says which address to use", async () => {
+    serve((url) => ask(url) ? SENT : { body: PROVIDERS });
+    render(<SignIn search="" />);
+    await screen.findByRole("link", { name: AUTH.requestInvite });
+    await requestLink();
+    await screen.findByRole("heading", { name: AUTH.checkInbox });
+    expect(screen.getByText(`${AUTH.sentHint} ${AUTH.sentHintInvited}`)).toBeInTheDocument();
   });
 
   test("while the link is being sent the button is busy and says so", async () => {
@@ -177,7 +211,8 @@ describe("SignIn", () => {
   test.each([
     ["invalid_email", 400, AUTH.invalidEmail],
     ["rate_limited", 429, AUTH.rateLimited],
-    ["mail_failed", 502, AUTH.sendFailed],
+    ["mail_failed", 503, AUTH.mailFailed(["Google", "GitHub"])],
+    ["server_error", 500, AUTH.sendFailed],
   ])("the server's %s shows its own message and keeps the form", async (code, status, message) => {
     serve((url) => ask(url) ? { status, body: { error: { code, message: "x" } } } : { body: PROVIDERS });
     render(<SignIn search="" />);
@@ -358,11 +393,10 @@ describe("Admin", () => {
 });
 
 describe("Router", () => {
-  test("multi mode draws the page for the address; the homepage links to sign in and the waitlist form", async () => {
+  test("multi mode draws the page for the address; the homepage links to sign in", async () => {
     render(<Router pathname="/" multi />);
-    const nav = await screen.findByRole("navigation", { name: HOME.navLabel });
-    expect(within(nav).getByRole("link", { name: HOME.signIn })).toHaveAttribute("href", "/signin");
-    expect(within(nav).getByRole("link", { name: HOME.requestInvite })).toHaveAttribute("href", "#beta");
+    const nav = await screen.findByRole("navigation", { name: SITE.navLabel });
+    expect(within(nav).getByRole("link", { name: SITE.start + SITE.startMore })).toHaveAttribute("href", "/signin");
   });
 
   test("privacy and terms exist", async () => {

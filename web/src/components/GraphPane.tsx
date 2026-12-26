@@ -6,9 +6,10 @@ import { loadFilters, loadFocus, saveFilters, saveFocus, type Filters, type Focu
 import { focusable, focusGraph, highlightPart } from "../graphFocus";
 import { deriveGraph, UNCATEGORIZED, unknownKinds, worldsIn, type KindMap } from "../graphView";
 import { place, type Positions } from "../layout";
-import { EXPLORE, STEP_LABEL, UI, UNSTARTED, WORLDS } from "../messages";
+import { EXPLORE, LOADING, STEP_LABEL, UI, UNSTARTED, WORLDS } from "../messages";
+import { Loading } from "./Loading";
 import { ReaderLinkContext } from "../readerLink";
-import type { Book, Depth, PathResult, SearchHit, SubgraphData, SubgraphLink } from "../types";
+import type { Book, Depth, LibraryBook, PathResult, SearchHit, SubgraphData, SubgraphLink } from "../types";
 import { HiddenBooks, lookupEntities, outOfScope } from "../scope";
 import { worldSlot } from "../worlds";
 import { ConnectionView, type Connection } from "./ConnectionView";
@@ -16,6 +17,7 @@ import { EdgeView } from "./EdgeView";
 import { EntityPanel } from "./EntityPanel";
 import { EntitySearch } from "./EntitySearch";
 import { ProcessOffer } from "./ProcessOffer";
+import { SettingUp } from "./SettingUp";
 import type { OfferBook } from "../offer";
 import { FilterBar } from "./FilterBar";
 import { GraphCanvas } from "./GraphCanvas";
@@ -53,10 +55,12 @@ function pathData(r: PathResult): SubgraphData {
 // position, so they are dropped; the open panel refetches under the new one.
 // `section`: the deep answer's section picked in its contents or scrolled to (null: none); its part of the graph
 // stands out (a section's part has its index).
-export function GraphPane({ state, hiddenBooks, hoverChunks, noBooks, books = [], overview, world, positionVersion = 0, onAsk = () => {}, section = null, offer = null }:
+export function GraphPane({ state, hiddenBooks, hoverChunks, noBooks, books = [], overview, world, positionVersion = 0, onAsk = () => {}, section = null, offer = null, settingUp = null }:
   { state: AskState; hiddenBooks: Set<string>; hoverChunks: string[]; noBooks: boolean; books?: Book[];
     overview?: SubgraphData | null; world?: string; positionVersion?: number; onAsk?: (question: string, depth?: Depth) => void;
-    section?: number | null; offer?: OfferBook | null }) {
+    section?: number | null; offer?: OfferBook | null;
+    // The book being set up, while nothing here has a graph yet.
+    settingUp?: LibraryBook | null }) {
   const idle = state.status === "idle" && !state.question;
   // The person's choice of view; with none, an answer shows its graph and nothing shows the library.
   const [chosen, setChosen] = useState<Mode | null>(null);
@@ -261,6 +265,7 @@ export function GraphPane({ state, hiddenBooks, hoverChunks, noBooks, books = []
       </div>
       <div className="gwrap">
         {noBooks ? <p className="hint" style={{ padding: 16 }}>{UI.noBooks}</p>
+          : settingUp && !graphed.length ? <SettingUp book={settingUp} context="explore" />
           // Nothing here is set up: the empty graph is the offer.
           : offer && !offer.processed && !graphed.length ? <ProcessOffer context="explore" book={offer} />
           : unstarted && mode === "library" && view.nodes.length === 0 ? (
@@ -269,6 +274,8 @@ export function GraphPane({ state, hiddenBooks, hoverChunks, noBooks, books = []
               {openBook && <button className="tbtn primary" type="button" onClick={() => openBook({ bookId: unstarted[0].id })}>{UNSTARTED.start}</button>}
             </p>)
           : showHint ? <p className="hint" style={{ padding: 16 }}>{UI.overviewHint}</p>
+          // Still loading: the drawing (three WebGL contexts) starts once there is something to draw.
+          : overview === undefined && mode === "library" && view.nodes.length === 0 ? <Loading label={LOADING.graph} />
           : <GraphCanvas view={drawn} positions={pos} onNodeClick={(id) => openEntity(id, false)} onEdgeClick={openEdge}
             pinned={pinned} fitRequest={fitRequest} focusId={focus.id} focusRequest={focus.n} />}
         {(panel || connection) && (

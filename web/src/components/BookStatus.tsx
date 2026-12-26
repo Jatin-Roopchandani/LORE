@@ -2,6 +2,7 @@ import { freeTierLine } from "../freeTier";
 import { ProcessOffer } from "./ProcessOffer";
 import { LIBRARY, PROVIDERS } from "../messages";
 import type { LibraryBook, StepPlan } from "../types";
+import { isWorking } from "../useProcessingWatch";
 
 const clock = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 const stageName = (stage: string, provider?: string | null) =>
@@ -34,6 +35,12 @@ export function BookStatus({ book, now, busy, onGo }: { book: LibraryBook; now: 
         <span style={{ width: `${pct}%` }} />
       </div>
       <span className="hint">{LIBRARY.progress(job.done, job.total)}</span>
+    </>);
+  } else if (isWorking(book) && job?.state !== "done" && book.status !== "graphed") {
+    // Started, or started again, and not picked up yet.
+    body = (<>
+      <span className="lib-state">{LIBRARY.waitingToStart}</span>
+      <div className="lib-bar indeterminate" role="progressbar" aria-label={LIBRARY.waitingToStart} aria-busy="true"><span /></div>
     </>);
   } else if (job?.state === "waiting_quota" || job?.state === "idle" || job?.state === "waiting_key") {
     const at = job.resumable_at ? new Date(job.resumable_at) : null;

@@ -35,7 +35,8 @@ export default defineConfig({
   // The manifest names each page chunk's CSS, which the pre-rendered public pages link in their head (scripts/prerender.tsx).
   build: { outDir: "../lore/web/static", emptyOutDir: true, manifest: true,
     assetsInlineLimit: (file: string) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined) },
-  server: { port: 5173, proxy: { "/api": { target: "http://127.0.0.1:8766", changeOrigin: true } } },
+  // The guides are read from ../docs (pages/docs/content.ts).
+  server: { port: 5173, fs: { allow: [".", "../docs"] }, proxy: { "/api": { target: "http://127.0.0.1:8766", changeOrigin: true } } },
   test: { environment: "jsdom", globals: true, setupFiles: ["src/setupTests.ts"], exclude: ["e2e/**", "node_modules/**"],
     // Rendering the whole app in jsdom takes a second or two; a CI runner with two cores takes several times that.
     testTimeout: 20000, hookTimeout: 20000 },

@@ -131,10 +131,7 @@ def wait_for(db: Session, kind: str, who: str, limit: int, now: datetime,
 
 
 def record(db: Session, kind: str, who: str, now: datetime, n: int = 1) -> None:
-    key = ratelimit._key(kind, who)
-    for _ in range(n):
-        db.add(RateHit(key=key, at=now))
-    db.flush()
+    ratelimit.record(db, ratelimit._key(kind, who), now, n)
 
 
 def take(db: Session, kind: str, who: str, limit: int, now: datetime,

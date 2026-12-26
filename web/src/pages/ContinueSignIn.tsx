@@ -22,7 +22,7 @@ export function ContinueSignIn({ search = window.location.search }: { search?: s
     return () => window.removeEventListener("pageshow", again);
   }, []);
   return (
-    <AuthShell mark={false}>
+    <AuthShell>
       <div className="au-badge"><KeyIcon /></div>
       <div className="au-head">
         <h1>{SIGNIN_LINK.title}</h1>

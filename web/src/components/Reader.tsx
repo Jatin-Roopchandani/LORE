@@ -2,11 +2,14 @@ import { Icon } from "./icons";
 import { createPortal } from "react-dom";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, isError } from "../api";
-import { READER } from "../messages";
+import { LOADING, READER } from "../messages";
+import { Loading } from "./Loading";
 import { DEFAULT_TEXT, loadFill, loadLastBook, loadPlace, loadText, saveFill, savePlace, saveText, SIZE_MAX, SIZE_MIN, type FontFamily, type ReadMode, type TextSettings, type Width } from "../readerStore";
 import type { ReaderTarget } from "../readerLink";
 import { useTouchLayout } from "../narrow";
 import { coarsePointer, usePageTurn } from "../usePageTurn";
+import { fillColumns, NO_COLUMN_BREAK } from "../columnBreaks";
+import { chapterOf } from "../progress";
 import { bookPage, estimateCharsPerPage, pageAtFraction } from "../pageCount";
 import { splitSentences } from "../sentences";
 import { useKosync } from "../useKosync";
@@ -121,8 +124,8 @@ const stepOf = (clip: HTMLElement) => clip.clientWidth + (parseFloat(getComputed
 
 /** Read mode: the book as one continuous text. Scroll (the default) or Pages (columns, turned by key, tap or swipe); the
  *  next chapter flows in as the reader nears the end of this one. Contents and the book picker only jump. The place is
- *  remembered per book. Reading is never limited (it is the reader's own book): the gentle prompt offers to move the
- *  spoiler limit when the chapter in view is past it, and never moves it by itself. */
+ *  remembered per book. Reading is never limited (it is the reader's own book): the spoiler limit of a book being read
+ *  follows it into the next chapter, and a gentle prompt offers to move it further when the reader has jumped ahead. */
 export function Reader({ books, worlds = [], target, onAsk, onWhat, onPositionChange, onChrome, onBook, chromeHidden = false, barSlot = null, status = null, onShelfChange, onPage, note = null }:
   { books: Book[]; worlds?: World[]; target: ReaderTarget | null;
     onAsk: (s: ReadSelection) => void; onWhat: (s: ReadSelection) => void; onPositionChange?: () => void;
@@ -296,6 +299,7 @@ export function Reader({ books, worlds = [], target, onAsk, onWhat, onPositionCh
   useLayoutEffect(() => {
     const host = hostOf(root.current, pages);
     if (!host || !chapters.length) return;
+    if (pages && NO_COLUMN_BREAK) fillColumns(host.firstElementChild as HTMLElement);
     const p = pending.current;
     const hr = host.getBoundingClientRect();
     const secOf = (seq: number) => host.querySelector<HTMLElement>(`[data-seq="${seq}"]`);
@@ -342,7 +346,8 @@ export function Reader({ books, worlds = [], target, onAsk, onWhat, onPositionCh
         if (pages) host.scrollLeft += (r.left - hr.left) - a.pos; else host.scrollTop += (r.top - hr.top) - a.pos;
       }
     }
-    // Two-page spread: a chapter that would begin in the right-hand column gets a blank one before it.
+    // Two-page spread: a chapter that would begin in the right-hand column gets a blank one before it, or
+    // loses the one it has (the text before it has changed length since).
     if (pages && cols === 2) {
       const gap = parseFloat(getComputedStyle(host.firstElementChild ?? host).columnGap) || 0;
       const colStep = (host.clientWidth + gap) / 2;
@@ -350,8 +355,8 @@ export function Reader({ books, worlds = [], target, onAsk, onWhat, onPositionCh
       const secs = Array.from(host.querySelectorAll<HTMLElement>("[data-seq]"));
       if (content) {
         const base = content.getBoundingClientRect().left;
-        const bad = secs.slice(1).find((s) => Math.round((s.getBoundingClientRect().left - base) / colStep) % 2 === 1 && !spacers.includes(Number(s.dataset.seq)));
-        if (bad) { setSpacers((cur) => [...cur, Number(bad.dataset.seq)]); return; }
+        const bad = secs.find((s) => Math.round((s.getBoundingClientRect().left - base) / colStep) % 2 === 1);
+        if (bad) { const seq = Number(bad.dataset.seq); setSpacers((cur) => (cur.includes(seq) ? cur.filter((s) => s !== seq) : [...cur, seq])); return; }
       }
     }
     // The view always starts on a whole page (a spread: on an even column): never a fraction of one, however the
@@ -579,7 +584,7 @@ export function Reader({ books, worlds = [], target, onAsk, onWhat, onPositionCh
   const content = (
     <div className={`reader-content reader-text ${text.family} ${text.width}${pages ? " paged" : ""}`} style={{ fontSize: text.size, ["--cols" as string]: pages ? cols : 1 }}
       onClick={onContentClick}>
-      {chapters.map((c) => <ChapterSection key={c.seq} chapter={c} pad={cols === 2 && pages && spacers.includes(c.seq)} />)}
+      {chapters.map((c) => <ChapterSection key={c.seq} chapter={c} pad={cols === 2 && pages && spacers.includes(c.seq)} fill={pages && NO_COLUMN_BREAK} />)}
     </div>
   );
   // The reader's controls live in the app bar, in the slot it gives (one bar, not two).
@@ -610,7 +615,7 @@ export function Reader({ books, worlds = [], target, onAsk, onWhat, onPositionCh
           </nav>
         )}
         <div className="reader-stage">
-          {!range && !failed && <p className="note reader-note" role="status">{READER.loading}</p>}
+          {!range && !failed && <Loading label={LOADING.book} />}
           {failed && (
             <p className="note reader-note" role="alert">{READER.failed}{" "}
               <button className="tbtn" type="button" onClick={() => view ? go({ seq: view.seq }) : order?.[0] && void open(order[0].seq)}>{READER.retry}</button></p>
@@ -663,7 +668,7 @@ export function headingAt(paras: { text: string }[], k: number, fallback: string
 }
 
 /** A chapter with its heading, as it sits in the continuous text. */
-const ChapterSection = memo(function ChapterSection({ chapter: c, pad = false }: { chapter: ChapterText; pad?: boolean }) {
+const ChapterSection = memo(function ChapterSection({ chapter: c, pad = false, fill = false }: { chapter: ChapterText; pad?: boolean; fill?: boolean }) {
   const paras = useMemo(() => c.paragraphs
     ? c.paragraphs.map((p, i) => ({ text: p.text, brk: p.scene_break, chunk: chunkOfParagraph(c, i) }))
     : c.blocks.map((b) => ({ text: b.text, brk: b.scene_break, chunk: b.chunk_id })), [c]);
@@ -671,6 +676,7 @@ const ChapterSection = memo(function ChapterSection({ chapter: c, pad = false }:
   // short line the story starts with) where the story begins.
   const k = c.paragraphs && (c.story_start ?? 0) > 0 ? c.story_start! : 0;
   const { title, skip } = k > 0 ? headingAt(paras, k, c.heading) : { title: c.heading, skip: 0 };
+  const breaks = fill && <div className="col-fill" aria-hidden="true" />;   // where a page starts (columnBreaks)
   const head = (
     <div className={k > 0 ? "chapter-head story-first" : "chapter-head"} {...(k > 0 ? { "data-p": k, "data-key": `${c.seq}:${k}` } : {})}>
       {c.number ? <span className="eyebrow">{READER.chapterEyebrow(c.number)}</span> : null}
@@ -682,11 +688,13 @@ const ChapterSection = memo(function ChapterSection({ chapter: c, pad = false }:
     <Para key={i} k={`${c.seq}:${i}`} p={i} text={p.text} chunkId={p.chunk} brk={p.brk} />;
   return (
     <>
-      {pad && <div className="col-spacer" aria-hidden="true" />}
+      {pad && <>{breaks}<div className="col-spacer" aria-hidden="true" /></>}
+      {breaks}
       <section className="chapter" data-seq={c.seq} data-number={c.number ?? undefined} aria-label={READER.chapterTitle(c.number, c.heading)}>
         {k > 0 ? (<>
           <div className="chapter-head front"><span className="eyebrow">{READER.frontMatterEyebrow}</span></div>
           {paras.slice(0, k).map(row)}
+          {breaks}
           {head}
           {paras.slice(k + 1 + skip).map((p, i) => row(p, k + 1 + skip + i))}
         </>) : (<>
@@ -735,11 +743,13 @@ function TextSettingsPanel({ text, canSpread, onChange, onClose }: { text: TextS
   );
 }
 
-/** "You're reading chapter N, move your spoiler limit here?" when the chapter in view is past the saved reading position. */
+/** Keeps the spoiler limit with the reader: read on into the next chapter it follows by itself; further past it, "You're
+ *  reading chapter N, move your spoiler limit here?" (a look ahead moves nothing). */
 function PositionPrompt({ chapter, worlds, onMoved }: { chapter: { book_id: string; seq: number; number: number | null }; worlds: World[]; onMoved?: () => void }) {
   const world = worlds.find((w) => w.books.some((b) => b.id === chapter.book_id));
   const [past, setPast] = useState(false);
   const [done, setDone] = useState<"moved" | "dismissed" | null>(null);
+  const store = async () => Boolean(world) && !isError(await api.setReadingPosition(String(world!.id), { change: { book_id: chapter.book_id, state: "reading", chapter: chapter.seq } }));
   useEffect(() => {
     setDone(null); setPast(false);
     if (!world || !chapter.number) return;
@@ -747,15 +757,13 @@ function PositionPrompt({ chapter, worlds, onMoved }: { chapter: { book_id: stri
     api.readingPosition(String(world.id)).then((r) => {
       if (!live || isError(r)) return;
       const b = r.books.find((x) => x.id === chapter.book_id);
-      setPast(Boolean(b && b.state !== "finished" && chapter.seq > b.progress_chapter));
+      if (!b || b.state === "finished" || chapter.seq <= b.progress_chapter) return;
+      if (b.state === "reading" && chapter.number === chapterOf(b, b.progress_chapter) + 1) void store().then((ok) => { if (ok) onMoved?.(); });
+      else setPast(true);
     });
     return () => { live = false; };
   }, [world?.id, chapter.book_id, chapter.seq, chapter.number]);  // eslint-disable-line react-hooks/exhaustive-deps
-  const move = useCallback(async () => {
-    if (!world) return;
-    const r = await api.setReadingPosition(String(world.id), { change: { book_id: chapter.book_id, state: "reading", chapter: chapter.seq } });
-    if (!isError(r)) { setDone("moved"); onMoved?.(); }
-  }, [world, chapter.book_id, chapter.seq, onMoved]);
+  const move = async () => { if (await store()) { setDone("moved"); onMoved?.(); } };
   if (done === "moved") return <p className="position-prompt" role="status">{READER.positionMoved}</p>;
   if (!past || done || !chapter.number) return null;
   return (
