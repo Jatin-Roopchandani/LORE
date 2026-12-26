@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
 
 export interface MenuItem {
@@ -11,6 +11,22 @@ export interface MenuItem {
   danger?: boolean;
 }
 
+const EDGE = 4;   // pixels kept free between the menu and what would cut it off
+
+/** How far to move the menu sideways so that nothing cuts it off: not the window, nor a panel that scrolls. */
+function shiftInto(menu: HTMLElement): number {
+  let left = 0, right = document.documentElement.clientWidth;
+  for (let el = menu.parentElement; el && el !== document.body; el = el.parentElement) {
+    if (getComputedStyle(el).overflowX === "visible") continue;
+    const start = el.getBoundingClientRect().left + el.clientLeft;
+    left = Math.max(left, start);
+    right = Math.min(right, start + el.clientWidth);
+  }
+  const m = menu.getBoundingClientRect();
+  if (m.left < left + EDGE) return left + EDGE - m.left;
+  return Math.min(0, Math.max(right - EDGE - m.right, left + EDGE - m.left));
+}
+
 /** A "⋯" button and the menu it opens: arrow keys move, Home and End jump, Enter or Space chooses, Escape and Tab close
  *  it, and focus returns to the button. */
 export function ActionMenu({ label, items }: { label: string; items: MenuItem[] }) {
@@ -20,6 +36,10 @@ export function ActionMenu({ label, items }: { label: string; items: MenuItem[] 
   const menu = useRef<HTMLDivElement>(null);
   const id = useId();
   const options = () => Array.from(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+  useLayoutEffect(() => {
+    const el = menu.current;
+    if (open && el) el.style.translate = `${shiftInto(el)}px`;
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     options()[0]?.focus();
