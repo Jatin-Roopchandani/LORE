@@ -1002,7 +1002,7 @@ a.tbtn.primary{color:var(--panel)}
 .amenu-item[aria-disabled="true"]{color:var(--muted);cursor:not-allowed}
 .amenu-item.danger:not([aria-disabled="true"]){color:var(--danger)}
 .shelf-books{list-style:none;margin:0;padding:0}
-.shelf-books.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));grid-auto-rows:1fr;gap:14px}
+.shelf-books.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px}
 .shelf-books.list{display:flex;flex-direction:column;gap:8px}
 .book{position:relative;display:flex;min-width:0;border:1px solid var(--line);background:var(--panel);border-radius:10px}
 .book.grid{flex-direction:column}
@@ -1023,11 +1023,11 @@ a.tbtn.primary{color:var(--panel)}
 .cover-read{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgb(0 0 0 / .4)}
 .cover-read span{display:block;height:100%;background:var(--glow)}
 .book-main{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1}
-.book.grid .book-main{padding:10px 12px 12px}
+.book.grid .book-main{padding:10px 12px;gap:3px}
 .book-head{display:flex;gap:4px;align-items:flex-start;justify-content:space-between}
 .book-title{border:0;background:none;padding:0;text-align:left;font:600 15px/1.3 var(--f-book);color:var(--ink);cursor:pointer;min-width:0;overflow-wrap:anywhere}
 .book-title:hover{text-decoration:underline;text-underline-offset:2px}
-.book.grid .book-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.book.grid .book-title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .book-meta{display:flex;flex-wrap:wrap;gap:0 10px;font-size:12px;color:var(--muted)}
 .book-tags{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:12px}
 .book-tags .tag{margin-left:0}
@@ -1035,11 +1035,16 @@ a.tbtn.primary{color:var(--panel)}
 .book-reading{color:var(--muted);font-variant-numeric:tabular-nums}
 .book-status{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
 .book-status .lib-bar{flex:1 1 90px}
-/* Grid cards are one height: a long reason is cut to two lines (its tooltip has it whole) and the button sits at the foot. */
 .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.book.grid .book-status{flex:1;flex-direction:column;align-items:flex-start}
-.book.grid .book-status .lib-bar{flex:none;width:100%}
-.book.grid .book-status .tbtn{margin-top:auto}
+/* A grid card is the cover and four lines, each cut to one: title, author, where the reader is, and its processing. So
+   every card is the same size whatever its book is doing; the list (and the reader's own box) has the rest. */
+.book.grid :is(.book-meta,.book-tags,.book-status){flex-wrap:nowrap;min-width:0;height:20px;line-height:20px}
+.book.grid :is(.book-meta>span,.book-reading,.lib-state){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.book.grid :is(.book-meta>:not(:first-child),.lib-source,.book-tags .tag,.book-status .hint,.lib-steps,.lib-free-tier){display:none}
+.book.grid .book-status{height:28px}
+.book.grid .lib-state{flex:1 1 auto}
+.book.grid .book-status .lib-bar{flex:0 0 26px}
+.book.grid .book-status .tbtn{flex:none;min-height:0;padding:3px 9px;font-size:12px}
 .book-pick{position:absolute;top:6px;left:6px;z-index:2;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--panel);box-shadow:0 1px 4px rgb(0 0 0 / .25);cursor:pointer}
 .book.list .book-pick{position:static;flex:none;align-self:center;box-shadow:none;background:none}
 .bulk{position:sticky;top:0;z-index:6;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--accent);border-radius:10px;padding:8px 10px}
