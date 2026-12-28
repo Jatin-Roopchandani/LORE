@@ -39,7 +39,7 @@ async function fill() {
   typeInto(screen.getByLabelText(KOSYNC.passwordLabel), "pw");
 }
 
-test("explains the same-file rule and that LORE only reads progress", async () => {
+test("explains the same-file rule and what LORE does with progress", async () => {
   serve();
   render(<KosyncSettings />);
   expect(await screen.findByText(KOSYNC.sameFile)).toBeInTheDocument();

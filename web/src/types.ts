@@ -330,7 +330,7 @@ export interface PasswordLink { code: string; link: string; expires_at: string }
 export interface SignedIn { ok: true; redirect: string }
 export interface NewPerson { user: AdminUser; link?: PasswordLink }
 
-// KOReader progress sync (lore/web/kosync.py). Pull only: LORE reads the sync server's position, never writes it.
+// KOReader progress sync (lore/web/kosync.py). LORE reads the sync server's position, and Read sends its own.
 // `linked`: the server has progress for the book; `not_found`: it has nothing under the book's id (not opened on
 // the e-reader yet, or another copy of the file); `unhashable`: LORE has no original file to work the id out from.
 export type KosyncStatus = "unchecked" | "linked" | "not_found" | "unhashable" | "error";

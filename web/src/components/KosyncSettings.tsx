@@ -9,7 +9,7 @@ const MODES: KosyncMode[] = ["standard", "cwa"];
 const HASHES: KosyncHash[] = ["binary", "filename"];
 
 // Settings → Reading → Reading progress sync: a KOSync server (KOReader's progress sync) LORE reads the reader's
-// position from, before each question and every 10 minutes. Pull only: LORE never writes progress back. The address,
+// position from, before each question and every 10 minutes (Read sends it: useKosync). The address,
 // the user name and password, the server type (standard x-auth headers, or Calibre-Web Automated's Basic auth) and how
 // books are matched; Test connection, Save, Sync now; when it last synced (or why it didn't); each book's link status.
 export function KosyncSettings({ onSynced }: { onSynced?: () => void }) {

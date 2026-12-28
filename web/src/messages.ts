@@ -1719,7 +1719,7 @@ export const SELFHOST = {
   onboardUser: "Or ask the person who runs this server to set a model for everyone.",
 };
 
-// Reading progress sync from KOReader (Settings → Reading, the Library and the progress list). Pull only.
+// Reading progress sync from KOReader (Settings → Reading, the Library and the progress list).
 // Settings → Reading progress sync: the step-by-step guide for someone who has never set up KOReader sync. Open until
 // sync is set up, then folded away. Menu names are KOReader's own.
 export const KOSYNC_GUIDE = {
@@ -1749,7 +1749,7 @@ export const KOSYNC_GUIDE = {
 export const KOSYNC = {
   title: "Reading progress sync",
   lead: "Read on KOReader? Connect it here and LORE follows where you are in each book by itself, so answers never"
-    + " spoil what\u2019s ahead. LORE only reads your progress; it never changes it.",
+    + " spoil what\u2019s ahead. Read here instead, and LORE sends your place back, so KOReader can pick it up.",
   servers: "Besides KOReader\u2019s free server, this works with your own koreader-sync-server, Booklore, Komga, Kavita"
     + " and Calibre-Web Automated.",
   advanced: "Other sync servers and options",
@@ -1808,7 +1808,7 @@ export const KOSYNC = {
     `Synced from KOReader${percent ? ` · ${percent}` : ""}${device ? ` · ${device}` : ""}`,
   libraryTag: { linked: "KOReader: linked", not_found: "KOReader: not found", unhashable: "KOReader: can't link" } as
     Partial<Record<"linked" | "not_found" | "unhashable" | "unchecked" | "error", string>>,
-  privacy: "LORE stores the server address, your user name, the password (or only its hash), and for each book its KOReader id and the last position it read.",
+  privacy: "LORE stores the server address, your user name, the password (or only its hash), and for each book its KOReader id and the last position it read or sent.",
 };
 
 // The app shell (Explore | Read, the chat panel) and Read mode.

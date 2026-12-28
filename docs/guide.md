@@ -119,15 +119,19 @@ cd web && npm install && npm run build   # once, and after frontend changes
 lore ui                                   # http://127.0.0.1:8766
 ```
 
+The app has three places: **Read**, **Explore** (the graph) and the **Library**,
+with the chat beside the first two. The menu in the top bar picks the world, the
+books in use and how much of each you've read.
+
 Ask a question and watch LORE work: live steps in the chat, and the evidence
 graph lighting up as it searches. Click a citation to read the passage. The
 graph pane switches between **This answer** and the **Library** overview; click
 a node for its entity panel (codex profile, story timeline, relationships with
 their evidence, and one-click follow-up questions), click an edge for what
 connects two entities, search for any entity, or **Connect to…** another to see
-the path between them. **History** opens as a drawer, and **Ctrl+K** jumps to
-any past question. The **Books** panel shows each book's processing and a
-**Continue** button once the daily Gemini limit resets. Loopback only, with no
+the path between them. **History** is in the chat, and **Ctrl+K** jumps to
+any past question. The **Library** shows each book's processing and a
+**Continue** button when it has stopped. Loopback only, with no
 authentication. Asking spends Gemini requests, like `lore ask`.
 
 For frontend development, run `lore ui --dev` with `cd web && npm run dev`
@@ -221,13 +225,13 @@ graph is built.
 No DRM-free ebooks of your own? The **Add book** dialog's **Free classics** tab
 searches Project Gutenberg's public-domain books by title or author (with a
 language filter). Press **Add** on one and LORE fetches its EPUB from a
-Gutenberg mirror and processes it exactly like an upload, into the world you
+Gutenberg mirror and adds it exactly like an upload, into the world you
 pick. Mirrors can be slow from far away, so the book downloads in the
 background while the dialog shows how much has arrived. LORE takes the
 text-only EPUB when there is one (it reads only the text, and that file is
 smaller). The book keeps Gutenberg's own header and licence, gets the
 catalogue's title and author, and links to its page on gutenberg.org
-("Source: Project Gutenberg") in the results and in the Books panel.
+("Source: Project Gutenberg") in the results and in the Library.
 
 The search runs on LORE's own copy of Gutenberg's catalogue, kept under the
 data directory (`gutenberg/catalog.sqlite`) and refreshed at most once a
@@ -251,16 +255,16 @@ only inside one world, so two unrelated series with a same-named character stay
 apart, while series that share a universe can share a world. Questions, the
 graph and MCP tools take an optional `world`; "all worlds" searches each world
 separately and never merges entities across them. A book in the wrong world is
-moved with `lore book move` (or "Move to world…" in the Books panel); its cached
+moved with `lore book move` (or "Move to world…" in the Library); its cached
 extraction and answers are reused, so a move costs no Gemini requests.
 
 ## Syncing reading progress from KOReader
 
 If you read on [KOReader](https://koreader.rocks) and sync your progress to a
 KOSync server, LORE can follow it, so answers stop where you actually are
-without you setting the chapter by hand. LORE only **reads** your progress: it
-never writes it back, so it can't change your place on the e-reader or the
-server.
+without you setting the chapter by hand. It works the other way too: when you
+read a linked book in LORE, LORE sends your place to the server a few seconds
+after you stop on a page, and KOReader can continue from there.
 
 ### New to KOReader sync? Start here
 
