@@ -42,8 +42,8 @@ const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, dev
   reducedMotion: "reduce", colorScheme: "dark" });
 await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "networkidle" });
 await page.evaluate(() => document.fonts.ready);
-// A still image has nothing to scroll.
-await page.addStyleTag({ content: ".hp-cue{display:none!important}" });
+// A still image has nothing to scroll or tap.
+await page.addStyleTag({ content: ".hp-cue,.hp-act > :not(.lp-btn){display:none!important}" });
 await page.waitForTimeout(1000);
 await page.screenshot({ path: OUT });
 await browser.close();

@@ -38,6 +38,7 @@ looks past your chapter.
 
 ## Features
 
+- **Read in LORE.** A real e-book reader on desktop and phone, with no AI key needed: pages that turn or scroll, a library with covers and filters, and your place kept in sync with KOReader. Click any line to ask about it.
 - **Answers you can check.** Every sentence cites its passage; click a citation to read it in the book.
 - **Spoiler-safe.** Set your reading progress per book. Answers, the graph, character profiles and timelines all stop at your chapter, enforced at retrieval, so the model never sees what comes later.
 - **Questions across a series.** How a character changes from book one to book five, how a world or magic system works, who knows whom.

@@ -48,7 +48,7 @@ AUTHOR = "Jatin Roopchandani"
 SIGNED_IN = '<meta name="lore-signed-in" content="1">'
 # web/public/og.png, 1200 x 630, photographed from the homepage (web/scripts/og-image.mjs). Bump the
 # version whenever the image changes: link previews (LinkedIn, X, Slack) cache it by its address.
-OG_IMAGE = "/og.png?v=2"
+OG_IMAGE = "/og.png?v=3"
 _TITLE = re.compile(r"<title>.*?</title>", re.S)
 
 
