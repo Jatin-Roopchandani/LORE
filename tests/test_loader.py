@@ -14,7 +14,7 @@ from lore.db.kuzu_store import KuzuStore
 from lore.db.lance_store import EMBED_DIM, LanceStore
 from lore.db.sqlite import open_db
 from lore.graph.artifacts import MissingArtifactError
-from lore.graph.loader import PartialLoadError, load_book
+from lore.graph.loader import WRITE_BATCH, PartialLoadError, _batched, load_book
 from lore.ingest.models import Chunk
 from lore.ingest.registry import ingest_book
 from lore.orchestrator.run import set_unit_state
@@ -450,10 +450,10 @@ async def test_probe_midwrite_graph_failure_rolls_everything_back(
     await load_book(config, conn, kuzu, lance, BOOK, _embed, _never)
     before = _snapshot(kuzu, lance)
     # Retitle the book so a committed transaction would be visible, then
-    # fail on the second REL CREATE — after the deletes and the Book MERGE.
+    # fail on the MENTIONS write — after the deletes, the Book MERGE and every REL.
     conn.execute("UPDATE books SET title = 'RETITLED' WHERE id = ?", (BOOK,))
     conn.commit()
-    failing = _KuzuFailingOn(kuzu, "CREATE (s)-[:REL", nth=2)
+    failing = _KuzuFailingOn(kuzu, "MERGE (c)-[:MENTIONS]")
     with pytest.raises(RuntimeError, match="injected mid-write failure"):
         await load_book(config, conn, failing, lance, BOOK, _embed, _never)
     assert _snapshot(kuzu, lance) == before  # deletes and writes both undone
@@ -2460,3 +2460,42 @@ async def test_kind_rules_apply_when_a_book_is_loaded(tmp_path: Path) -> None:
         ("Ann Vole", "CHILD_OF", "IS_DAUGHTER_OF", "Tam Vole"),
         ("Ann Vole", "EXPERIENCES", "BECOMES", "Lantern Fair"),
     ]
+
+
+# --- writing in batches ------------------------------------------------------------------------
+
+def test_neighbouring_writes_of_one_kind_go_as_one_statement() -> None:
+    node, edge = "MERGE (e:E {id: $id}) SET e.n = $n", "MATCH (a:E {id: $id}) DELETE a"
+    writes = ([(node, {"id": str(i), "n": i}) for i in range(WRITE_BATCH + 1)]
+              + [(edge, {"id": "1"})] + [(node, {"id": "x", "n": 1}), (node, {"id": "y", "n": 2})])
+    sent = list(_batched(writes))
+    over_rows = "UNWIND $rows AS row MERGE (e:E {id: row.id}) SET e.n = row.n"
+    assert [c for c, _ in sent] == [over_rows, node, edge, over_rows]
+    # Every row once, in order: a write never overtakes one before it.
+    assert [r for _, p in sent for r in p.get("rows", [p])] == [p for _, p in writes]
+
+
+@pytest.mark.asyncio
+async def test_the_statements_of_a_load_do_not_grow_with_the_book(tmp_path: Path) -> None:
+    """Kuzu holds memory for every statement until the commit: one per row is what
+    killed the load of a very long book."""
+    async def load(where, chapters):
+        config, conn, kuzu, lance = _env(where)
+        chunks = [_chunk(BOOK, 1 + i, i) for i in range(chapters)]
+        _add_book(config, conn, BOOK, chunks, [
+            _row(c.id, BOOK, "Ana", "LOVES", f"Bo{chr(97 + i)}", ["Ana", f"Bo{chr(97 + i)}"],
+                 ["Character", "Character"]) for i, c in enumerate(chunks)])
+        sent = []
+
+        class Counting:
+            def execute(self, cypher, params=None):
+                sent.append(cypher)
+                return kuzu.execute(cypher, params)
+        report = await load_book(config, conn, Counting(), lance, BOOK, _embed, _never)
+        found = _snapshot(kuzu, lance)
+        conn.close(); kuzu.close()
+        assert report.rel_edges == len(found["rel"]) == chapters
+        assert len(found["has_chunk"]) == len(found["has_chapter"]) == chapters
+        assert len(found["mentions"]) == report.mentions == 2 * chapters
+        return len(sent)
+    assert await load(tmp_path / "long", 24) == await load(tmp_path / "short", 4)
