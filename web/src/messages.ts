@@ -1,8 +1,9 @@
+import { isSelfhost } from "./routing";
 import type { ApiError, Depth, EmptyReason, StepName } from "./types";
 
 // `settings`: a Settings tab that fixes it (a link to `#settings/<tab>` is shown under the message).
 export interface Msg { text: string; retry?: boolean; command?: string; settings?: "providers" | "usage" }
-export const OLLAMA_START = "CUDA_VISIBLE_DEVICES=-1 OLLAMA_VULKAN=0 ~/.local/ollama/bin/ollama serve";
+export const DIAGNOSE_COMMAND = 'docker compose exec lore lore diagnose "test"';
 
 export const STEP_LABEL: Record<StepName, string> = {
   split: "Splitting the question", seeds: "Finding starting entities", search: "Searching the graph",
@@ -692,11 +693,11 @@ export function errorMessage(error: ApiError, ctx: { showInternals: boolean; res
       return { text: `Today's ${i ? "Gemini requests are" : "question allowance is"} used up. `
         + `${i ? "They reset" : "It resets"} at midnight Pacific${until(ctx.resetsAt, ctx.now ?? new Date())}.`, settings: "usage" };
     case "upstream_unavailable":
-      // The backend has no separate Ollama code: an outage is upstream_unavailable naming Ollama.
-      if (/ollama/i.test(error.message))
-        return i ? { text: "LORE can't reach Ollama. Start it, then ask again.", command: OLLAMA_START, retry: true }
-          : { text: "LORE's search service isn't running. Start it, then ask again.", retry: true };
       return { text: `${i ? "Gemini" : "The answer service"} is busy right now. Try again in a minute.`, retry: true };
+    case "search_unavailable":
+      // The embedding model LORE searches with. On the reader's own computer the server's message says what to do.
+      if (isSelfhost()) return { text: "LORE's search isn't running. On the server, check that Ollama (or your embedding server) is up; this shows what's wrong:", command: DIAGNOSE_COMMAND, retry: true };
+      return { text: i && error.message ? error.message : "LORE's search isn't running right now. Try again in a few minutes.", retry: true };
     case "busy":
       return { text: "LORE is still answering the previous question." };
     case "interrupted":

@@ -853,24 +853,18 @@ VECTOR_LIMIT_MIN = 1
 VECTOR_LIMIT_MAX = 50
 
 
-def _ollama_unavailable(config: LoreConfig, exc: httpx.HTTPError) -> dict:
+def _local_server_down(exc: httpx.HTTPError) -> dict:
     """The local model server failed: refused, timed out, or answered an
-    HTTP error (a model not pulled is a 404).
+    HTTP error (lore.inference.ollama.LocalServerError says which, and what
+    to do).
 
     Caught, not left to the SDK: mcp 2.3.0 reports an escaped exception as
-    the bare "Error executing tool ...", and on this machine Ollama is
-    normally stopped and started by hand, so this is the likeliest failure
-    of the tools documented as always working. The start command is the
-    CPU-only one on purpose: loading a model onto this machine's GPU
-    reboots the whole WSL VM.
+    the bare "Error executing tool ...", and a stopped Ollama is the likeliest
+    failure of the tools documented as always working.
     """
-    return error(
-        "upstream_unavailable",
-        f"Ollama at {config.ollama.host} failed: {exc}. vector_search and"
-        " lore_search embed the question with the local Ollama model, so"
-        " Ollama must be running; start it (CPU-only) with"
-        " `CUDA_VISIBLE_DEVICES=-1 ~/.local/ollama/bin/ollama serve`.",
-    )
+    return error("search_unavailable",
+                 "vector_search and lore_search need the local embedding model to"
+                 f" look things up, and {exc}")
 
 
 def _finite_or_none(value) -> float | None:
@@ -925,7 +919,7 @@ async def vector_search(config: LoreConfig, query: str,
         # QUERY_PREFIX is applied exactly once, inside embed_question.
         vector = await embed_question(query, embed)
     except httpx.HTTPError as exc:
-        return _ollama_unavailable(config, exc)
+        return _local_server_down(exc)
     finally:
         if embedder is not None:
             await embedder.aclose()
@@ -1227,7 +1221,7 @@ async def lore_search(config: LoreConfig, query: str,
             # Distinct from GeminiError: GeminiClient wraps its own httpx
             # failures in GeminiTransportError, so a raw httpx error here
             # came from Ollama (the embedder, or a step set to run locally).
-            return _ollama_unavailable(config, exc)
+            return _local_server_down(exc)
         finally:
             if models is not None:
                 await models.aclose()

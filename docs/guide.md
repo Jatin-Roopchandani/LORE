@@ -406,8 +406,7 @@ Gemini requests in a ledger table in `data/lore.db`, and its first run migrates
 `lore.db` to schema v4, which adds that ledger. Only `lore_search` spends
 Gemini budget. `lore_search` and `vector_search` embed the question through
 Ollama, so Ollama has to be running; if it is not, they return
-`upstream_unavailable`. On this machine it must run CPU-only
-(`CUDA_VISIBLE_DEVICES=-1 ~/.local/ollama/bin/ollama serve`).
+`search_unavailable`, with what is wrong and how to fix it.
 
 `library`, `ingest_status` and `vector_search` do not need the graph, so they
 keep answering before `lore graph load` has run and while a load holds the

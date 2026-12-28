@@ -36,6 +36,7 @@ FIXED = {
     "internal": GENERIC,
     "server_error": GENERIC,
     "upstream_unavailable": "The answer service is busy right now. Try again in a minute.",
+    "search_unavailable": "LORE's search isn't running right now. Try again in a few minutes.",
     "timeout": "That took too long and was stopped. Try a narrower question.",
     "budget_exhausted": "Today's question allowance is used up. It resets at midnight Pacific.",
     "model_refused": "The AI model declined to answer this. Try asking it another way.",

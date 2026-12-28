@@ -490,7 +490,8 @@ the nearest passages to your question and, last, one verdict line naming the
 most likely cause:
 - **No books to search.** The library holds no passages yet: add a book, or
   wait for processing.
-- **The embedding server failed.** Check `LORE_EMBED_BASE_URL`,
+- **The embedding server failed.** In the app this reads "LORE's search isn't
+  running", and a book being processed pauses and retries. Check `LORE_EMBED_BASE_URL`,
   `LORE_EMBED_MODEL` and that the server runs.
 - **Passages not embedded.** A book has chunks without matching vectors; press
   Continue on it in the Library.

@@ -21,7 +21,9 @@ from lore.query.write import answer_coverage
 
 ERROR_CODES = frozenset(
     {"no_graph", "budget_exhausted", "cypher_rejected", "not_found", "timeout",
-     "upstream_unavailable", "model_refused"}
+     "upstream_unavailable", "model_refused",
+     # The local model server (Ollama, or the embedding server) failed.
+     "search_unavailable"}
 )
 
 

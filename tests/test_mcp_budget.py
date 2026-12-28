@@ -328,11 +328,11 @@ async def test_an_empty_model_list_is_not_reported_as_a_key_problem(live_config)
 
 # --- the local embedder ----------------------------------------------------------
 #
-# Ollama is usually stopped on this machine and must be started by hand. Its
+# A stopped Ollama is the likeliest failure of these tools. Its
 # httpx errors used to escape, and mcp 2.3.0 shows an escaped exception only
 # as "Error executing tool ...".
 
-async def test_ollama_down_is_upstream_unavailable_naming_ollama(live_config):
+async def test_the_embedder_down_is_search_unavailable(live_config):
     closed = []
     base = _models(live_config, closed=closed)
 
@@ -347,10 +347,9 @@ async def test_ollama_down_is_upstream_unavailable_naming_ollama(live_config):
 
     with patch("lore.mcp.tools.answer_question", answer):
         result = await lore_search(live_config, "Who?", models=models)
-    assert result["error"]["code"] == "upstream_unavailable"
+    assert result["error"]["code"] == "search_unavailable"
     message = result["error"]["message"]
-    assert "Ollama" in message and "Connection refused" in message
-    assert "CUDA_VISIBLE_DEVICES=-1" in message
+    assert "Connection refused" in message
     assert closed == [True]
 
 

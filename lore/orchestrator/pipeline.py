@@ -46,6 +46,7 @@ from lore.inference.gemini import (
     GeminiTransportError,
     limits_for,
 )
+from lore.inference.ollama import LocalServerError
 from lore.inference.providers import factory as providers
 from lore.orchestrator import jobs, plan
 from lore.orchestrator.gemini_budget import calls_today, today
@@ -145,7 +146,7 @@ def pause_kind(exc: BaseException) -> tuple[str, float | None]:
     seconds) for an exception that stops a book. DAILY covers a plain
     QuotaStop (the processing reserve, the token cap) and a 429 that is, or
     may be, a daily allowance."""
-    if caused_by(exc, (GeminiTransportError, GeminiServerError)):
+    if caused_by(exc, (GeminiTransportError, GeminiServerError, LocalServerError)):
         return UNREACHABLE, None
     quota = cause_of(exc, GeminiQuotaError)
     if quota is not None and not getattr(quota, "daily", True):
@@ -416,6 +417,13 @@ def _pause(conn: sqlite3.Connection, book_id: str, stage: str, exc: BaseExceptio
     detail = f" Details: {exc}"[:_DETAIL_CHARS] if provider_error is not None else ""
     if getattr(provider_error, "provider", None):  # the error knows best
         label = providers.label(provider_error.provider)
+    local = cause_of(exc, LocalServerError) if provider_error is None else None
+    if local is not None:  # no address: a hosted reader sees this line too
+        trouble = f"{local.what}. {local.fix} LORE"
+        gave_up = f"{local.what}. {local.fix}"
+    else:
+        trouble = f"LORE couldn't reach {label}; it"
+        gave_up = f"LORE couldn't reach {label} after several tries."
     if kind == DAILY:
         reset = jobs.next_reset_utc(now)
         if provider_error is None:  # the reserve, the token cap: their own words
@@ -432,7 +440,7 @@ def _pause(conn: sqlite3.Connection, book_id: str, stage: str, exc: BaseExceptio
     retries = 1 if _progressed(before, cur) else (before.retries if before else 0) + 1
     if retries > MAX_SHORT_PAUSES:
         jobs.stop_switch(conn, book_id, (
-            f"Paused: LORE couldn't reach {label} after several tries. Press Continue"
+            f"Paused: {gave_up} Press Continue"
             f" to try again{where}.{detail}")[:4000], now=now)
         return
     delay = short_pause_delay(retries)
@@ -441,7 +449,7 @@ def _pause(conn: sqlite3.Connection, book_id: str, stage: str, exc: BaseExceptio
     minutes = max(1, round(delay.total_seconds() / 60))
     soon = f"about {minutes} minute{'s' if minutes != 1 else ''}"
     if kind == UNREACHABLE:
-        reason = f"Paused: LORE couldn't reach {label}; it will retry in {soon}"
+        reason = f"Paused: {trouble} will retry in {soon}"
     else:
         reason = (f"Paused: {label} is limiting how fast LORE can send requests"
                   f" (a per-minute limit, or it is busy); LORE continues in {soon}")

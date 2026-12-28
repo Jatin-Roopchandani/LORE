@@ -985,17 +985,15 @@ def test_concurrent_tool_calls_never_report_a_false_no_graph(graph_config):
 
 # --- the local embedder down ------------------------------------------------------
 
-async def test_vector_search_with_ollama_down_is_upstream_unavailable(search_config):
+async def test_vector_search_with_the_embedder_down_says_so(search_config):
     import httpx
 
     async def down(texts):
         raise httpx.ConnectError("[Errno 111] Connection refused")
 
     result = await vector_search(search_config, "q", embed=down)
-    assert result["error"]["code"] == "upstream_unavailable"
-    message = result["error"]["message"]
-    assert "Ollama" in message and "Connection refused" in message
-    assert "CUDA_VISIBLE_DEVICES=-1" in message
+    assert result["error"]["code"] == "search_unavailable"
+    assert "Connection refused" in result["error"]["message"]
 
 
 async def test_vector_search_closes_the_embedder_when_ollama_errors(
@@ -1020,8 +1018,8 @@ async def test_vector_search_closes_the_embedder_when_ollama_errors(
 
     monkeypatch.setattr(agent_module, "OllamaProvider", DownOllama)
     result = await vector_search(search_config, "q", embed=None)
-    assert result["error"]["code"] == "upstream_unavailable"
-    assert "Ollama" in result["error"]["message"]
+    assert result["error"]["code"] == "search_unavailable"
+    assert "model not found" in result["error"]["message"]
     assert closed == [True]
 
 

@@ -23,6 +23,39 @@ _TRUNCATION_HINT_CHARS = MAX_OUTPUT_TOKENS * _CHARS_PER_TOKEN
 
 # Texts per embedding request (see OllamaProvider.embed).
 EMBED_BATCH = 64
+# Seconds to wait for the server to take a connection. It is a local one: an
+# answer may be slow (a busy CPU), a connection is not, so an address nothing
+# answers at is reported in seconds, not after the whole request timeout.
+CONNECT_TIMEOUT = 5.0
+
+
+class LocalServerError(httpx.HTTPError):
+    """The model server LORE runs beside (Ollama, or the embedding server set
+    in its place) is off, too slow, or lacks the model. `what` and `fix` say
+    so in words fit for any reader; the message adds the address, for whoever
+    runs the server. An httpx.HTTPError, as the failure it stands for."""
+
+    def __init__(self, what: str, fix: str, address: str, cause: httpx.HTTPError) -> None:
+        self.what, self.fix = what, fix
+        detail = str(cause).partition("\n")[0] or type(cause).__name__
+        super().__init__(f"{what} at {address}. {fix} ({detail})")
+
+
+def _local_failure(exc: httpx.HTTPError, client: httpx.AsyncClient, model: str,
+                   *, ollama: bool) -> LocalServerError:
+    name = "Ollama" if ollama else "the embedding server"
+    if isinstance(exc, httpx.TimeoutException) and not isinstance(exc, httpx.ConnectTimeout):
+        what, fix = f"{name} took too long to answer", "It may be busy, or short of memory."
+    elif isinstance(exc, httpx.HTTPStatusError):
+        if ollama and exc.response.status_code == 404:
+            what, fix = f"{name} doesn't have the model {model}", f"Get it with `ollama pull {model}`."
+        else:
+            what = f"{name} answered with an error (HTTP {exc.response.status_code})"
+            fix = "Its own log says why."
+    else:
+        what, fix = f"{name} isn't answering", "Start it, then try again."
+    base = client.base_url
+    return LocalServerError(what, fix, str(base.copy_with(username=None, password=None)).rstrip("/"), exc)
 
 
 class OllamaProvider:
@@ -30,11 +63,12 @@ class OllamaProvider:
 
     def __init__(self, config: OllamaConfig, *, timeout: float = 120.0) -> None:
         self._model = config.model
-        self._client = httpx.AsyncClient(base_url=config.host, timeout=timeout)
+        limit = httpx.Timeout(timeout, connect=min(timeout, CONNECT_TIMEOUT))
+        self._client = httpx.AsyncClient(base_url=config.host, timeout=limit)
         if config.embed_base_url:
             key = os.environ.get("LORE_EMBED_API_KEY")
             self._embed_client = httpx.AsyncClient(
-                base_url=config.embed_base_url, timeout=timeout,
+                base_url=config.embed_base_url, timeout=limit,
                 headers={"Authorization": f"Bearer {key}"} if key else None)
 
     async def generate(
@@ -47,17 +81,20 @@ class OllamaProvider:
         # `options` is merged over the default, caller keys winning. A
         # decision that must be reproducible passes temperature 0 AND
         # seed 0: see lore/graph/adjudicate.py for why both are needed.
-        response = await self._client.post(
-            "/api/chat",
-            json={
-                "model": self._model,
-                "messages": [{"role": "user", "content": prompt}],
-                "format": schema.model_json_schema(),
-                "stream": False,
-                "options": {"num_predict": MAX_OUTPUT_TOKENS, **(options or {})},
-            },
-        )
-        response.raise_for_status()
+        try:
+            response = await self._client.post(
+                "/api/chat",
+                json={
+                    "model": self._model,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "format": schema.model_json_schema(),
+                    "stream": False,
+                    "options": {"num_predict": MAX_OUTPUT_TOKENS, **(options or {})},
+                },
+            )
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise _local_failure(exc, self._client, self._model, ollama=True) from exc
         content = response.json()["message"]["content"]
         try:
             return schema.model_validate_json(content)
@@ -82,9 +119,13 @@ class OllamaProvider:
         for start in range(0, len(texts), EMBED_BATCH):
             batch = texts[start:start + EMBED_BATCH]
             try:
-                vectors += await self._embed_batch(batch, model)
-            except httpx.TimeoutException:
-                vectors += await self._embed_batch(batch, model)
+                try:
+                    vectors += await self._embed_batch(batch, model)
+                except httpx.TimeoutException:
+                    vectors += await self._embed_batch(batch, model)
+            except httpx.HTTPError as exc:
+                raise _local_failure(exc, self._embed_client or self._client, model,
+                                     ollama=self._embed_client is None) from exc
         return vectors
 
     async def _embed_batch(self, texts: list[str], model: str) -> list[list[float]]:
