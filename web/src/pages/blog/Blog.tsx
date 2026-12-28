@@ -1,11 +1,7 @@
-import "@fontsource/public-sans/700.css";
-import "@fontsource/jetbrains-mono/500.css";
-import "../home/home.css";
 import "./blog.css";
-import { useEffect } from "react";
 import { BLOG } from "../../messages";
-import { Footer, Nav } from "../home/Chrome";
-import { isSignedIn } from "../home/session";
+import { PublicPage } from "../site/PublicPage";
+import { isSignedIn } from "../site/session";
 import { FAQ, POSTS, longDate } from "./content";
 
 export type BlogPage = { kind: "index" } | { kind: "post"; slug: string } | { kind: "faq" };
@@ -63,14 +59,11 @@ const titleOf = (page: BlogPage) => page.kind === "faq" ? `${FAQ.title}`
   : page.kind === "post" ? `${POSTS.find((p) => p.slug === page.slug)?.title ?? BLOG.notFound} · LORE`
   : BLOG.docTitle;
 
-// The blog, its posts and the FAQ: written pages in the homepage's style, pre-rendered for search engines.
+// The blog, its posts and the FAQ: written pages, pre-rendered for search engines.
 export default function Blog({ page, signedIn = isSignedIn() }: { page: BlogPage; signedIn?: boolean }) {
-  useEffect(() => { document.title = titleOf(page); }, [page]);
   return (
-    <div className="lh">
-      <Nav onHome={false} signedIn={signedIn} />
-      <main><Body page={page} /></main>
-      <Footer signedIn={signedIn} />
-    </div>
+    <PublicPage title={titleOf(page)} signedIn={signedIn}>
+      <Body page={page} />
+    </PublicPage>
   );
 }

@@ -11,8 +11,8 @@
 .h-prose pre code{background:none;padding:0;font-size:13.5px}
 .h-prose strong{font-weight:600}
 .h-more{font:15px/1.5 var(--f-ui);padding-top:0}
-.h-posts{list-style:none;padding:0;margin:0}
-.h-posts li{padding:22px 0;border-bottom:1px solid var(--line);margin:0}
+.h-legal .h-posts{list-style:none;padding:0;margin:0 0 24px}
+.h-legal .h-posts li{padding:22px 0;border-bottom:1px solid var(--line);margin:0}
 .h-posts li::marker{content:none}
 .h-posts a{text-decoration:none}
 .h-posts a:hover h2{text-decoration:underline}

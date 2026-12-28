@@ -13,6 +13,8 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --fetch-retries=5
 COPY web/ ./
+# The /guide and /self-hosting pages are built from these (web/src/pages/docs).
+COPY docs/guide.md docs/self-hosting.md ../docs/
 # tsc --noEmit, vite build into ../lore/web/static (see web/package.json).
 RUN mkdir -p ../lore/web/static && npm run build
 

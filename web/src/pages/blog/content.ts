@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { marked } from "marked";
+import { toHtml } from "../site/markdown";
 
 // The blog and the FAQ: Markdown files in web/content, each with a small front matter block (title, description,
 // date). Bundled into the blog's own chunk, rendered the same way when pre-rendered (scripts/prerender.tsx) and in
@@ -24,8 +24,6 @@ export function parse(src: string): { meta: Meta; body: string } {
   return { meta: { title: fields.title, description: fields.description, date: fields.date },
     body: m ? src.slice(m[0].length) : src };
 }
-
-export const toHtml = (md: string) => marked.parse(md, { async: false, gfm: true }) as string;
 
 const slugOf = (path: string) => path.replace(/^.*\//, "").replace(/\.md$/, "");
 

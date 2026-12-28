@@ -146,7 +146,7 @@ def test_signed_out_visitors_land_on_sign_in_not_a_homepage(app_env):
         "location"] == "/app"
 
 
-@pytest.mark.parametrize("path", ["/blog", "/faq", "/blog/some-post", "/privacy", "/terms",
+@pytest.mark.parametrize("path", ["/blog", "/faq", "/blog/some-post", "/privacy", "/terms", "/guide", "/self-hosting",
                                   "/waitlist", "/sitemap.xml", "/llms.txt"])
 def test_there_are_no_public_marketing_pages(app_env, path):
     app, _ = app_env

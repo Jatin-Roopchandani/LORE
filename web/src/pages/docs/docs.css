@@ -1,0 +1,11 @@
+/* What the guides add to the written pages' column: a contents list, tables, long code lines. */
+.h-doc{overflow-wrap:break-word}
+.h-doc .h-contents{margin-bottom:clamp(28px,4vh,40px);padding:16px 20px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.h-doc .h-contents h2{margin:0 0 8px}
+.h-doc .h-contents ul{list-style:none;margin:0;padding:0}
+.h-doc .h-contents li{margin:0 0 4px}
+.h-doc .h-contents li.is-level3{padding-left:18px}
+.h-doc .h-table{overflow-x:auto;margin:0 0 16px}
+.h-doc table{border-collapse:collapse;width:100%;font:15px/1.5 var(--f-ui)}
+.h-doc th,.h-doc td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.h-doc th{background:var(--sunk);font-weight:600}

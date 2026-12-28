@@ -43,7 +43,7 @@ const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, dev
 await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "networkidle" });
 await page.evaluate(() => document.fonts.ready);
 // A still image has nothing to scroll.
-await page.addStyleTag({ content: ".h-scroll-cue{display:none!important}" });
+await page.addStyleTag({ content: ".hp-cue{display:none!important}" });
 await page.waitForTimeout(1000);
 await page.screenshot({ path: OUT });
 await browser.close();

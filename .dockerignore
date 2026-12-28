@@ -12,7 +12,9 @@
 **/.env
 data
 graft
-docs
+docs/*
+!docs/guide.md
+!docs/self-hosting.md
 evals
 tests
 scripts

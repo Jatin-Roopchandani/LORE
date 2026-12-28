@@ -1,16 +1,20 @@
 // @vitest-environment node
 // The public pages pre-render with no document or window, as `npm run build` does.
-import { HOME, LEGAL } from "../src/messages";
+import { HOME, LEGAL, SITE } from "../src/messages";
 import { FAQ, POSTS } from "../src/pages/blog/content";
 import { PAGES, blogIndex, headFor, render } from "./prerender";
 
 test("the homepage, privacy and terms render to their text with no browser", async () => {
   const home = await render("/");
-  expect(home).toContain(HOME.headline);
-  expect(home).toContain(HOME.howTitle);
-  expect(home).toContain(HOME.features[3].title);
+  expect(home).toContain(HOME.story.headline);
+  expect(home).toContain(HOME.real.title);
+  expect(home).toContain(HOME.after.title);
+  expect(home).not.toMatch(/ style=/); // the Content-Security-Policy would refuse it
   expect(home.startsWith("<!--$-->")).toBe(true); // the Suspense boundary main.tsx hydrates
-  expect(home).toContain(HOME.signIn); // rendered signed out
+  expect(home).toContain(SITE.startMore); // rendered signed out
+  expect(home).toContain(SITE.starsFallback);
+  expect(await render("/guide")).toContain('id="command-line-quick-start"');
+  expect(await render("/self-hosting")).toContain('id="quick-start"');
   expect(await render("/privacy")).toContain(LEGAL.privacy.lede);
   expect(await render("/terms")).toContain(LEGAL.terms.title);
 });
