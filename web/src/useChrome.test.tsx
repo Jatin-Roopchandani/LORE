@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
-import { IDLE_MS, useChrome } from "./useChrome";
+import { IDLE_MS, LEAVE_MS, useChrome } from "./useChrome";
 
 let header: HTMLElement;
 beforeEach(() => {
@@ -40,5 +40,24 @@ test("an open popover keeps it up: nothing hides it until the popover closes", (
   expect(result.current.hidden).toBe(false);
   document.getElementById("aa")!.setAttribute("aria-expanded", "false");
   act(() => { vi.advanceTimersByTime(IDLE_MS); });
+  expect(result.current.hidden).toBe(true);
+});
+
+test("with nothing to read it stays; once a book is there it is still up, until the mouse leaves it", () => {
+  const { result, rerender } = renderHook(({ pinned }) => useChrome(true, pinned), { initialProps: { pinned: true } });
+  act(() => { result.current.setHidden(true); vi.advanceTimersByTime(IDLE_MS * 3); });
+  expect(result.current.hidden).toBe(false);
+  rerender({ pinned: false });
+  expect(result.current.hidden).toBe(false);
+  const over = (el: Element) => act(() => { el.dispatchEvent(new Event("pointerover", { bubbles: true })); });
+  over(header);
+  over(document.body);
+  act(() => { vi.advanceTimersByTime(LEAVE_MS - 50); });
+  expect(result.current.hidden).toBe(false);
+  over(header);                                   // back in time: it stays
+  act(() => { vi.advanceTimersByTime(LEAVE_MS); });
+  expect(result.current.hidden).toBe(false);
+  over(document.body);
+  act(() => { vi.advanceTimersByTime(LEAVE_MS); });
   expect(result.current.hidden).toBe(true);
 });

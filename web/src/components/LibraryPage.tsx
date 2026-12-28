@@ -3,7 +3,8 @@ import { openAddBook } from "../addBook";
 import { facets, filterEntries, isFiltered, activeFilters, clearFilters, sortEntries, SORTS, type SortKey } from "../libraryFilters";
 import { loadLayout, saveLayout, type Layout } from "../libraryPrefs";
 import { useLibraryQuery } from "../libraryRoute";
-import { LIBRARY, PROVIDERS, LIBPAGE } from "../messages";
+import { LIBRARY, LOADING, PROVIDERS, LIBPAGE } from "../messages";
+import { Loading } from "./Loading";
 import { useNarrow } from "../narrow";
 import type { LibraryBook, LibraryStatus } from "../types";
 import { useLibrary, type BulkResult } from "../useLibrary";
@@ -91,7 +92,7 @@ export function LibraryPage({ showInternals, onChange, onRead, onAsk, onGraph }:
 
   let main: React.ReactNode;
   if (!lib.data) {
-    main = lib.failed ? <p className="hint" role="alert">{LIBRARY.unreachable}</p> : <p className="hint">{LIBPAGE.loading}</p>;
+    main = lib.failed ? <p className="hint" role="alert">{LIBRARY.unreachable}</p> : <Loading label={LOADING.app} />;
   } else if (!total) {
     main = <EmptyShelf sample={lib.data.sample} onSampleAdded={added} />;
   } else if (!visible.length) {

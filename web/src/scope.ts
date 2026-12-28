@@ -69,7 +69,7 @@ export function scopeChip({ world, worlds, books, hidden, lists, focused = null 
     full = mid = short = POSITION.states.not_started;
   } else if (limited && all) {
     [full, mid, short] = [SCOPE.worldsLimited(limitedWorlds.length), SCOPE.limitsOn, SCOPE.limitsOn];
-  } else if (limited || focused) {
+  } else if (limited) {   // with no limit every book counts as finished, a new one too: only the limit is worth saying
     const now = (focused ? [focused] : listed.filter((b) => b.state === "reading"));
     if (focused && focused.state !== "reading") { full = mid = short = bookLabel(focused); }
     else if (now.length) {

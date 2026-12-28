@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { SCOPE } from "../messages";
+import { useProgressRequests } from "../openScope";
 import { scopeChip, scopeGroups } from "../scope";
-import type { Book, World } from "../types";
+import type { Book, ReadingPositionData, World } from "../types";
 import { BooksPicker } from "./BooksPicker";
 import { Icon } from "./icons";
 import { ProgressSection, useReadingProgress } from "./ReadingProgress";
@@ -9,11 +10,13 @@ import { WorldSelector } from "./WorldSelector";
 
 /** The one control for "what am I looking at": the world, which of its books are used, and how far the reader has
  *  got in them (the spoiler limit). The chip says it in a line; it opens all three. */
-export function ScopeMenu({ books, hiddenBooks, onBooksChange, worlds, world, onWorldChange, focusBook = null, refreshKey = 0, onPositionChange, onLimited }:
+export function ScopeMenu({ books, hiddenBooks, onBooksChange, worlds, world, onWorldChange, focusBook = null, refreshKey = 0, onPositionChange, onLimited, onLists }:
   { books: Book[]; hiddenBooks: Set<string>; onBooksChange: (s: Set<string>) => void; worlds: World[]; world: string; onWorldChange: (w: string) => void;
-    focusBook?: string | null; refreshKey?: number | string; onPositionChange?: () => void; onLimited?: (limited: boolean) => void }) {
-  const progress = useReadingProgress({ world, worlds, refreshKey, onChange: onPositionChange, onLimited });
+    focusBook?: string | null; refreshKey?: number | string; onPositionChange?: () => void; onLimited?: (limited: boolean) => void; onLists?: (lists: ReadingPositionData[] | null) => void }) {
+  const progress = useReadingProgress({ world, worlds, refreshKey, onChange: onPositionChange, onLimited, onLists });
   const [open, setOpen] = useState(false);
+  const toProgress = useRef(false);   // opened for the reading progress: bring it into view
+  useProgressRequests(useCallback(() => { toProgress.current = true; setOpen(true); }, []));
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
@@ -24,6 +27,8 @@ export function ScopeMenu({ books, hiddenBooks, onBooksChange, worlds, world, on
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); trigger.current?.focus(); } };
     document.addEventListener("mousedown", close); document.addEventListener("keydown", esc);
     dialog.current?.focus();
+    if (toProgress.current) dialog.current?.querySelector(".prog")?.scrollIntoView?.({ block: "nearest" });
+    toProgress.current = false;
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
   }, [open]);
   const focused = focusBook ? progress.lists.flatMap((l) => l.books).find((b) => b.id === focusBook) : null;

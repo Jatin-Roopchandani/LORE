@@ -90,6 +90,8 @@ export const PROCESSING = {
   pausedKey: "It is paused until your AI provider\u2019s key is fixed in Settings.",
   failed: "Its processing stopped with an error: press Retry in the Library.",
   paused: "It is paused: press Continue in the Library.",
+  // In the answer's place while nothing in scope can answer: how long is left.
+  timeLeft: (left: string) => `About ${left.replace(/^~/, "")}.`,
   askAgain: (n: number) => (n === 1 ? "Ask again when it\u2019s ready." : "Ask again when they\u2019re ready."),
   // Under an answer the ready books gave: the unready ones were not searched.
   leftOut: "is still being processed, so this answer leaves it out.",
@@ -151,6 +153,19 @@ export const POSITION = {
   failed: "Your progress could not be saved.",
   loadFailed: "Your progress could not be loaded.",
   noBooks: "This world has no books yet.",
+  // Asked before the chat or the graph shows anything of a book nothing was said about (components/ProgressChoice).
+  askLabel: "How much have you read?",
+  askOne: (title: string) => `How much of ${title} have you read?`,
+  askMany: (n: number) => `How much of these ${n} books have you read?`,
+  askLead: "So answers and the graph never spoil what\u2019s ahead.",
+  askRead: "Only what I\u2019ve read",
+  askReadHint: (chapter: number) => `Up to chapter ${chapter} for now. It moves along as you read in LORE.`,
+  askReadHintMany: "Up to where you are in the books you\u2019ve opened here. The others stay out until you start them.",
+  askReadNone: "You haven\u2019t opened any of them here, so they stay out until you start them.",
+  askAll: "The whole book", askAllMany: "All of them, whole",
+  askAllHint: "I\u2019ve finished, or I don\u2019t mind spoilers.",
+  askLater: "You can change this any time from the bar at the top.",
+  unsaid: "Not set yet, so LORE uses the whole book.",
 };
 
 export const WORLDS = {
@@ -194,10 +209,18 @@ function duration(seconds: number | null): string {
   return `~${h % 1 ? h.toFixed(1) : h.toFixed(0)} h`;
 }
 
+// The loading mark's line (components/Loading).
+export const LOADING = {
+  app: "Opening your library\u2026",
+  book: "Opening the book\u2026",
+  graph: "Drawing the graph\u2026",
+  slow: "This is taking longer than usual. If nothing happens, reload the page.",
+};
+
 export const LIBRARY = {
   open: "Books", manage: "Manage library\u2026", title: "Library", close: "Close", loading: "Loading the library…", empty: "No books yet.",
   unreachable: "LORE isn't reachable. Check that `lore ui` is still running.",
-  ready: "Ready", paused: "Paused", failed: "Failed", unprocessed: "Not processed yet",
+  ready: "Ready", paused: "Paused", failed: "Failed", unprocessed: "Not processed yet", waitingToStart: "Waiting to start",
   stage: (stage: string) => STAGE_LABEL[stage] ?? stage,
   // A running job's stage and the provider it runs on: "Reading passages · Claude".
   stageOn: (stage: string, provider: string) => `${STAGE_LABEL[stage] ?? stage} · ${provider}`,
@@ -327,7 +350,6 @@ export const LIBPAGE = {
   noMatchTitle: "No books match", noMatchLead: "Try a different search, or clear the filters.",
   worldEmpty: "No books in this world yet.",
   // Page chrome.
-  loading: "Loading the library\u2026",
   sheetClose: "Close filters",
 };
 
@@ -686,7 +708,9 @@ export function errorMessage(error: ApiError, ctx: { showInternals: boolean; res
     case "rate_limited":
       return { text: error.message || "Too many requests. Please wait a moment and try again.", retry: true };
     case "no_graph":
-      return { text: error.message || "There's no graph yet. Process a book first." };
+      // Also what a graph that exists but is locked or damaged answers: whoever runs the server sees why.
+      return { text: i && /could not be opened/i.test(error.message) ? error.message
+        : "There was nothing to answer from yet when you asked this. Ask again once your book has been processed.", retry: true };
     case "bad_request":
       return { text: error.message || "That question couldn't be sent. Questions are 1 to 2,000 characters." };
     case "key_required":
@@ -1094,7 +1118,7 @@ export const SETTINGS = {
   worldHint: "The same choice as the World menu in the top bar.",
   allWorlds: "All worlds",
   position: "Reading progress",
-  positionHint: "Mark each book finished, reading (with the chapter you've reached) or not started. LORE only uses what you've read; every book counts as finished until you say otherwise.",
+  positionHint: "Mark each book finished, reading (with the chapter you've reached) or not started. LORE only uses what you've read; until you say, it uses the whole book.",
   positionOpen: "Open your progress",
   steps: "Show how this was found",
   stepsHint: "Open the steps panel under each answer by default.",
@@ -1831,7 +1855,7 @@ export const READER = {
   prev: "\u2039 Previous", next: "Next \u203a", prevLabel: "Previous chapter", nextLabel: "Next chapter",
   chapterTitle: (n: number | null, heading: string | null) => (n ? `Chapter ${n}${heading ? ` \u00b7 ${heading}` : ""}` : heading ?? "Front or back matter"),
   chapterItem: (n: number, heading: string | null) => (heading ? `${n} \u00b7 ${heading}` : `Chapter ${n}`),
-  loading: "Loading\u2026", failed: "Couldn\u2019t open this chapter.", retry: "Try again",
+  failed: "Couldn\u2019t open this chapter.", retry: "Try again",
   noBooks: "Add a book to read it here.", noBooksPicked: "Choose a book to read.",
   sceneBreak: "Scene break",
   askAbout: "Ask about this", whatIsThis: "What is this?", selectionLabel: "Selected passage",
@@ -1881,12 +1905,14 @@ export const OFFER = {
   start: "Start",
   starting: "Starting\u2026",
   cancel: "Cancel",
-  // While it runs, under the reader's bar.
+  // While it runs, under the page: the progress in full, or folded to a chip.
   chip: (stage: string, percent: number | null) => `Setting up: ${stage}${percent != null ? ` ${percent}%` : ""}`,
   chipQueued: "Setting up: waiting to start",
   chipPaused: "Setting up is paused; it carries on by itself or from the Library.",
-  chipFailed: "Setting up failed. See the Library.",
-  fixKey: "Check key",
+  progressTitle: "Setting up",
+  progressLabel: (title: string) => `Setting up ${title}`,
+  fold: "Make smaller",
+  keepReading: "You can keep reading. LORE will tell you when the graph and chat are ready.",
   ready: (title: string) => `Ready: ask about ${title}`,
   readyAsk: "Ask",
   readyDismiss: "Dismiss",

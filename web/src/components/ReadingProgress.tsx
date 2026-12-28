@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { api, isError } from "../api";
 import { KOSYNC, POSITION } from "../messages";
-import { chapterOptions, limits, pickedSeq, storyOf, summaryLine } from "../progress";
+import { chapterOptions, hasSaid, limits, pickedSeq, storyOf, summaryLine } from "../progress";
 import type { PositionBook, ProgressState, ReadingPositionData, World } from "../types";
 import { ALL_WORLDS } from "../worlds";
 
@@ -15,12 +15,15 @@ const storyFirst = (book: PositionBook) => storyOf(book)[0]?.seq ?? 0;
  *  order around it (`note` says which other books it marked); `onChange` is called after each stored change so the
  *  graph, the panels and the book list refetch, and `onLimited` says whether anything is held back (the ask box
  *  offers its one-question override then). */
-export function useReadingProgress({ world, worlds = [], refreshKey = 0, onChange = () => {}, onLimited }:
-  { world: string; worlds?: World[]; refreshKey?: number | string; onChange?: () => void; onLimited?: (limited: boolean) => void }) {
+export function useReadingProgress({ world, worlds = [], refreshKey = 0, onChange = () => {}, onLimited, onLists }:
+  { world: string; worlds?: World[]; refreshKey?: number | string; onChange?: () => void; onLimited?: (limited: boolean) => void;
+    // The lists shown, once read (null while the worlds shown are being read).
+    onLists?: (lists: ReadingPositionData[] | null) => void }) {
   const ids = world === ALL_WORLDS ? worlds.map((w) => String(w.id)) : [world];
   const key = ids.join(",");
   const [data, setData] = useState<Record<string, ReadingPositionData>>({});
   const [loaded, setLoaded] = useState(false);
+  const [readKey, setReadKey] = useState<string | null>(null);   // the worlds `data` was last read for
   const [failed, setFailed] = useState<"load" | "save" | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const live = useRef(true);
@@ -37,13 +40,13 @@ export function useReadingProgress({ world, worlds = [], refreshKey = 0, onChang
     shownKey.current = key;
     setFailed(null);
     const shown = key ? key.split(",") : [];
-    if (!shown.length) { setLoaded(true); return; }
+    if (!shown.length) { setLoaded(true); setReadKey(key); return; }
     let current = true;
     Promise.all(shown.map((id) => api.readingPosition(id))).then((replies) => {
       if (!current) return;
       const got: Record<string, ReadingPositionData> = {};
       replies.forEach((r, i) => { if (!isError(r)) got[shown[i]] = r; });
-      setData(got); setLoaded(true);
+      setData(got); setLoaded(true); setReadKey(key);
       if (replies.every(isError)) setFailed("load");
     });
     return () => { current = false; };
@@ -51,6 +54,7 @@ export function useReadingProgress({ world, worlds = [], refreshKey = 0, onChang
   const lists = ids.map((id) => data[id]).filter((d): d is ReadingPositionData => !!d);
   const limited = limits(lists);
   useEffect(() => { onLimited?.(limited); }, [limited, onLimited]);
+  useEffect(() => { onLists?.(readKey === key ? lists : null); }, [data, readKey, key, onLists]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   const change = useCallback((wid: string, book: PositionBook, state: ProgressState, chapter?: number) => {
     // The choice shows at once; the server's list (with the series filled in) replaces it when it comes, and a
@@ -59,7 +63,7 @@ export function useReadingProgress({ world, worlds = [], refreshKey = 0, onChang
     setData((d) => {
       before = d[wid];
       if (!before) return d;
-      const shown = { ...book, state, forced: false, progress_chapter: state === "reading" ? chapter ?? (book.state === "reading" ? book.progress_chapter : storyFirst(book)) : 0 };
+      const shown = { ...book, state, forced: false, marked_finished: state === "finished", progress_chapter: state === "reading" ? chapter ?? (book.state === "reading" ? book.progress_chapter : storyFirst(book)) : 0 };
       return { ...d, [wid]: { ...before, books: before.books.map((b) => (b.id === book.id ? shown : b)) } };
     });
     queue.current = queue.current.then(async () => {
@@ -118,6 +122,7 @@ export function ProgressSection({ world, progress }: { world: string; progress: 
 function BookRow({ uid, book, worldName, onState, onChapter }:
   { uid: string; book: PositionBook; worldName: string; onState: (s: ProgressState) => void; onChapter: (seq: number) => void }) {
   const titleId = `${uid}-t`;
+  const said = hasSaid(book);
   return (
     <li className={`prog-book${book.state === "reading" ? " reading" : ""}`}>
       <span className="prog-name">
@@ -126,12 +131,13 @@ function BookRow({ uid, book, worldName, onState, onChapter }:
       </span>
       <div className="prog-states" role="radiogroup" aria-labelledby={titleId}>
         {STATES.map((s) => (
-          <label key={s} className={`prog-state${book.state === s ? " on" : ""}`}>
-            <input type="radio" name={`${uid}-state`} value={s} checked={book.state === s} onChange={() => onState(s)} />
+          <label key={s} className={`prog-state${said && book.state === s ? " on" : ""}`}>
+            <input type="radio" name={`${uid}-state`} value={s} checked={said && book.state === s} onChange={() => onState(s)} />
             <span>{POSITION.states[s]}</span>
           </label>
         ))}
       </div>
+      {!said && <p className="hint">{POSITION.unsaid}</p>}
       {book.state === "reading" && (
         <label className="prog-chapter">
           <span aria-hidden="true">{POSITION.chapterLabel}</span>

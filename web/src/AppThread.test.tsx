@@ -1,7 +1,8 @@
 // The history view and the Ctrl+K quick switcher open a whole chat thread from the server.
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
+import { renderOpened } from "./testUtils";
 import { CHAT, HISTORY, QUICK } from "./messages";
 import type { ChatMessage, ChatSummary } from "./types";
 
@@ -40,7 +41,7 @@ const expectThread = async () => {
 };
 
 test("the history view lists a chat under its first question and opens the whole thread", async () => {
-  render(<App />);
+  await renderOpened(<App />);
   await userEvent.click(await screen.findByRole("button", { name: HISTORY.open }));
   const drawer = await screen.findByRole("region", { name: HISTORY.title });
   await userEvent.click(await within(drawer).findByText("Who is Ren Ashby?"));
@@ -49,7 +50,7 @@ test("the history view lists a chat under its first question and opens the whole
 });
 
 test("the quick switcher opens the whole thread too", async () => {
-  render(<App />);
+  await renderOpened(<App />);
   await screen.findByRole("button", { name: HISTORY.open });
   await waitFor(() => expect(localStorage.getItem("lore-history-v1")).toContain("c1"));
   await userEvent.keyboard("{Control>}k{/Control}");

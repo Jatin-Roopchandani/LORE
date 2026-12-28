@@ -94,3 +94,13 @@ test("with only books still to be started, the empty graph says why and links to
   getByRole("button", { name: UNSTARTED.start }).click();
   expect(open).toHaveBeenCalledWith({ bookId: "b1" });
 });
+
+test("the drawing starts only once there is something to draw, and a book being set up shows its progress instead", () => {
+  views.length = 0;
+  const props = { state: initialState(""), hiddenBooks: new Set<string>(), hoverChunks: [], noBooks: false };
+  const book = { id: "b1", title: "Dracula", author: null, status: "chunked", world: null, series: null, series_index: null, job: null, processing: true };
+  const { rerender, getByRole } = render(<GraphPane {...props} overview={undefined} />);
+  rerender(<GraphPane {...props} overview={null} settingUp={book} />);
+  expect(getByRole("progressbar")).toBeInTheDocument();
+  expect(views).toHaveLength(0);
+});

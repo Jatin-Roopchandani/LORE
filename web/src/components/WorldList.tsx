@@ -18,7 +18,6 @@ export function WorldList({ worlds, counts, total, selected, onSelect, actions }
   { worlds: World[]; counts: Map<string, number>; total: number; selected: string; onSelect: (world: string) => void; actions: WorldActions }) {
   const uid = useId();
   const [renaming, setRenaming] = useState<number | null>(null);
-  const [name, setName] = useState("");
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<World | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,29 +37,24 @@ export function WorldList({ worlds, counts, total, selected, onSelect, actions }
     <section className="filter-group" aria-labelledby={`${uid}-h`}>
       <div className="filter-head">
         <h3 id={`${uid}-h`}>{LIBPAGE.worlds}</h3>
-        <button type="button" className="linkbtn" aria-expanded={adding} onClick={() => { setAdding(!adding); setName(""); setError(null); }}>{LIBPAGE.newWorld}</button>
+        <button type="button" className="linkbtn" aria-expanded={adding} onClick={() => { setAdding(!adding); setError(null); }}>{LIBPAGE.newWorld}</button>
       </div>
       {adding && (
-        <form className="world-form" onSubmit={async (e) => { e.preventDefault(); if (name.trim()) await run(() => actions.create(name.trim()), () => setAdding(false)); }}>
-          <input type="text" aria-label={LIBPAGE.newWorldName} value={name} onChange={(e) => setName(e.target.value)} data-autofocus autoFocus />
-          <button className="tbtn primary" type="submit" disabled={!name.trim()}>{LIBPAGE.create}</button>
-        </form>
+        <WorldForm label={LIBPAGE.newWorldName} submit={LIBPAGE.create}
+          onSubmit={(name) => run(() => actions.create(name), () => setAdding(false))} onCancel={() => { setAdding(false); setError(null); }} />
       )}
       <ul className="world-list" aria-label={LIBPAGE.worldList}>
         <li>{row(ALL_WORLDS, LIBPAGE.allWorlds, total)}</li>
         {worlds.map((w) => (
           <li key={w.id}>
             {renaming === w.id ? (
-              <form className="world-form" onSubmit={async (e) => { e.preventDefault(); if (name.trim()) await run(() => actions.rename(w.id, name.trim()), () => setRenaming(null)); }}>
-                <input type="text" aria-label={WORLDS.renameInput(w.name)} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-                <button className="tbtn primary" type="submit" disabled={!name.trim()}>{WORLDS.save}</button>
-                <button className="tbtn" type="button" onClick={() => setRenaming(null)}>{WORLDS.cancel}</button>
-              </form>
+              <WorldForm label={WORLDS.renameInput(w.name)} submit={WORLDS.save} initial={w.name}
+                onSubmit={(name) => run(() => actions.rename(w.id, name), () => setRenaming(null))} onCancel={() => { setRenaming(null); setError(null); }} />
             ) : (
               <div className="world-row">
                 {row(String(w.id), w.name, counts.get(String(w.id)) ?? 0)}
                 <ActionMenu label={LIBPAGE.worldMenu(w.name)} items={[
-                  { id: "rename", label: WORLDS.rename, onSelect: () => { setRenaming(w.id); setName(w.name); setError(null); } },
+                  { id: "rename", label: WORLDS.rename, onSelect: () => { setRenaming(w.id); setError(null); } },
                   { id: "delete", label: LIBPAGE.delete, danger: true, disabled: (counts.get(String(w.id)) ?? 0) > 0, hint: WORLDS.deleteOnlyEmpty,
                     onSelect: () => { setDeleting(w); setError(null); } },
                 ]} />
@@ -82,5 +76,20 @@ export function WorldList({ worlds, counts, total, selected, onSelect, actions }
         </Modal>
       )}
     </section>
+  );
+}
+
+/** A world's name, to create or rename it. Escape cancels, like the button. */
+function WorldForm({ label, submit, initial = "", onSubmit, onCancel }:
+  { label: string; submit: string; initial?: string; onSubmit: (name: string) => Promise<unknown>; onCancel: () => void }) {
+  const [text, setText] = useState(initial);
+  const name = text.trim();
+  return (
+    <form className="world-form" onSubmit={(e) => { e.preventDefault(); if (name) void onSubmit(name); }}
+      onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onCancel(); } }}>
+      <input type="text" aria-label={label} value={text} onChange={(e) => setText(e.target.value)} data-autofocus autoFocus />
+      <button className="tbtn primary" type="submit" disabled={!name}>{submit}</button>
+      <button className="tbtn" type="button" onClick={onCancel}>{WORLDS.cancel}</button>
+    </form>
   );
 }

@@ -32,7 +32,8 @@ const NAMES: Record<string, string> = { "1": "Sherlock Holmes", "2": "Other Real
 let states: Record<string, Record<string, { state: ProgressState; chapter: number }>>;
 const view = (w: string, filled: { id: string; state: ProgressState }[] = []): ReadingPositionData => ({
   world: { id: Number(w), name: NAMES[w] }, enabled: false, book_id: null, chapter: 0, read_books: [], filled,
-  books: WORLDS[w].map((b) => ({ ...b, state: states[w][b.id]?.state ?? "finished", progress_chapter: states[w][b.id]?.chapter ?? 0 })) });
+  books: WORLDS[w].map((b) => ({ ...b, state: states[w][b.id]?.state ?? "finished", progress_chapter: states[w][b.id]?.chapter ?? 0,
+    ...(states[w][b.id]?.state === "finished" ? { marked_finished: true } : {}) })) });
 const put = (w: string, body: ReadingPositionBody) => {
   const { book_id, state, chapter } = body.change;
   const books = WORLDS[w];
@@ -59,12 +60,14 @@ const button = (name: string) => screen.findByRole("button", { name: new RegExp(
 const open = async (label = SCOPE.limitOff) => { await userEvent.click(await button(label)); return screen.findByRole("dialog"); };
 const group = (title: string) => screen.getByRole("radiogroup", { name: title });
 
-test("every book starts finished: the chip says the spoiler limit is off and the list says LORE uses them all", async () => {
+test("no state is picked for a book nothing was said about: the chip says the spoiler limit is off and the list says LORE uses them all", async () => {
   render(<ReadingProgress world="1" />);
   const dialog = await open();
   expect(within(dialog).getByRole("heading", { name: POSITION.heading("Sherlock Holmes") })).toBeInTheDocument();
-  for (const title of ["A Study in Scarlet", "The Sign of the Four", "The Hound", "A Standalone"])
-    expect(within(group(title)).getByRole("radio", { name: POSITION.states.finished })).toBeChecked();
+  for (const title of ["A Study in Scarlet", "The Sign of the Four", "The Hound", "A Standalone"]) {
+    for (const radio of within(group(title)).getAllByRole("radio")) expect(radio).not.toBeChecked();
+  }
+  expect(screen.getAllByText(POSITION.unsaid)).toHaveLength(4);
   expect(within(group("A Study in Scarlet")).getAllByRole("radio").map((r) => r.parentElement?.textContent))
     .toEqual(["Finished", "Reading", "Not started"]);
   expect(screen.getByText(POSITION.lead)).toBeInTheDocument();
@@ -101,7 +104,7 @@ test("series order fills itself in, and a small note says which books it marked"
   // an earlier book set to Not started marks the later ones too; the standalone is left alone
   await userEvent.click(within(group("The Sign of the Four")).getByRole("radio", { name: POSITION.states.not_started }));
   expect(await screen.findByRole("status")).toHaveTextContent("also marked The Hound as not started");
-  expect(within(group("A Standalone")).getByRole("radio", { name: POSITION.states.finished })).toBeChecked();
+  for (const radio of within(group("A Standalone")).getAllByRole("radio")) expect(radio).not.toBeChecked();
   expect(screen.getByText(POSITION.leaveOut(["The Sign of the Four", "The Hound"]))).toBeInTheDocument();
   expect(await button("2 of 4 read")).toBeInTheDocument();
   // no modal: nothing else asks to be confirmed
@@ -159,7 +162,7 @@ test("a change the server refuses says so and keeps the list", async () => {
   await open();
   await userEvent.click(within(group("A Standalone")).getByRole("radio", { name: POSITION.states.not_started }));
   expect(await screen.findByRole("alert")).toHaveTextContent(POSITION.failed);
-  expect(within(group("A Standalone")).getByRole("radio", { name: POSITION.states.finished })).toBeChecked();
+  for (const radio of within(group("A Standalone")).getAllByRole("radio")) expect(radio).not.toBeChecked();
 });
 
 test("a book linked to KOReader says where the device last was", async () => {

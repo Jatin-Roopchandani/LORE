@@ -1,5 +1,5 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
-import { worldSelect, typeInto } from "./testUtils";
+import { screen, waitFor, within } from "@testing-library/react";
+import { renderOpened, worldSelect, typeInto } from "./testUtils";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 import { HISTORY, QUICK, UI } from "./messages";
@@ -41,7 +41,7 @@ const history = () => screen.queryByRole("region", { name: HISTORY.title });
 const openHistory = async () => { await userEvent.click(await screen.findByRole("button", { name: HISTORY.open })); await screen.findByRole("region", { name: HISTORY.title }); };
 
 test("history is a view inside the chat panel, closed at first; the layout never changes", async () => {
-  render(<App />);
+  await renderOpened(<App />);
   await screen.findByPlaceholderText(UI.askPlaceholder);
   expect(history()).toBeNull();
   expect(screen.getAllByRole("button", { name: HISTORY.open })).toHaveLength(1);  // the chat panel's; the top bar has none
@@ -56,7 +56,7 @@ test("history is a view inside the chat panel, closed at first; the layout never
 });
 
 test("Back and Escape return to the conversation, with the ask box ready", async () => {
-  render(<App />);
+  await renderOpened(<App />);
   await openHistory();
   expect(within(history()!).getByRole("button", { name: "Who is Yan?" })).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: HISTORY.back }));
@@ -68,14 +68,14 @@ test("Back and Escape return to the conversation, with the ask box ready", async
 });
 
 test("picking an entry shows it in the chat", async () => {
-  render(<App />);
+  await renderOpened(<App />);
   await openHistory();
   await userEvent.click(screen.getByRole("button", { name: "Where is the marsh?" }));
   await waitFor(() => expect(history()).toBeNull());
 });
 
 test("the navigation's button that manages books reads Library", async () => {
-  render(<App />);
+  await renderOpened(<App />);
   await screen.findByPlaceholderText(UI.askPlaceholder);
   await userEvent.click(screen.getByRole("button", { name: "Menu" }));
   expect(screen.getByRole("button", { name: /^Library$/ })).toBeInTheDocument();
@@ -85,7 +85,7 @@ test("the navigation's button that manages books reads Library", async () => {
 const quick = () => screen.findByRole("dialog", { name: QUICK.title });
 
 test("Ctrl+K opens the quick switcher, filters, moves with arrows and Enter replays (switching world)", async () => {
-  render(<App />);
+  await renderOpened(<App />);
   expect(await worldSelect()).toHaveValue("1");
   await userEvent.keyboard("{Control>}k{/Control}");
   const box = await quick();
@@ -105,7 +105,7 @@ test("Ctrl+K opens the quick switcher, filters, moves with arrows and Enter repl
 });
 
 test("Escape closes the quick switcher", async () => {
-  render(<App />);
+  await renderOpened(<App />);
   await screen.findByPlaceholderText(UI.askPlaceholder);
   await userEvent.keyboard("{Control>}k{/Control}");
   await quick();
@@ -114,14 +114,14 @@ test("Escape closes the quick switcher", async () => {
 });
 
 test("Cmd+K works too", async () => {
-  render(<App />);
+  await renderOpened(<App />);
   await screen.findByPlaceholderText(UI.askPlaceholder);
   await userEvent.keyboard("{Meta>}k{/Meta}");
   expect(await quick()).toBeInTheDocument();
 });
 
 test("clicking an entry replays it and switches the world when it was asked elsewhere", async () => {
-  render(<App />);
+  await renderOpened(<App />);
   await openHistory();
   expect(await worldSelect()).toHaveValue("1");
   await userEvent.click(screen.getByRole("button", { name: "Who is Yan?" }));
@@ -132,7 +132,7 @@ test("clicking an entry replays it and switches the world when it was asked else
 });
 
 test("New chat clears the answer, returns the graph to the library and focuses the ask box", async () => {
-  render(<App />);
+  await renderOpened(<App />);
   await openHistory();
   await userEvent.click(await screen.findByRole("button", { name: "Where is the marsh?" }));
   expect(await screen.findByRole("group", { name: "Graph view" })).toBeInTheDocument();
@@ -148,7 +148,7 @@ test("New chat clears the answer, returns the graph to the library and focuses t
 });
 
 test("deleting an entry removes it from the list and from storage; Clear history asks first", async () => {
-  render(<App />);
+  await renderOpened(<App />);
   await openHistory();
   await screen.findByRole("button", { name: "Who is Yan?" });
   await userEvent.click(screen.getByRole("button", { name: HISTORY.delete("Who is Yan?") }));
@@ -163,7 +163,7 @@ test("deleting an entry removes it from the list and from storage; Clear history
 });
 
 test("the chat header: a title and spaced icon buttons with names; History turns the title to History and adds a back arrow", async () => {
-  render(<App />);
+  await renderOpened(<App />);
   await screen.findByPlaceholderText(UI.askPlaceholder);
   const bar = document.querySelector(".chat-bar") as HTMLElement;
   expect(within(bar).getByRole("heading", { name: "Chat" })).toBeInTheDocument();

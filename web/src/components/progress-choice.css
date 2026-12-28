@@ -1,0 +1,10 @@
+/* How much have you read: in the chat's panel, or alone where the graph would be. */
+.progress-choice{display:flex;flex-direction:column;gap:12px;width:min(480px,calc(100% - 32px));margin:auto;padding:24px 0;font:14px/1.5 var(--f-ui);color:var(--ink)}
+.progress-choice h2{margin:0;font:600 21px/1.3 var(--f-book);text-wrap:balance}
+.progress-choice p{margin:0;color:var(--muted)}
+.progress-choice .choice{display:flex;flex-direction:column;gap:3px;padding:14px 16px;text-align:left;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);font:inherit;cursor:pointer}
+.progress-choice .choice:hover:not(:disabled){border-color:var(--accent);background:var(--accent-soft)}
+.progress-choice .choice:disabled{opacity:.6;cursor:default}
+.progress-choice .choice strong{font-size:15px}
+.progress-choice .choice span{color:var(--muted);font-size:13px}
+.choosing{min-height:0;overflow:auto;display:flex}

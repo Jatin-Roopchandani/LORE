@@ -17,6 +17,20 @@ export function chapterOptions(book: PositionBook): { seq: number; label: string
   return book.state === "reading" && book.progress_chapter < first ? [{ seq: book.progress_chapter, label: POSITION.chapterOption(0) }, ...story] : story;
 }
 
+/** The story section a reader left at raw section `place` (undefined: never opened) is in: the first, before the story. */
+export function startingAt(book: PositionBook, place?: number): number {
+  const story = storyOf(book);
+  return (story.filter((s) => place !== undefined && s.seq <= place).at(-1) ?? story[0])?.seq ?? 0;
+}
+
+/** Whether the reader has said how far they are: a book is finished until they do. */
+export const hasSaid = (book: PositionBook) => book.state !== "finished" || book.marked_finished === true;
+
+/** A book its reader hasn't said anything about, and its world's id. */
+export interface Undecided { world: string; book: PositionBook }
+export const undecided = (lists: ReadingPositionData[], shown: Set<string>): Undecided[] =>
+  lists.flatMap((l) => l.books.filter((b) => shown.has(b.id) && !hasSaid(b)).map((book) => ({ world: String(l.world.id), book })));
+
 /** The option a book being read shows: the last story chapter at or before its stored section. */
 export function pickedSeq(book: PositionBook): number {
   const options = chapterOptions(book);

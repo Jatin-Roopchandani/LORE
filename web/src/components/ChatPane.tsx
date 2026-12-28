@@ -1,9 +1,9 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { useAsk } from "../useAsk";
 import { foldEvents, type AskState } from "../askReducer";
 import type { HistoryItem, ThreadEntry } from "../history";
-import { CHAT, HISTORY, READER, SHELL, emptyReasonText, errorMessage, POSITION, PROCESSING, SETTINGS, UI } from "../messages";
-import { processingLine } from "../bookStatus";
+import { CHAT, HISTORY, LIBRARY, READER, SHELL, emptyReasonText, errorMessage, POSITION, PROCESSING, SETTINGS, UI } from "../messages";
+import { asProcessing, processingLine } from "../bookStatus";
 import { hrefFor } from "../settings";
 import type { ReadSelection } from "./Reader";
 import { Claims } from "./Claims";
@@ -43,10 +43,14 @@ type Hover = (chunks: string[]) => void;
 // `onSection`: the latest answer's section being read (a deep answer), for the graph. `limited`: the reading progress
 // holds something back, so the ask box offers "Show spoilers for this question". `pending`: books in scope still being
 // processed, for the ask box's note.
-export function ChatPane({ attached = null, onDetach, onClose, ask, limited = false, showInternals, resetsAt, onHoverChunks, overview, onSection, pending, history, offer = null }:
+export function ChatPane({ attached = null, onDetach, onClose, ask, limited = false, showInternals, resetsAt, onHoverChunks, overview, onSection, pending = [], settingUp = [], history, offer = null, choice = null }:
   { history?: HistoryProps; attached?: ReadSelection | null; onDetach?: () => void; onClose?: () => void;
     ask: Pick<AskApi, "state" | "run" | "ask" | "retry" | "busy" | "depth" | "setDepth"> & Partial<Pick<AskApi, "thread" | "clear" | "stopAnswer" | "finishing">>;
     limited?: boolean; pending?: LibraryBook[];
+    // How much of the books may be used is to be said first: stands where questions are asked.
+    choice?: ReactNode;
+    // Nothing in scope can answer until these are ready.
+    settingUp?: LibraryBook[];
     // The book an answer can't be had about yet: not set up, or (`processed`) asking it needs the reader's key.
     offer?: OfferBook | null;
     showInternals: boolean; resetsAt?: string; onHoverChunks: Hover; overview?: SubgraphData | null; onSection?: (index: number | null) => void }) {
@@ -73,8 +77,10 @@ export function ChatPane({ attached = null, onDetach, onClose, ask, limited = fa
         <HistoryView {...history} onReplay={(id) => { history.onReplay(id); back(); }} onClose={back} />
       ) : (<>
       <div className="thread" aria-live="polite">
-        {!inChat && offer && !offer.processed && <ProcessOffer context="chat" book={offer} />}
-        {!inChat && !(offer && !offer.processed) && (
+        {!inChat && choice}
+        {!inChat && !choice && settingUp.length > 0 && <NotReadyYet books={settingUp} />}
+        {!inChat && !choice && offer && !offer.processed && <ProcessOffer context="chat" book={offer} />}
+        {!inChat && !choice && !settingUp.length && !(offer && !offer.processed) && (
           <div className="empty">
             <p>{UI.emptyIntro}</p>
             {examples.length > 0 && (
@@ -91,18 +97,19 @@ export function ChatPane({ attached = null, onDetach, onClose, ask, limited = fa
             <div className="q">{state.question}</div>
             {state.standalone && <Understood text={state.standalone} />}
             <div className="a">
-              {!offersInstead(state, offer) && <StepList state={state} />}
+              {!offersInstead(state, offer) && !waitsInstead(state, settingUp) && <StepList state={state} />}
               <AnswerBody state={state} run={ask.run} showInternals={showInternals} resetsAt={resetsAt} onHoverChunks={onHoverChunks} onRetry={ask.retry} onSection={onSection}
-                onAsk={(q) => ask.ask(q)} busy={ask.busy} offer={offer} />
+                onAsk={(q) => ask.ask(q)} busy={ask.busy} offer={offer} settingUp={settingUp} />
               <HowPanel state={state} showInternals={showInternals} />
             </div>
           </div>
         )}
       </div>
-      <AskBox attachment={attached ? { quote: attached.quote, chapter: attached.chapter } : undefined} onDetach={onDetach}
+      {inChat && choice}
+      {!choice && <AskBox attachment={attached ? { quote: attached.quote, chapter: attached.chapter } : undefined} onDetach={onDetach}
         onAsk={(q, spoilers) => (attached ? (ask.ask(q, undefined, spoilers, contextOf(attached)), onDetach?.()) : spoilers ? ask.ask(q, undefined, true) : ask.ask(q))} busy={ask.busy} depth={ask.depth} onDepth={ask.setDepth}
-        spoilerGuard={limited} onStop={ask.stopAnswer} finishing={ask.finishing} pending={pending}
-        placeholder={attached ? READER.askAttachedPlaceholder : inChat ? CHAT.followupPlaceholder : UI.askPlaceholder} />
+        spoilerGuard={limited} onStop={ask.stopAnswer} finishing={ask.finishing} pending={!inChat && settingUp.length ? [] : pending}
+        placeholder={attached ? READER.askAttachedPlaceholder : inChat ? CHAT.followupPlaceholder : UI.askPlaceholder} />}
       </>)}
     </section>
   );
@@ -118,6 +125,21 @@ function ProcessingNote({ result, books }: { result: SearchResult; books: Proces
       {books.map((b) => <span key={b.book_id}><em>{b.title}</em> {processingLine(b, now)} </span>)}
       {PROCESSING.askAgain(books.length)}
     </p>
+  );
+}
+
+// In the answer's place, and in an empty chat, while every book in scope is still being set up: which, how far, and
+// how long is left.
+function NotReadyYet({ books }: { books: LibraryBook[] }) {
+  const now = Date.now();
+  return (
+    <div className="offer offer-chat" role="note" aria-label={PROCESSING.noteLabel}>
+      {books.map((b) => {
+        const left = b.job?.state === "running" && b.job.plan ? LIBRARY.left(b.job.plan.seconds_left, b.job.plan.unknown_left) : null;
+        return <p key={b.id}><em>{b.title}</em> {processingLine(asProcessing(b), now, left)}</p>;
+      })}
+      <p>{PROCESSING.askAgain(books.length)}</p>
+    </div>
   );
 }
 
@@ -184,11 +206,18 @@ function offersInstead(state: AskState, offer: OfferBook | null | undefined) {
   return !!offer && !offer.processed && !!(state.error || (r && !r.claims.length && !r.ahead));
 }
 
-// The answer itself: the error, the short answer, the sections, prose or claims, and the notes under them.
-function AnswerBody({ state, run, showInternals, resetsAt, onHoverChunks, onRetry, onSection, onAsk, busy, offer }:
-  { state: AskState; run: number; showInternals: boolean; resetsAt?: string; onHoverChunks: Hover; onRetry?: () => void;
-    onSection?: (index: number | null) => void; onAsk?: (q: string) => void; busy?: boolean; offer?: OfferBook | null }) {
+// The same place, when what could answer is still being set up.
+function waitsInstead(state: AskState, settingUp: LibraryBook[]) {
   const r = state.result;
+  return settingUp.length > 0 && (state.error?.code === "no_graph" || !!(r && !r.claims.length && !r.ahead));
+}
+
+// The answer itself: the error, the short answer, the sections, prose or claims, and the notes under them.
+function AnswerBody({ state, run, showInternals, resetsAt, onHoverChunks, onRetry, onSection, onAsk, busy, offer, settingUp = [] }:
+  { state: AskState; run: number; showInternals: boolean; resetsAt?: string; onHoverChunks: Hover; onRetry?: () => void;
+    onSection?: (index: number | null) => void; onAsk?: (q: string) => void; busy?: boolean; offer?: OfferBook | null; settingUp?: LibraryBook[] }) {
+  const r = state.result;
+  if (waitsInstead(state, settingUp)) return <NotReadyYet books={settingUp} />;
   if (offersInstead(state, offer))
     return <ProcessOffer context="chat" book={offer ?? null} />;
   const err = state.error ? errorMessage(state.error, { showInternals, resetsAt }) : null;

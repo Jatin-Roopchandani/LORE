@@ -5,7 +5,7 @@ import { budget } from "../fixtures/synthetic";
 import { askReducer, initialState } from "../askReducer";
 import { ChatPane } from "./ChatPane";
 import { POSITION, PROCESSING, UI } from "../messages";
-import type { AskEvent } from "../types";
+import type { AskEvent, LibraryBook } from "../types";
 
 const askWith = (events: AskEvent[], extra = {}) => ({
   state: events.reduce(askReducer, initialState("q")), history: [], current: null, run: 1,
@@ -174,4 +174,25 @@ test("an empty answer with a reason says why in one sentence, naming the score a
   render(<ChatPane ask={askWith(empty({ kind: "below_floor", best: 0.58, floor: 0.62, embed_model: "nomic-embed-text-v1" }))} showInternals onHoverChunks={() => {}} />);
   expect(screen.getByText(/scored above LORE.s relevance cut-off \(best 0\.58, cut-off 0\.62\)\. Run `lore diagnose/)).toBeInTheDocument();
   expect(screen.queryByText(UI.refusal)).toBeNull();
+});
+
+test("while everything in scope is being set up, the chat and any question say so, with how far it is and how long is left", () => {
+  const book: LibraryBook = { id: "b1", title: "Dracula", author: null, status: "chunked", world: null, series: null, series_index: null,
+    job: { stage: "extract", state: "running", done: 14, total: 356, stopped_reason: null, resumable_at: null, can_continue: false, continue_reason: "",
+      plan: { steps: [], step: 1, of: 6, seconds_left: 3000, unknown_left: false } } };
+  const waiting = /Dracula is still being processed \(14 of 356 parts read\).* left\./;
+  const { unmount } = render(<ChatPane ask={{ ...askWith([]), state: initialState("") }} settingUp={[book]} pending={[book]} showInternals={false} onHoverChunks={() => {}} />);
+  // Said once: the ask box's own note gives way to it.
+  expect(screen.getAllByRole("note")).toHaveLength(1);
+  expect(screen.getByRole("note")).toHaveTextContent(waiting);
+  unmount();
+  const raw = "no graph yet -- run `lore ingest`";
+  const failed = askWith([{ type: "error", t: 0, error: { code: "no_graph", message: raw } }]);
+  const { rerender } = render(<ChatPane ask={failed} settingUp={[book]} showInternals={false} onHoverChunks={() => {}} />);
+  expect(screen.getByRole("note")).toHaveTextContent(waiting);
+  expect(screen.queryByText(/lore ingest|How this was found/)).toBeNull();
+  // Ready since: the old question can be asked again.
+  rerender(<ChatPane ask={failed} showInternals onHoverChunks={() => {}} />);
+  expect(screen.queryByText(/lore ingest/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
 });
