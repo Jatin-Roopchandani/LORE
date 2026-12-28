@@ -73,8 +73,8 @@ places, groups and events, and how they connect. You can explore that too.
 ## Try it
 
 The fastest way is the hosted site at **[lore.jrvn.site](https://lore.jrvn.site)**.
-It's free and open to everyone: sign in with Google, GitHub or a link sent to
-your email, add a book and start reading, or try the sample book, *A Study in
+It's free and open to everyone: sign in with Google or a link sent to your
+email, add a book and start reading, or try the sample book, *A Study in
 Scarlet*, already processed.
 
 When you want to ask about a book, press **Set it up**. You connect a model once
