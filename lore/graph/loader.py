@@ -1324,6 +1324,9 @@ async def load_book(
         ))
     statements.extend(alias_statements)
     statements.extend(rel_statements)
+    # CREATE, not MERGE: this book's were all deleted above, each pair comes once, and
+    # a MERGE in the same transaction can still see a deleted edge and write nothing
+    # (a reload lost about one mention in fifty).
     # MENTIONS only for chunks the registry actually knows: a triplet row
     # naming a chunk_id with no Chunk node would MATCH nothing, writing no
     # edge while still inflating the report.
@@ -1333,7 +1336,7 @@ async def load_book(
         for entity_id_value in sorted(chunk_entities[chunk_id]):
             statements.append((
                 "MATCH (c:Chunk {id: $chunk}), (e:Entity {id: $entity})"
-                " MERGE (c)-[:MENTIONS]->(e)",
+                " CREATE (c)-[:MENTIONS]->(e)",
                 {"chunk": chunk_id, "entity": entity_id_value},
             ))
             report.mentions += 1

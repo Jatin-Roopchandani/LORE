@@ -1,5 +1,6 @@
 import hashlib
 import itertools
+import random
 import re
 from pathlib import Path
 
@@ -453,7 +454,7 @@ async def test_probe_midwrite_graph_failure_rolls_everything_back(
     # fail on the MENTIONS write — after the deletes, the Book MERGE and every REL.
     conn.execute("UPDATE books SET title = 'RETITLED' WHERE id = ?", (BOOK,))
     conn.commit()
-    failing = _KuzuFailingOn(kuzu, "MERGE (c)-[:MENTIONS]")
+    failing = _KuzuFailingOn(kuzu, "CREATE (c)-[:MENTIONS]")
     with pytest.raises(RuntimeError, match="injected mid-write failure"):
         await load_book(config, conn, failing, lance, BOOK, _embed, _never)
     assert _snapshot(kuzu, lance) == before  # deletes and writes both undone
@@ -2499,3 +2500,32 @@ async def test_the_statements_of_a_load_do_not_grow_with_the_book(tmp_path: Path
         assert len(found["mentions"]) == report.mentions == 2 * chapters
         return len(sent)
     assert await load(tmp_path / "long", 24) == await load(tmp_path / "short", 4)
+
+
+@pytest.mark.asyncio
+async def test_a_reload_keeps_every_mention(tmp_path: Path) -> None:
+    """The mentions are deleted and written again in one transaction. With MERGE, after
+    the database was reopened, Kuzu could still see a deleted edge and write nothing.
+    It takes a book of some size: this one lost a mention."""
+    config, conn, kuzu, lance = _env(tmp_path)
+    pick = random.Random(7)
+    names = sorted({"".join(pick.choice("bcdfglmnprstvz") + pick.choice("aeiou")
+                            for _ in range(4)).capitalize() for _ in range(67)})
+    weights = [1 / (i + 3) for i in range(len(names))]
+    chunks = [_chunk(BOOK, 1 + i // 3, i) for i in range(58)]
+    rows = []
+    for i in range(202):
+        first = names[i] if i < len(names) else pick.choices(names, weights)[0]
+        who = list(dict.fromkeys([first, *pick.choices(names, weights, k=2)]))
+        if len(who) > 1:
+            rows.append(_row(chunks[i % 58].id, BOOK, who[0], "KNOWS", who[1], who,
+                             ["Character"] * len(who)))
+    _add_book(config, conn, BOOK, chunks, rows)
+    await load_book(config, conn, kuzu, lance, BOOK, _embed, _never)
+    first_load = _snapshot(kuzu, lance)
+    conn.close(); kuzu.close()
+
+    config, conn, kuzu, lance = _env(tmp_path)
+    await load_book(config, conn, kuzu, lance, BOOK, _embed, _never)
+    assert _snapshot(kuzu, lance)["mentions"] == first_load["mentions"]
+    conn.close(); kuzu.close()
