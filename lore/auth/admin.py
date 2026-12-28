@@ -102,11 +102,13 @@ def build_admin_router(ctx: AuthContext) -> APIRouter:
 
     @router.post("/api/waitlist", status_code=202)
     def join_waitlist(body: WaitlistBody, request: Request, background: BackgroundTasks):
-        """Ask for an invite. Always 202, whatever happened (stored, a
+        """Ask for an invite, on an invite-only server. Always 202, whatever happened (stored, a
         duplicate, a honeypot, no consent, a bad address, rate limited), so a
         bot learns nothing from the answer."""
         if settings.selfhost:  # a self-hosted server has no waitlist
             return _error(404, "not_found", "there is no waitlist here")
+        if not settings.invite_only:  # nothing to wait for, and nothing stored
+            return _error(409, "signup_open", "sign-up is open: sign in to start reading")
         accepted = {"ok": True}
         email = accounts.normalize_email(body.email)
         if body.website or not body.consent or email is None:

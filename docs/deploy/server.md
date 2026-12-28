@@ -101,7 +101,7 @@ Follow it in `/srv/lore/logs/deploy.log`. A failure leaves the previous image ru
 ```
 lore-dc run --rm --no-deps web lore admin grant you@gmail.com
 ```
-Use the email you'll sign in with. Sign in at <https://lore.jrvn.site>: you are the admin and need no invite. `/admin` hands out invites.
+Use the email you'll sign in with. Sign in at <https://lore.jrvn.site>: you are the admin. Sign-up is open to anyone unless `LORE_INVITE_ONLY=1` is set, and then `/admin` hands out invites.
 
 ## 7. Checking health
 

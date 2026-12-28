@@ -27,6 +27,7 @@ def env(tmp_path):
         db.commit()
     mailer, clock = FakeMailer(), Clock()
     app = make_app(root, sessions, mailer=mailer, auth_clock=clock,
+                   auth=make_settings(invite_only=True),  # there is a waitlist
                    providers={"google": FakeProvider()})
     return app, sessions, mailer, clock
 
@@ -60,7 +61,8 @@ def notified_env(tmp_path, notify="owner@example.com"):
     sessions, _url = central_sessions(tmp_path, users=("root", "alice"))
     mailer = FakeMailer()
     app = make_app(root, sessions, mailer=mailer, auth_clock=Clock(),
-                   auth=make_settings(notify_email=notify), providers={"google": FakeProvider()})
+                   auth=make_settings(invite_only=True, notify_email=notify),
+                   providers={"google": FakeProvider()})
     return app, sessions, mailer
 
 

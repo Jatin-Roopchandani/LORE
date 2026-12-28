@@ -22,7 +22,7 @@ body:
     attributes:
       label: Where?
       options:
-        - Hosted beta (lore.jrvn.site)
+        - Hosted site (lore.jrvn.site)
         - Self-hosted web app (lore ui)
         - Command line (lore ...)
         - MCP client (Claude, Cursor, ...)

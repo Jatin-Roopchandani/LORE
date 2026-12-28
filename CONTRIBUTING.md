@@ -6,7 +6,7 @@ Thanks for your interest in LORE! Bug reports, ideas and pull requests are all w
 
 Open an [issue](https://github.com/Jatin-Roopchandani/LORE/issues/new/choose). For a wrong or
 odd answer, the most useful thing to include is the question, the book (title is enough), your
-reading position, and what you expected. On the hosted beta, the **Report this answer** link
+reading position, and what you expected. On the hosted site, the **Report this answer** link
 under an answer sends the details for you.
 
 Please report security problems privately: see [SECURITY.md](SECURITY.md).

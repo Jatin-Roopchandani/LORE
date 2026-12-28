@@ -121,22 +121,24 @@ def branded_html(link: str, *, heading: str, lead: str, button: str, foot: str) 
 
 
 def sign_in_message(link: str) -> tuple[str, str, str]:
-    """(subject, text, html) for a sign-in link."""
-    text = ("Open this link to sign in to LORE. It works once and expires in"
-            f" an hour.\n\n{link}\n\nIf you did not ask for it, ignore this email.")
+    """(subject, text, html) for a sign-in link: one message for a new reader and a returning one."""
+    text = ("Open this link to start reading on LORE. If you're new here, it also creates your"
+            f" account. It works once and expires in an hour.\n\n{link}\n\n"
+            "If you did not ask for it, ignore this email.")
     html = branded_html(
-        link, heading="Sign in to LORE",
-        lead="Use the button below to sign in. The link works once and expires in an hour.",
-        button="Sign in to LORE", foot="If you did not ask for this, you can ignore this email.")
-    return "Your LORE sign-in link", text, html
+        link, heading="Open LORE",
+        lead=("Use the button below to start reading. If you're new here, it also creates your"
+              " account. The link works once and expires in an hour."),
+        button="Open LORE", foot="If you did not ask for this, you can ignore this email.")
+    return "Your link to LORE", text, html
 
 
 def invite_message(link: str) -> tuple[str, str, str]:
-    text = ("You're invited to the LORE beta. Open this link to sign in and"
+    text = ("You're invited to LORE. Open this link to sign in and"
             f" create your account:\n\n{link}\n\nThe invitation works once.")
     html = branded_html(
         link, heading="You're invited to LORE",
-        lead=("Your place in the LORE beta is ready. Ask about the books you own and LORE"
+        lead=("Your place in LORE is ready. Ask about the books you own and LORE"
               " answers from the text, with every sentence cited."),
         button="Join LORE", foot="The invitation works once. Sign in with the email it was sent to.")
     return "You're invited to LORE", text, html

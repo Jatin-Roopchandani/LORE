@@ -28,7 +28,7 @@ export function Consent({ search = window.location.search }: { search?: string }
   };
   const title = info?.client_name ? CONSENT.title(info.client_name) : CONSENT.titleUnnamed;
   return (
-    <AuthShell mark={false}>
+    <AuthShell>
       <div className="au-badge"><KeyIcon /></div>
       <div className="au-head"><h1>{state === "expired" || state === "loading" ? CONSENT.titleUnnamed : title}</h1></div>
       {state === "loading" && <p className="au-sub" role="status">{CONSENT.loading}</p>}

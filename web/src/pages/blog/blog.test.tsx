@@ -35,7 +35,7 @@ test("dates read the same everywhere", () => {
 test("the real posts and FAQ are complete, and every link to this site points at a page that exists", () => {
   expect(POSTS.length).toBeGreaterThanOrEqual(3);
   expect(FAQ.items.length).toBeGreaterThanOrEqual(8);
-  const pages = new Set(["/", "/#beta", "/privacy", "/terms", "/blog", "/faq", ...POSTS.map((p) => `/blog/${p.slug}`)]);
+  const pages = new Set(["/", "/#beta", "/signin", "/privacy", "/terms", "/blog", "/faq", ...POSTS.map((p) => `/blog/${p.slug}`)]);
   for (const p of POSTS) {
     expect(p.slug).toMatch(/^[a-z0-9-]+$/);
     expect(p.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);

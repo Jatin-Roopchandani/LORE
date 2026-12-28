@@ -71,7 +71,6 @@ PER_HOUR = 30
 MAX_BOOKS = 30
 MAX_BOOKS_NO_KEY = 10
 MAX_LIBRARY_BYTES = 500 * 1024 * 1024
-DAY = timedelta(hours=24)
 _MAX_HEADER_BYTES = 8 * 1024
 _MAX_FIELD_BYTES = 1024
 _MAX_PARTS = 2
@@ -433,18 +432,17 @@ def _quota_refusal(deps: UploadDeps, user: CurrentUser, cfg: LoreConfig) -> JSON
             return _error(429, "rate_limited", "too many uploads at once; try again in an hour")
         db.commit()
         added = db.scalar(sa.select(sa.func.count()).select_from(RateHit).where(
-            RateHit.key == ratelimit._key(RATE_ADDED, user.id), RateHit.at > now - DAY))
+            RateHit.key == ratelimit._key(RATE_ADDED, user.id), RateHit.at > now - ratelimit.DAY))
     if added >= s.per_day:
         return _error(429, "daily_limit", f"you can add {s.per_day} books a day")
     return shelf_refusal(deps, user, cfg)
 
 
 def _record_added(deps: UploadDeps, user: CurrentUser) -> None:
-    from lore.central.models import RateHit
     from lore.auth import ratelimit
 
     with deps.central()() as db:
-        db.add(RateHit(key=ratelimit._key(RATE_ADDED, user.id), at=deps.now()))
+        ratelimit.record(db, ratelimit._key(RATE_ADDED, user.id), deps.now())
         db.commit()
 
 

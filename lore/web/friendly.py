@@ -77,6 +77,7 @@ PASS = {
     "library_full": "Your library's storage is full.",
     "already_added": "This book is already in your library.",
     "already_invited": "This person was already invited.",
+    "signup_open": "Sign-up is open: sign in to start reading.",
     "bad_upload": "The upload couldn't be read.",
     "too_large": "That's too large.",
     "history_full": "Your history is full. Delete some chats first.",

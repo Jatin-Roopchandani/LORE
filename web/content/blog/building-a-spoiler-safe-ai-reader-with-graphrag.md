@@ -120,6 +120,6 @@ LORE also runs an **MCP server** with OAuth, so you can add your library to Clau
 ## Try it
 
 - Source: [github.com/Jatin-Roopchandani/LORE](https://github.com/Jatin-Roopchandani/LORE)
-- Hosted beta (invite-only): [request an invite](/#beta)
+- Hosted version (sign-up is open): [sign in](/signin)
 
 It's rough in places. Answers are only as good as the extraction, and long series take a while to process. I'd love feedback, especially examples where it gets something wrong.
