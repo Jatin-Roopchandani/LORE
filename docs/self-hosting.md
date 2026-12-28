@@ -171,7 +171,7 @@ well as Docker Desktop). A server on another machine is just its address:
 
 **What to expect from a local model.** Processing a novel sends many hundreds
 of requests: on a 28B model with one GPU, plan on hours for a long book (it
-runs in the background; the Library panel shows progress, and you can ask
+runs in the background; the Library shows progress, and you can ask
 questions about the chapters already done). Questions take tens of seconds.
 LORE asks for JSON and checks every reply; small models (under about 7B)
 often fail at that, so quality and success rates drop sharply below that
@@ -214,7 +214,8 @@ docker compose exec lore lore admin grant person@example.com
 Each person can point LORE at their KOSync server in **Settings → Reading →
 Reading progress sync**, and LORE follows their KOReader progress: before each
 question, every 10 minutes (`lore worker` does this, so keep it running), and on
-**Sync now**. LORE only reads progress; it never writes it back. See
+**Sync now**. For a linked book read in LORE,
+it also sends the reader's place back. See
 [the user guide](guide.md#syncing-reading-progress-from-koreader) for the
 setup, the servers that work (koreader-sync-server, Booklore, Komga, Kavita,
 Calibre-Web Automated) and how positions are mapped.
@@ -490,7 +491,8 @@ the nearest passages to your question and, last, one verdict line naming the
 most likely cause:
 - **No books to search.** The library holds no passages yet: add a book, or
   wait for processing.
-- **The embedding server failed.** Check `LORE_EMBED_BASE_URL`,
+- **The embedding server failed.** In the app this reads "LORE's search isn't
+  running", and a book being processed pauses and retries. Check `LORE_EMBED_BASE_URL`,
   `LORE_EMBED_MODEL` and that the server runs.
 - **Passages not embedded.** A book has chunks without matching vectors; press
   Continue on it in the Library.
@@ -533,14 +535,12 @@ Other usual causes:
   dimensions differ, or the best scores sit well under the floor for questions
   you know the books answer, add the books again with the embedding settings
   you now use.
-- **A reading position hides what the question is about.** Turn it off for the
-  world in the Library panel.
+- **A reading position hides what the question is about.** Change it
+  from the menu at the top of the app.
 
-**Which image has this?** `lore diagnose` and the empty-answer reasons are on
-the `:edge` image, which tracks `main`. The `:latest` image is the last
-release and may not have them yet; to try a fix before the next release, set
-`LORE_VERSION=edge` in `.env` and run `docker compose pull && docker compose
-up -d`.
+**Trying a fix before the next release.** `:latest` is the last release and
+`:edge` tracks `main`: set `LORE_VERSION=edge` in `.env` and run
+`docker compose pull && docker compose up -d`.
 
 **Test connection fails for a local model.**
 - "Couldn't reach a server": is `llama-server` running with `--host 0.0.0.0`?
@@ -554,7 +554,7 @@ up -d`.
   again. If every request takes minutes, use a smaller quantization, put more
   layers on the GPU (`-ngl`), or a smaller model for the short steps.
 
-**A book fails or pauses.** The Library panel says why. "Paused" with a key
+**A book fails or pauses.** The Library says why. "Paused" with a key
 problem means the AI provider refused the key or there is none: set the
 provider for everyone again (Admin), or add a key in Settings; paused books
 continue by themselves once a working key is saved.

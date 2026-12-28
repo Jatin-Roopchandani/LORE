@@ -1,8 +1,9 @@
+import { isSelfhost } from "./routing";
 import type { ApiError, Depth, EmptyReason, StepName } from "./types";
 
 // `settings`: a Settings tab that fixes it (a link to `#settings/<tab>` is shown under the message).
 export interface Msg { text: string; retry?: boolean; command?: string; settings?: "providers" | "usage" }
-export const OLLAMA_START = "CUDA_VISIBLE_DEVICES=-1 OLLAMA_VULKAN=0 ~/.local/ollama/bin/ollama serve";
+export const DIAGNOSE_COMMAND = 'docker compose exec lore lore diagnose "test"';
 
 export const STEP_LABEL: Record<StepName, string> = {
   split: "Splitting the question", seeds: "Finding starting entities", search: "Searching the graph",
@@ -692,11 +693,11 @@ export function errorMessage(error: ApiError, ctx: { showInternals: boolean; res
       return { text: `Today's ${i ? "Gemini requests are" : "question allowance is"} used up. `
         + `${i ? "They reset" : "It resets"} at midnight Pacific${until(ctx.resetsAt, ctx.now ?? new Date())}.`, settings: "usage" };
     case "upstream_unavailable":
-      // The backend has no separate Ollama code: an outage is upstream_unavailable naming Ollama.
-      if (/ollama/i.test(error.message))
-        return i ? { text: "LORE can't reach Ollama. Start it, then ask again.", command: OLLAMA_START, retry: true }
-          : { text: "LORE's search service isn't running. Start it, then ask again.", retry: true };
       return { text: `${i ? "Gemini" : "The answer service"} is busy right now. Try again in a minute.`, retry: true };
+    case "search_unavailable":
+      // The embedding model LORE searches with. On the reader's own computer the server's message says what to do.
+      if (isSelfhost()) return { text: "LORE's search isn't running. On the server, check that Ollama (or your embedding server) is up; this shows what's wrong:", command: DIAGNOSE_COMMAND, retry: true };
+      return { text: i && error.message ? error.message : "LORE's search isn't running right now. Try again in a few minutes.", retry: true };
     case "busy":
       return { text: "LORE is still answering the previous question." };
     case "interrupted":
@@ -1718,7 +1719,7 @@ export const SELFHOST = {
   onboardUser: "Or ask the person who runs this server to set a model for everyone.",
 };
 
-// Reading progress sync from KOReader (Settings → Reading, the Library and the progress list). Pull only.
+// Reading progress sync from KOReader (Settings → Reading, the Library and the progress list).
 // Settings → Reading progress sync: the step-by-step guide for someone who has never set up KOReader sync. Open until
 // sync is set up, then folded away. Menu names are KOReader's own.
 export const KOSYNC_GUIDE = {
@@ -1748,7 +1749,7 @@ export const KOSYNC_GUIDE = {
 export const KOSYNC = {
   title: "Reading progress sync",
   lead: "Read on KOReader? Connect it here and LORE follows where you are in each book by itself, so answers never"
-    + " spoil what\u2019s ahead. LORE only reads your progress; it never changes it.",
+    + " spoil what\u2019s ahead. Read here instead, and LORE sends your place back, so KOReader can pick it up.",
   servers: "Besides KOReader\u2019s free server, this works with your own koreader-sync-server, Booklore, Komga, Kavita"
     + " and Calibre-Web Automated.",
   advanced: "Other sync servers and options",
@@ -1807,7 +1808,7 @@ export const KOSYNC = {
     `Synced from KOReader${percent ? ` · ${percent}` : ""}${device ? ` · ${device}` : ""}`,
   libraryTag: { linked: "KOReader: linked", not_found: "KOReader: not found", unhashable: "KOReader: can't link" } as
     Partial<Record<"linked" | "not_found" | "unhashable" | "unchecked" | "error", string>>,
-  privacy: "LORE stores the server address, your user name, the password (or only its hash), and for each book its KOReader id and the last position it read.",
+  privacy: "LORE stores the server address, your user name, the password (or only its hash), and for each book its KOReader id and the last position it read or sent.",
 };
 
 // The app shell (Explore | Read, the chat panel) and Read mode.

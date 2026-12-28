@@ -4,6 +4,7 @@ exhaustion waits for the reset; a real failure still fails."""
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import httpx
 import pytest
 
 from lore.config import LoreConfig
@@ -16,6 +17,7 @@ from lore.inference.gemini import (
     GeminiTransportError,
 )
 from lore.inference.providers.base import ProviderQuotaError, ProviderTransportError
+from lore.inference.ollama import LocalServerError
 from lore.orchestrator import jobs, pipeline
 from lore.orchestrator.pipeline import QuotaStop, run_book
 
@@ -100,6 +102,17 @@ def test_unreachable_gemini_pauses_for_minutes_instead_of_failing(conn, config) 
     assert "extract: 2/4" in job.stopped_reason
     # Continue is "now" for a short pause.
     assert jobs.can_continue(job, NOW + timedelta(seconds=5)) == (True, "")
+
+
+def test_a_stopped_local_server_pauses_and_says_what_to_start(conn, config) -> None:
+    """It used to fail the book with "ConnectError: All connection attempts failed"."""
+    cause = LocalServerError("Ollama isn't answering", "Start it, then try again.",
+                             "http://ollama:11434", httpx.ConnectError("refused"))
+    job = run_book(conn, config, "b1", [Stage(_as_extraction_reports_it(cause))], now=NOW)
+    assert job.state == jobs.WAITING_QUOTA and job.auto_resumes
+    assert job.stopped_reason.startswith(
+        "Paused: Ollama isn't answering. Start it, then try again. LORE will retry in about 2 minutes")
+    assert "11434" not in job.stopped_reason  # a hosted reader sees this line
 
 
 @pytest.mark.parametrize("cause", [GeminiServerError("HTTP 500 from m: internal"),

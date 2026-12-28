@@ -13,17 +13,13 @@ test("budget hides the provider when internals are off", () => {
   expect(m.text).not.toMatch(/Gemini/);
 });
 
-test("overload offers a retry; Ollama gives the start command only with internals", () => {
-  const busy = errorMessage({ code: "upstream_unavailable", message: "" }, { showInternals: true });
-  expect(busy.retry).toBe(true);
-  const err = { code: "upstream_unavailable", message: "Ollama at http://localhost:11434 failed: connection refused" };
-  const o = errorMessage(err, { showInternals: true });
-  expect(o.command).toContain("CUDA_VISIBLE_DEVICES=-1");
-  expect(o.text).toBe("LORE can't reach Ollama. Start it, then ask again.");
-  const hidden = errorMessage(err, { showInternals: false });
-  expect(hidden.command).toBeUndefined();
-  expect(hidden.text).not.toMatch(/Ollama/);
-  expect(hidden.retry).toBe(true);
+test("a stopped embedding model: the server's own advice locally, how to check on a self-hosted server, no detail otherwise", () => {
+  const err = { code: "search_unavailable", message: "Ollama isn't answering at http://localhost:11434. Start it, then try again." };
+  expect(errorMessage(err, { showInternals: true })).toMatchObject({ text: err.message, retry: true });
+  expect(errorMessage(err, { showInternals: false }).text).not.toMatch(/Ollama|localhost/);
+  document.head.innerHTML = '<meta name="lore-selfhost" content="1">';
+  expect(errorMessage(err, { showInternals: false }).command).toContain("lore diagnose");
+  document.head.innerHTML = "";
 });
 
 test("a plain upstream_unavailable gets the busy text and no command", () => {

@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from lore.config import OllamaConfig
 from lore.extract.schemas import MAX_OUTPUT_TOKENS
 from lore.inference.base import ProviderOutputError
-from lore.inference.ollama import _TRUNCATION_HINT_CHARS, OllamaProvider
+from lore.inference.ollama import _TRUNCATION_HINT_CHARS, LocalServerError, OllamaProvider
 
 
 class Answer(BaseModel):
@@ -163,6 +163,7 @@ async def test_live_roundtrip() -> None:
 async def test_the_request_timeout_defaults_to_120s_and_is_configurable() -> None:
     default = OllamaProvider(OllamaConfig())
     assert default._client.timeout.read == 120.0
+    assert default._client.timeout.connect == 5.0  # a server that is off is noticed soon
     patient = OllamaProvider(OllamaConfig(), timeout=600.0)
     assert patient._client.timeout.read == 600.0
     await default.aclose()
@@ -272,3 +273,35 @@ async def test_embed_normalizes_ollama_vectors_and_keeps_a_zero_vector() -> None
     assert unit == [0.0, 1.0] + [0.0] * 766
     assert zero == [0.0] * 768      # cannot be scaled; matches nothing instead of raising
     await provider.aclose()
+
+
+@pytest.mark.parametrize("reply, says", [
+    (httpx.ConnectError("refused"), "Ollama isn't answering at http://localhost:11434. Start it"),
+    (httpx.ReadTimeout("slow"), "Ollama took too long to answer at"),
+    (404, "Ollama doesn't have the model nomic-embed-text at http://localhost:11434."
+          " Get it with `ollama pull nomic-embed-text`."),
+    (500, "Ollama answered with an error (HTTP 500)"),
+])
+async def test_a_failed_embedding_says_what_is_wrong_and_what_to_do(reply, says) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if isinstance(reply, Exception):
+            raise reply
+        return httpx.Response(reply)
+
+    with pytest.raises(LocalServerError) as failed:
+        await _provider_with(handler).embed(["q"], "nomic-embed-text")
+    assert says in str(failed.value)
+
+
+async def test_a_failed_embedding_server_is_not_called_ollama_and_its_password_is_not_shown() -> None:
+    provider = OllamaProvider(OllamaConfig(embed_base_url="http://me:secret@gpu:8080/v1"))
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused")
+
+    provider._embed_client = httpx.AsyncClient(
+        base_url="http://me:secret@gpu:8080/v1", transport=httpx.MockTransport(handler))
+    with pytest.raises(LocalServerError) as failed:
+        await provider.embed(["q"], "m")
+    assert str(failed.value).startswith("the embedding server isn't answering at http://gpu:8080/v1.")
+    assert "secret" not in str(failed.value)

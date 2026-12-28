@@ -1,6 +1,6 @@
 // A paragraph split into sentences, for a click on one to pick it. Light on purpose: a full stop followed by space and a
 // capital (or an opening quote) ends a sentence, unless it ends a common abbreviation ("Mr.", "St.", "etc.").
-const ABBREV = /(?:^|\s)(?:Mr|Mrs|Ms|Dr|Prof|St|Sr|Jr|Mt|Capt|Col|Gen|Lt|Sgt|No|vs|etc|i\.e|e\.g)\.$/i;
+const ABBREV = /(?:^|[\s"\u201c\u2018'(\[])(?:Mr|Mrs|Ms|Dr|Prof|St|Sr|Jr|Mt|Capt|Col|Gen|Lt|Sgt|No|vs|etc|i\.e|e\.g)\.$/i;
 const END = /([.!?\u2026]+["\u201d\u2019')\]]*)(\s+)(?=["\u201c\u2018'(]?[A-Z0-9\u00c0-\u00de])/g;
 
 export function splitSentences(text: string): string[] {
