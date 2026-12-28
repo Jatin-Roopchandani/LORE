@@ -79,11 +79,12 @@ failure-prone body of work sits under the one real transaction available:
 """
 from __future__ import annotations
 
+import itertools
 import logging
+import re
 import sqlite3
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
-from itertools import islice
 
 from lore import worlds
 from lore.config import LoreConfig
@@ -593,7 +594,7 @@ async def _reconcile_ids(
     """
     chains = {
         candidate.id: list(
-            islice(entity_id_chain(candidate.base, candidate.kind), _MAX_HOMONYMS)
+            itertools.islice(entity_id_chain(candidate.base, candidate.kind), _MAX_HOMONYMS)
         )
         for candidate in candidates
     }
@@ -803,10 +804,31 @@ async def _reconcile_ids(
     return id_for, persisted
 
 
+# Rows per statement. Kuzu keeps about 40 KB for every statement until the
+# transaction ends, whatever it writes: one per row, a book of 60,000 rows took over
+# 2 GB (and 25 times as long).
+WRITE_BATCH = 500
+_PARAM = re.compile(r"\$(\w+)")
+
+
+def _batched(statements: Iterable[Statement]) -> Iterator[Statement]:
+    """`statements` with each run of the same text as statements over up to
+    WRITE_BATCH rows: "MERGE (c:Chunk {id: $id})" for many becomes "UNWIND $rows AS
+    row MERGE (c:Chunk {id: row.id})". The order of the writes is kept."""
+    for cypher, run in itertools.groupby(statements, key=lambda s: s[0]):
+        rows = [params for _, params in run]
+        over_rows = "UNWIND $rows AS row " + _PARAM.sub(r"row.\1", cypher)
+        for start in range(0, len(rows), WRITE_BATCH):
+            batch = rows[start:start + WRITE_BATCH]
+            yield (cypher, batch[0]) if len(batch) == 1 else (over_rows, {"rows": batch})
+
+
 def _run_in_transaction(kuzu: KuzuStore, statements: list[Statement]) -> None:
+    """Run `statements` in order, all or none. Neighbours with the same text go to
+    Kuzu as one statement over their rows (`_batched`)."""
     kuzu.execute("BEGIN TRANSACTION")
     try:
-        for cypher, params in statements:
+        for cypher, params in _batched(statements):
             kuzu.execute(cypher, params)
         kuzu.execute("COMMIT")
     except BaseException:
@@ -1276,29 +1298,24 @@ async def load_book(
         ("MERGE (b:Book {id: $id}) SET b.title = $title, b.author = $author",
          {"id": book_id, "title": title, "author": author})
     )
-    for chapter_seq in sorted({chunk.chapter_seq for chunk in chunks}):
-        chapter_id = f"{book_id}:{chapter_seq}"
-        statements.append((
-            "MERGE (c:Chapter {id: $id}) SET c.book_id = $book, c.seq = $seq,"
-            " c.title = $title",
-            {"id": chapter_id, "book": book_id, "seq": chapter_seq,
-             "title": f"Chapter {chapter_seq}"},
-        ))
-        statements.append((
-            "MATCH (b:Book {id: $book}), (c:Chapter {id: $chapter})"
-            " MERGE (b)-[:HAS_CHAPTER]->(c)",
-            {"book": book_id, "chapter": chapter_id},
-        ))
-    for chunk in chunks:
-        statements.append((
-            "MERGE (c:Chunk {id: $id}) SET c.book_id = $book, c.chapter_seq = $seq",
-            {"id": chunk.id, "book": book_id, "seq": chunk.chapter_seq},
-        ))
-        statements.append((
-            "MATCH (ch:Chapter {id: $chapter}), (c:Chunk {id: $chunk})"
-            " MERGE (ch)-[:HAS_CHUNK]->(c)",
-            {"chapter": f"{book_id}:{chunk.chapter_seq}", "chunk": chunk.id},
-        ))
+    # Each kind of row together, so the write goes in batches (`_batched`).
+    chapters = [(f"{book_id}:{seq}", seq) for seq in sorted({c.chapter_seq for c in chunks})]
+    statements.extend((
+        "MERGE (c:Chapter {id: $id}) SET c.book_id = $book, c.seq = $seq, c.title = $title",
+        {"id": chapter_id, "book": book_id, "seq": seq, "title": f"Chapter {seq}"},
+    ) for chapter_id, seq in chapters)
+    statements.extend((
+        "MATCH (b:Book {id: $book}), (c:Chapter {id: $chapter}) MERGE (b)-[:HAS_CHAPTER]->(c)",
+        {"book": book_id, "chapter": chapter_id},
+    ) for chapter_id, _seq in chapters)
+    statements.extend((
+        "MERGE (c:Chunk {id: $id}) SET c.book_id = $book, c.chapter_seq = $seq",
+        {"id": chunk.id, "book": book_id, "seq": chunk.chapter_seq},
+    ) for chunk in chunks)
+    statements.extend((
+        "MATCH (ch:Chapter {id: $chapter}), (c:Chunk {id: $chunk}) MERGE (ch)-[:HAS_CHUNK]->(c)",
+        {"chapter": f"{book_id}:{chunk.chapter_seq}", "chunk": chunk.id},
+    ) for chunk in chunks)
     for params in node_writes.values():
         statements.append((
             "MERGE (e:Entity {id: $id}) SET e.name = $name, e.kind = $kind,"
@@ -1307,6 +1324,9 @@ async def load_book(
         ))
     statements.extend(alias_statements)
     statements.extend(rel_statements)
+    # CREATE, not MERGE: this book's were all deleted above, each pair comes once, and
+    # a MERGE in the same transaction can still see a deleted edge and write nothing
+    # (a reload lost about one mention in fifty).
     # MENTIONS only for chunks the registry actually knows: a triplet row
     # naming a chunk_id with no Chunk node would MATCH nothing, writing no
     # edge while still inflating the report.
@@ -1316,7 +1336,7 @@ async def load_book(
         for entity_id_value in sorted(chunk_entities[chunk_id]):
             statements.append((
                 "MATCH (c:Chunk {id: $chunk}), (e:Entity {id: $entity})"
-                " MERGE (c)-[:MENTIONS]->(e)",
+                " CREATE (c)-[:MENTIONS]->(e)",
                 {"chunk": chunk_id, "entity": entity_id_value},
             ))
             report.mentions += 1
