@@ -23,6 +23,12 @@ _BLOCK_TAGS = {
 _HEADING_TAGS = {"h1", "h2", "h3"}
 
 
+def _is_text(part: str) -> bool:
+    """A piece of the document's own text, not a separator the extractor added
+    (newlines, or the scene marker of an <hr>)."""
+    return part.strip("\n") not in ("", "***")
+
+
 class _TextExtractor(HTMLParser):
     """Splits a document's text into sections at every heading tag.
 
@@ -77,6 +83,10 @@ class _TextExtractor(HTMLParser):
             self._sections[-1]["parts"].append("\n")
         elif tag in _BLOCK_TAGS:
             parts = self._sections[-1]["parts"]
+            if parts and _is_text(parts[-1]):
+                # Text directly before a block ("<div>One.<p>Two.</p></div>",
+                # a list item holding a list) is a paragraph of its own.
+                parts.append("\n" if parts[-1].endswith("\n") else "\n\n")
             self._block_stack.append((parts, len(parts)))
         if tag in _HEADING_TAGS and self._split_on_headings:
             # (the heading tag's own just-pushed block entry is re-anchored

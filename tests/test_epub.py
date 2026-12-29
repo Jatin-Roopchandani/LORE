@@ -290,6 +290,18 @@ def test_block_wrapped_heading_does_not_scene_split(tmp_path: Path) -> None:
     assert "\n\n\n" not in ch2.text
 
 
+@pytest.mark.parametrize(("body", "text"), [
+    ("<div>He left.<p>She stayed.</p></div>", "He left.\n\nShe stayed."),
+    ("<ul><li>Fruit<ul><li>Apple</li></ul></li></ul>", "Fruit\n\nApple"),
+    ("<div>One.<hr/><p>Two.</p></div>", "One.\n***\nTwo."),
+])
+def test_text_directly_before_a_block_is_its_own_paragraph(
+    tmp_path: Path, body: str, text: str,
+) -> None:
+    path = make_epub(tmp_path / "b.epub", title="T", author="A", chapters=[("One", body)])
+    assert parse_epub(path).chapters[0].text == text
+
+
 def test_parse_epub_follows_spine_order_not_manifest_order(tmp_path: Path) -> None:
     # Reading order is defined by the spine, not by manifest (add_item)
     # order — real-world EPUBs can list items in the manifest in a
