@@ -266,6 +266,23 @@ def test_trailing_br_does_not_scene_split(tmp_path: Path) -> None:
     assert {c.scene_seq for c in chunks} == {0}
 
 
+@pytest.mark.parametrize(("heading", "title"), [
+    # a drop cap, and small capitals: one word, styled in part
+    ('<span class="dropcap">T</span>HE BOY', "THE BOY"),
+    ("C<small>HAPTER</small> O<small>NE</small>", "CHAPTER ONE"),
+    # separate words, though no whitespace stands between them
+    ("<span>Chapter One</span><span>The Boy</span>", "Chapter One The Boy"),
+    ("Chapter One<br/>The Boy", "Chapter One The Boy"),
+    ("The Boy<sup>1</sup>", "The Boy 1"),
+])
+def test_heading_styled_inside_a_word_keeps_the_word_whole(
+    tmp_path: Path, heading: str, title: str,
+) -> None:
+    path = make_epub(tmp_path / "b.epub", title="T", author="A",
+                     chapters=[("One", f"<p>Before.</p><h2>{heading}</h2><p>After.</p>")])
+    assert parse_epub(path).chapters[-1].title.split() == title.split()
+
+
 def test_block_wrapped_heading_does_not_scene_split(tmp_path: Path) -> None:
     # A heading nested inside a still-open block (div>...<h2>...</h2>...)
     # swaps the active section mid-block. When that outer block finally

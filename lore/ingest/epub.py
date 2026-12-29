@@ -44,6 +44,10 @@ class _TextExtractor(HTMLParser):
         self._skip_depth = 0
         self._in_heading = False
         self._heading_parts: list[str] = []
+        # Whether a tag since the last heading text ended an element, and
+        # whether the tags since then put a visible break in the heading.
+        self._heading_closed = False
+        self._heading_break = False
         # Per-open-block bookkeeping: (parts_list, position_at_open), pushed
         # on a block tag's start tag and popped on its end tag. At close
         # time, parts_list[position_at_open:] is exactly the segment this
@@ -69,6 +73,9 @@ class _TextExtractor(HTMLParser):
             if hit:
                 self._anchors.difference_update(names)
                 self._start_section(hit[0])
+        if self._in_heading:
+            self._heading_break |= (self._heading_closed or tag == "img"
+                                    or tag in _BLOCK_TAGS)
         if tag in ("script", "style"):
             self._skip_depth += 1
         elif tag == "hr":
@@ -86,6 +93,9 @@ class _TextExtractor(HTMLParser):
             self._heading_parts = []
 
     def handle_endtag(self, tag: str) -> None:
+        if self._in_heading:
+            self._heading_closed = True
+            self._heading_break |= tag in _BLOCK_TAGS
         if tag in ("script", "style"):
             if self._skip_depth:
                 self._skip_depth -= 1
@@ -117,11 +127,25 @@ class _TextExtractor(HTMLParser):
             heading = " ".join(self._heading_parts).strip()
             self._sections[-1]["heading"] = heading or None
 
+    def _add_heading_text(self, data: str) -> None:
+        """Keep one text node of a heading; the nodes are joined with spaces.
+
+        A word can be styled in part (a drop cap, small capitals:
+        "<span>T</span>HE", "C<small>HAPTER</small>"), so a node that carries
+        on in the middle of a word belongs to the node before it. Two elements
+        side by side, or anything that breaks the line, are separate words."""
+        parts = self._heading_parts
+        if parts and not self._heading_break and parts[-1][-1].isalpha() and data[0].isalpha():
+            parts[-1] += data
+        else:
+            parts.append(data)
+        self._heading_closed = self._heading_break = False
+
     def handle_data(self, data: str) -> None:
         if self._skip_depth:
             return
         if self._in_heading:
-            self._heading_parts.append(data)
+            self._add_heading_text(data)
         elif data.strip():
             # Whitespace-only text nodes are formatting/indentation between
             # sibling tags (ebooklib pretty-prints its XHTML output, and
