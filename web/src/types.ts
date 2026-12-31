@@ -321,6 +321,10 @@ export type ClassicFetchState = { id: number; state: "fetching"; received: numbe
   | { id: number; state: "ready" | "idle" } | { id: number; state: "failed"; error: ApiError };
 // An upload refusal; `book_id` comes with already_added (the book that is already in the library).
 export interface UploadError { error: ApiError; book_id?: string }
+// BookOrbit OPDS (GET /api/opds, /api/opds/list).
+export interface OpdsStatus { enabled: boolean }
+export interface OpdsEntry { id: string; title: string; authors: string[]; kind: "book" | "nav"; href: string; download: string | null }
+export interface OpdsList { title: string; entries: OpdsEntry[]; next: string | null }
 
 // One admin action (release step 6): who did what to whom.
 export interface AdminEvent { id: number; at: string; admin_id: string | null; admin: string | null; action: string; target_user_id: string | null; detail: Record<string, unknown> | null }

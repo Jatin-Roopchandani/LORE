@@ -512,6 +512,32 @@ export const CLASSICS = {
   note: "LORE kitabı Project Gutenberg'de yayımlandığı hâliyle saklar.",
 };
 
+// The Add book dialog's BookOrbit tab: books from the configured OPDS catalogue (lore.opds).
+export const OPDS = {
+  tab: "BookOrbit",
+  intro: "BookOrbit kitaplığındaki EPUB kitaplar.",
+  unconfigured: "BookOrbit bu sunucuda ayarlı değil.",
+  searchLabel: "BookOrbit kitaplığında ara",
+  searchPlaceholder: "Başlık, yazar veya seri",
+  search: "Ara", searching: "Aranıyor\u2026",
+  loading: "Katalog yükleniyor\u2026",
+  empty: "Bu katalogda gösterilecek kitap yok.",
+  noResults: "Eşleşen kitap bulunamadı. Daha az kelimeyle dene.",
+  failed: "BookOrbit kataloğuna ulaşılamadı. Tekrar dene.",
+  unauthorized: "BookOrbit girişi reddedildi. Sunucu ayarlarını kontrol et.",
+  open: "Aç",
+  add: "Ekle", adding: "Ekleniyor\u2026",
+  addLabel: (title: string) => `“${title}” kitabını kütüphanene ekle`,
+  openLabel: (title: string) => `“${title}” bölümünü aç`,
+  byline: (authors: string[]) => authors.join(", "),
+  unknownAuthor: "Bilinmeyen yazar",
+  back: "Kataloğa dön",
+  results: (n: number) => `${n} kayıt`,
+  worldLabel: "Eklenen kitabın dünyası",
+  worldPerBook: "Kitabın adıyla yeni bir dünya",
+  note: "LORE kitabı BookOrbit'teki özgün EPUB dosyası olarak saklar.",
+};
+
 const UPLOAD_ERRORS: Record<string, string> = {
   too_large: "Dosya 50 MB'dan büyük.",
   not_a_book: "Bu dosya okunabilir bir EPUB veya PDF değil. Metin içermeyen taranmış PDF'ler okunamaz.",
@@ -539,6 +565,10 @@ const UPLOAD_ERRORS: Record<string, string> = {
   not_on_mirror: "Bu kitabın EPUB sürümü bulunamadı.",
   mirror_unavailable: "Project Gutenberg sunucusu yanıt vermedi. Biraz sonra dene.",
   catalogue_preparing: "Katalog hâlâ hazırlanıyor. 1–2 dakika sonra dene.",
+  opds_unavailable: "BookOrbit yanıt vermedi. Biraz sonra dene.",
+  opds_unauthorized: "BookOrbit girişi reddedildi. Sunucu ayarlarını kontrol et.",
+  opds_forbidden: "Bu BookOrbit adresi kullanılamaz.",
+  opds_bad_feed: "BookOrbit kataloğu okunamadı.",
 };
 
 export function uploadError(error: ApiError): string {

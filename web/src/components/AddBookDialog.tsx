@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import type { AddBookTab } from "../addBook";
 import { api, isError } from "../api";
-import { CLASSICS, ESTIMATE, UI, UPLOAD, WORLDS, uploadError } from "../messages";
+import { CLASSICS, ESTIMATE, OPDS, UI, UPLOAD, WORLDS, uploadError } from "../messages";
 import { shellQuote } from "../shell";
-import type { ClassicsStatus, UploadError, UploadResult, World } from "../types";
+import type { ClassicsStatus, OpdsStatus, UploadError, UploadResult, World } from "../types";
 import { MAX_UPLOAD_BYTES, uploadBook, type UploadProgress } from "../upload";
 import { suggestWorld } from "../worlds";
 import { bigBookNote } from "../freeTier";
 import { Snip } from "./Snip";
 import { FreeClassics } from "./FreeClassics";
+import { BookOrbit } from "./BookOrbit";
 import { Overlay } from "./Overlay";
 
 type Tab = AddBookTab;
-const TABS: Tab[] = ["file", "classics"];
 
 const NEW_WORLD = "new";
 const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -42,6 +42,7 @@ export function AddBookDialog({ open, tab: startTab = "file", onClose, worlds = 
   const [tab, setTab] = useState<Tab>(startTab);
   useEffect(() => { if (open) setTab(startTab); }, [open, startTab]);
   const [classics, setClassics] = useState<ClassicsStatus | null>(null);
+  const [opds, setOpds] = useState<OpdsStatus | null>(null);
   useEffect(() => {
     if (!open) return;
     let live = true;
@@ -49,6 +50,8 @@ export function AddBookDialog({ open, tab: startTab = "file", onClose, worlds = 
     // A failed read only leaves the tab out: the dialog never depends on it.
     void Promise.resolve().then(() => api.classics())
       .then((r) => { if (live && !isError(r) && r.enabled) setClassics(r); }).catch(() => {});
+    void Promise.resolve().then(() => api.opds())
+      .then((r) => { if (live && !isError(r) && r.enabled) setOpds(r); }).catch(() => {});
     return () => { live = false; };
   }, [open]);
   useEffect(() => {
@@ -123,12 +126,14 @@ export function AddBookDialog({ open, tab: startTab = "file", onClose, worlds = 
     const quiet = !p || ((p.state === "processing" || p.state === "queued") && !p.big_book);
     if (quiet && onRead) read(r); else setDone(r);
   };
+  const tabs: Tab[] = ["file", ...(classics ? ["classics" as Tab] : []), ...(opds ? ["opds" as Tab] : [])];
+  const tabLabel = (t: Tab) => t === "file" ? CLASSICS.tabFile : t === "classics" ? CLASSICS.tabClassics : OPDS.tab;
   const moveTab = (e: React.KeyboardEvent, i: number) => {
-    const next = e.key === "ArrowRight" ? (i + 1) % TABS.length : e.key === "ArrowLeft" ? (i + TABS.length - 1) % TABS.length : -1;
+    const next = e.key === "ArrowRight" ? (i + 1) % tabs.length : e.key === "ArrowLeft" ? (i + tabs.length - 1) % tabs.length : -1;
     if (next < 0) return;
     e.preventDefault();
-    setTab(TABS[next]);
-    document.getElementById(`add-tab-${TABS[next]}`)?.focus();
+    setTab(tabs[next]);
+    document.getElementById(`add-tab-${tabs[next]}`)?.focus();
   };
   return (
     <Overlay onDismiss={() => { if (!sending) onClose(); }}>
@@ -156,12 +161,12 @@ export function AddBookDialog({ open, tab: startTab = "file", onClose, worlds = 
             </div>
           </div>
         ) : (<>
-          {classics && (
+          {tabs.length > 1 && (
             <div className="tabs add-tabs" role="tablist" aria-label={CLASSICS.tabsLabel}>
-              {TABS.map((t, i) => (
+              {tabs.map((t, i) => (
                 <button key={t} id={`add-tab-${t}`} role="tab" type="button" aria-selected={tab === t} aria-controls="add-panel"
                   tabIndex={tab === t ? 0 : -1} disabled={sending} onClick={() => setTab(t)} onKeyDown={(e) => moveTab(e, i)}>
-                  {t === "file" ? CLASSICS.tabFile : CLASSICS.tabClassics}</button>
+                  {tabLabel(t)}</button>
               ))}
             </div>
           )}
@@ -172,8 +177,15 @@ export function AddBookDialog({ open, tab: startTab = "file", onClose, worlds = 
                 <button className="tbtn" type="button" onClick={onClose}>{UPLOAD.close}</button>
               </div>
             </div>
+          ) : opds && tab === "opds" ? (
+            <div id="add-panel" role="tabpanel" aria-labelledby="add-tab-opds">
+              <BookOrbit worlds={worlds} onAdded={added} onOpenBook={openBook} />
+              <div className="row-end">
+                <button className="tbtn" type="button" onClick={onClose}>{UPLOAD.close}</button>
+              </div>
+            </div>
           ) : (
-          <div id="add-panel" role={classics ? "tabpanel" : undefined} aria-labelledby={classics ? "add-tab-file" : undefined}>
+          <div id="add-panel" role={tabs.length > 1 ? "tabpanel" : undefined} aria-labelledby={tabs.length > 1 ? "add-tab-file" : undefined}>
           <button ref={zone} type="button" className={`drop${over ? " over" : ""}`} disabled={sending} onClick={() => input.current?.click()}
             onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
             onDrop={(e) => { e.preventDefault(); setOver(false); if (!sending) pick(e.dataTransfer.files[0]); }}>

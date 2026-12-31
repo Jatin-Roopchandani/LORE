@@ -1,4 +1,4 @@
-import type { ClassicFetchState, ClassicFetching, ClassicsResults, ClassicsStatus, UploadError, UploadResult, NewPerson, PasswordLink, ServerProvider, ServerProviderId, SignedIn, AdminEvent, LocalModelList, LocalModelState, LocalModelTest, SampleAdded, AdminReport, AdminUser, ApiError, TraceRecord, AskEvent, AuthProviders, KeySaved, KeyStatus, Me, ProcessEstimate, Prefs, ProviderId, ProvidersState, UsageSummary, NewInvite, UsageToday, WaitlistEntry, Depth, Book, EdgeDetail, EntityCardData, KosyncBody, KosyncState,
+import type { ClassicFetchState, ClassicFetching, ClassicsResults, ClassicsStatus, OpdsList, OpdsStatus, UploadError, UploadResult, NewPerson, PasswordLink, ServerProvider, ServerProviderId, SignedIn, AdminEvent, LocalModelList, LocalModelState, LocalModelTest, SampleAdded, AdminReport, AdminUser, ApiError, TraceRecord, AskEvent, AuthProviders, KeySaved, KeyStatus, Me, ProcessEstimate, Prefs, ProviderId, ProvidersState, UsageSummary, NewInvite, UsageToday, WaitlistEntry, Depth, Book, EdgeDetail, EntityCardData, KosyncBody, KosyncState,
   AskContext, BookChapters, SyncedPlace, BookDeleted, ChapterText, EntityIntro, EntityKind, EntityProfile, LibraryStatus, McpInfo, McpCheck, McpConnection, McpHosted, McpToken, McpTokenMade, ConsentInfo, DeviceSession, MoveResult, PassageText, PathResult, Quota, ReadingPositionBody, ReadingPositionData, Relations,
   SearchHit, SubgraphData, Timeline, World, WorldRef } from "./types";
 
@@ -221,6 +221,12 @@ export const api = {
   addClassic: (id: number, world: string) =>
     sendJson<UploadResult>("POST", "/api/classics/add", { id, ...(world ? { world } : {}) }) as Promise<UploadResult | UploadError | ClassicFetching>,
   classicFetch: (id: number) => getJson<ClassicFetchState>(`/api/classics/fetch/${id}`),
+  // BookOrbit OPDS: whether it is configured, a catalogue page or search, and adding one EPUB.
+  opds: () => getJson<OpdsStatus>("/api/opds"),
+  listOpds: (q = "", href = "") =>
+    getJson<OpdsList>(`/api/opds/list?q=${encodeURIComponent(q)}${href ? `&href=${encodeURIComponent(href)}` : ""}`),
+  addOpds: (href: string, world: string) =>
+    sendJson<UploadResult>("POST", "/api/opds/add", { href, ...(world ? { world } : {}) }) as Promise<UploadResult | UploadError>,
   // An empty library only: copies the server's ready-made sample book in (201), or 409 once it has a book.
   addSample: () => sendJson<SampleAdded>("POST", "/api/library/sample"),
   createWorld: (name: string) => sendJson<WorldRef>("POST", "/api/worlds", { name }),

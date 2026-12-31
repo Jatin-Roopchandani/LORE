@@ -2,7 +2,7 @@
 // opens on this event, at the tab asked for.
 import { useEffect } from "react";
 
-export type AddBookTab = "file" | "classics";
+export type AddBookTab = "file" | "classics" | "opds";
 const EVENT = "lore-add-book";
 
 export const openAddBook = (tab?: AddBookTab) => window.dispatchEvent(new CustomEvent(EVENT, { detail: { tab } }));

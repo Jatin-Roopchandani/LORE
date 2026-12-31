@@ -43,6 +43,7 @@ def test_the_policy_itself():
     assert parts["style-src"] == "'self'"
     assert parts["img-src"] == "'self' data:"
     assert parts["frame-ancestors"] == "'none'"
+    assert parts["manifest-src"] == "'self'"
     assert "unsafe" not in CSP
 
 

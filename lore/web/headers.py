@@ -14,7 +14,9 @@ The Content-Security-Policy fits the built app (web/, Vite):
 - images and fonts from this origin and `data:` (Vite inlines a few small
   font files as data URIs);
 - fetches only to this origin; no plugins, no <base>, forms post only here,
-  and no page may frame LORE.
+  and no page may frame LORE;
+- the web app manifest is same-origin (`manifest-src 'self'`), so the
+  installable PWA can load /manifest.webmanifest.
 """
 from __future__ import annotations
 
@@ -29,6 +31,7 @@ CSP = "; ".join((
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
+    "manifest-src 'self'",
 ))
 HSTS = "max-age=31536000; includeSubDomains"
 

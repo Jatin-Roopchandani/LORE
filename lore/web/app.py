@@ -12,6 +12,7 @@ import contextlib
 import dataclasses
 import json
 import logging
+import mimetypes
 import shlex
 import shutil
 import socket
@@ -72,7 +73,9 @@ from lore.web.headers import SecurityHeaders
 from lore.web.throttle import RateSettings, Throttle
 from lore.web.limits import BodyLimit
 from lore.gutenberg.net import ClassicsSettings
+from lore.opds.settings import OpdsSettings
 from lore.web.classics import ClassicsService, build_classics_router, gutenberg_ref
+from lore.web.opds import OpdsService, build_opds_router
 from lore.web.upload import (
     UploadDeps, UploadGate, UploadSettings, build_upload_router, shelf_refusal,
 )
@@ -92,6 +95,9 @@ if TYPE_CHECKING:
     from lore.web.stars import StarCount
 
 STATIC = Path(__file__).parent / "static"
+# Starlette's StaticFiles guesses from mimetypes; .webmanifest is otherwise
+# application/octet-stream, which browsers refuse as a PWA manifest.
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 
 class _Static(StaticFiles):
@@ -102,6 +108,8 @@ class _Static(StaticFiles):
         response = await super().get_response(path, scope)
         if path.endswith(".html") or path in ("", "."):
             response.headers["Cache-Control"] = "no-cache"
+        if path.endswith(".webmanifest"):
+            response.headers["Content-Type"] = "application/manifest+json"
         return response
 MCP_PORT = 8765
 MAX_QUESTION_CHARS = 2000
@@ -414,6 +422,9 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
                auto_resume: bool = False,
                classics_settings: "ClassicsSettings | None" = None,
                classics_transport=None,
+               opds_settings: "OpdsSettings | None" = None,
+               opds_transport=None,
+               opds_resolve=None,
                kosync_transport=None,
                kosync_resolver=None,
                kosync_every: float | None = None,
@@ -456,6 +467,9 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
     classics (lore.web.classics) go through the same gate and quotas;
     `classics_settings` (default: lore.toml's [lore.classics] and the
     environment) and `classics_transport` (an httpx transport) are seams.
+    BookOrbit OPDS (lore.web.opds) uses the same gate; `opds_settings`
+    (default: LORE_OPDS_* from the environment), `opds_transport` and
+    `opds_resolve` are seams.
 
     Multi mode limits questions, entity intros, reports and parses per user
     and overall (lore.web.throttle), with `rate_settings` (default: from the
@@ -1535,6 +1549,8 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
     api.include_router(build_classics_router(upload_deps, add_gate, ClassicsService(
         classics_settings or ClassicsSettings.from_config(base), base.data_dir,
         classics_transport)))
+    api.include_router(build_opds_router(upload_deps, add_gate, OpdsService(
+        opds_settings or OpdsSettings.from_env(), opds_transport, opds_resolve)))
 
     @api.get("/api/worlds")
     def worlds(config: LoreConfig = Depends(user_config)):
