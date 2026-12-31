@@ -180,7 +180,7 @@ def test_the_processing_reserve_stops_before_any_request(tmp_path) -> None:
     job = run_book(conn, config, BOOK, [ExtractStage(gemini_tier_factory=server.factory())])
     assert job.state == "waiting_quota"
     assert server.answered == []
-    assert "reserve" in job.stopped_reason
+    assert "rezerv" in job.stopped_reason
 
 
 def test_an_unreachable_gemini_pauses_the_book_and_it_resumes_where_it_was(tmp_path) -> None:
@@ -210,7 +210,7 @@ def test_an_unreachable_gemini_pauses_the_book_and_it_resumes_where_it_was(tmp_p
     flaky = Flaky(limit=3)
     job = run_book(conn, config, BOOK, [ExtractStage(gemini_tier_factory=patient(flaky))])
     assert job.state == jobs.WAITING_QUOTA and job.short_pause
-    assert "couldn't reach Gemini" in job.stopped_reason
+    assert "Gemini sunucusuna ulaşamıyor" in job.stopped_reason
     assert "extract: 3/5" in job.stopped_reason
 
     resumed = Server()

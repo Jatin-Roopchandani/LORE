@@ -11,14 +11,14 @@ export function HowPanel({ state, showInternals }: { state: AskState; showIntern
   const parts = state.subQuestions.length ? state.subQuestions : r.sub_questions;
   return (
     <details className="how">
-      <summary>How this was answered</summary>
+      <summary>Bu cevap nasıl bulundu?</summary>
       <dl>
-        <dt>Parts</dt><dd>{parts.map((s, i) => <div key={i}>{s}</div>)}</dd>
-        <dt>Graph search</dt><dd><code>{r.template ?? "none"}</code>{` · ${relationships} relationships`}</dd>
-        <dt>Starting entities</dt><dd>{seeds.join(", ") || "none"}</dd>
-        <dt>Passages read</dt><dd>{`${r.passages.length} (${r.claims.length} claims cite ${cited.size})`}</dd>
+        <dt>Parçalar</dt><dd>{parts.map((s, i) => <div key={i}>{s}</div>)}</dd>
+        <dt>Grafik araması</dt><dd><code>{r.template ?? "yok"}</code>{` · ${relationships} ilişki`}</dd>
+        <dt>Başlangıç varlıkları</dt><dd>{seeds.join(", ") || "yok"}</dd>
+        <dt>Okunan pasajlar</dt><dd>{`${r.passages.length} (${r.claims.length} iddia, ${cited.size} pasajı alıntılıyor)`}</dd>
         {(r.requests ?? 0) > 0 && <><dt>{DEEP.requests}</dt><dd>{DEEP.requestCount(r.requests!)}</dd></>}
-        {showInternals && <><dt>Models</dt><dd><code>{r.selection_model ?? "none"}</code> chose the search; <code>{r.model ?? "none"}</code> wrote the answer</dd></>}
+        {showInternals && <><dt>Modeller</dt><dd><code>{r.selection_model ?? "yok"}</code> aramayı seçti; <code>{r.model ?? "yok"}</code> cevabı yazdı</dd></>}
       </dl>
     </details>
   );

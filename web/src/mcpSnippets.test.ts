@@ -14,6 +14,6 @@ test("the JSON configs parse and carry the address and the bearer header", () =>
 });
 
 test("a placeholder token stays readable in every snippet", () => {
-  const s = hostedSnippets(url, "<your token>");
-  for (const text of [s.claudeCode, s.json, s.cursor]) expect(text).toContain("Bearer <your token>");
+  const s = hostedSnippets(url, "<anahtarın>");
+  for (const text of [s.claudeCode, s.json, s.cursor]) expect(text).toContain("Bearer <anahtarın>");
 });

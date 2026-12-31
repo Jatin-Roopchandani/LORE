@@ -85,7 +85,7 @@ describe("first-run setup", () => {
   });
 
   test("a wrong setup code is refused with the server's words", async () => {
-    serve(() => err("setup_code", 403, "Enter the setup code from the server's log."));
+    serve(() => err("setup_code", 403, "Sunucu günlüğündeki kurulum kodunu gir."));
     await fill();
     expect(await screen.findByRole("alert")).toHaveTextContent(SELFHOST.wrongCode);
     expect(went).toEqual([]);
@@ -219,7 +219,7 @@ describe("the AI provider for everyone", () => {
     expect(await screen.findByText(SELFHOST.testOk("qwen3-30b", 4.2))).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: SELFHOST.save }));
     expect(await screen.findByText(SELFHOST.saved)).toBeInTheDocument();
-    expect(screen.getByTestId("server-provider-now")).toHaveTextContent("Local model (qwen3-30b)");
+    expect(screen.getByTestId("server-provider-now")).toHaveTextContent("Şu an: Yerel model (qwen3-30b)");
     const put = calls.find((c) => c.method === "PUT")!;
     expect(put.body).toEqual({ provider: "openai_compatible", model: "qwen3-30b", base_url: "http://host.docker.internal:8081/v1", reasoning: "auto" });
   });

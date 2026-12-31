@@ -64,19 +64,19 @@ afterEach(() => { document.head.innerHTML = ""; });
 
 test("multi-user mode asks who is signed in once, which re-issues a lost CSRF cookie; local mode does not", async () => {
   const { unmount } = render(<App />);
-  await screen.findByPlaceholderText("Ask about your books…");
+  await screen.findByPlaceholderText("Kitapların hakkında soru sor…");
   expect(me).not.toHaveBeenCalled();
   unmount();
   document.head.innerHTML = '<meta name="lore-multi" content="1">';
   render(<App />);
-  await screen.findByPlaceholderText("Ask about your books…");
+  await screen.findByPlaceholderText("Kitapların hakkında soru sor…");
   expect(me).toHaveBeenCalledTimes(1);
 });
 
 test("renders the top bar, the ask box and the graph pane", async () => {
   render(<App />);
   expect(screen.getByText("LORE")).toBeInTheDocument();
-  expect(await screen.findByPlaceholderText("Ask about your books…")).toBeInTheDocument();
+  expect(await screen.findByPlaceholderText("Kitapların hakkında soru sor…")).toBeInTheDocument();
   expect(screen.getByTestId("graph")).toBeInTheDocument();
 });
 
@@ -84,16 +84,16 @@ test("an interrupted stream refreshes the quota", async () => {
   render(<App />);
   await waitFor(() => expect(quota).toHaveBeenCalled());
   const before = quota.mock.calls.length;
-  await userEvent.type(await screen.findByPlaceholderText("Ask about your books…"), "who?{Enter}");
-  expect(await screen.findByText(/connection dropped/)).toBeInTheDocument();
+  await userEvent.type(await screen.findByPlaceholderText("Kitapların hakkında soru sor…"), "who?{Enter}");
+  expect(await screen.findByText(/bağlantı koptu/)).toBeInTheDocument();
   await waitFor(() => expect(quota.mock.calls.length).toBeGreaterThanOrEqual(before + 2));
 });
 
 test("the overview is fetched once and offers example questions in the empty chat", async () => {
   overview.mockClear();
   render(<App />);
-  expect(await screen.findByRole("button", { name: "Tell me about Holmes" })).toBeInTheDocument();
-  expect(screen.getByText("Library overview · your most-connected characters, places and groups")).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Holmes hakkında bilgi ver" })).toBeInTheDocument();
+  expect(screen.getByText("Kütüphane özeti · en çok bağlantılı karakterler, mekânlar ve gruplar")).toBeInTheDocument();
   expect(overview).toHaveBeenCalledTimes(1);
 });
 
@@ -106,7 +106,7 @@ test("the world selector is remembered, refetches the graph and the books, and a
   await waitFor(() => expect(overview).toHaveBeenLastCalledWith("2"));
   expect(library).toHaveBeenLastCalledWith("2");
   expect(localStorage.getItem("lore-world-v1")).toBe("2");
-  await userEvent.type(await screen.findByPlaceholderText("Ask about your books…"), "who?{Enter}");
+  await userEvent.type(await screen.findByPlaceholderText("Kitapların hakkında soru sor…"), "who?{Enter}");
   await waitFor(() => expect(asked).toEqual(["2"]));
   unmount();
   // A new visit starts in the remembered world, without first fetching the others.
@@ -134,7 +134,7 @@ test("replaying a question asked in another world switches the selector to it", 
   localStorage.setItem("lore-history-v1", JSON.stringify([item]));
   render(<App />);
   expect(await worldSelect()).toHaveValue("1");
-  await userEvent.click(screen.getByRole("button", { name: "History" })); // the mocked narrow screen keeps history in a drawer
+  await userEvent.click(screen.getByRole("button", { name: "Geçmiş" })); // the mocked narrow screen keeps history in a drawer
   await userEvent.click(screen.getByRole("button", { name: "Who is Yan?" }));
   await waitFor(async () => expect(await worldSelect()).toHaveValue("2"));
   expect(localStorage.getItem("lore-world-v1")).toBe("2");
@@ -160,7 +160,7 @@ test("an ask answered key_required offers to add a key in the answer's place, an
   askError = "key_required";
   prefs.mockResolvedValue({ provider: "missing", auto_process: false, asked: false });
   render(<App />);
-  await userEvent.type(await screen.findByPlaceholderText("Ask about your books…"), "who?{Enter}");
+  await userEvent.type(await screen.findByPlaceholderText("Kitapların hakkında soru sor…"), "who?{Enter}");
   expect(await screen.findByText(OFFER.askAnyNeedsKey)).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: OFFER.addKey }));
@@ -180,14 +180,14 @@ test.each([["key_required", "missing", PROVIDERS.connectTitle], ["key_invalid", 
     multi();
     prefs.mockResolvedValue({ provider, auto_process: false, asked: false });
     render(<App />);
-    await screen.findByPlaceholderText("Ask about your books…");
+    await screen.findByPlaceholderText("Kitapların hakkında soru sor…");
     act(() => fireKeyProblem(code));
     expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
   });
 
 test("local mode: a key problem never opens the dialog", async () => {
   render(<App />);
-  await screen.findByPlaceholderText("Ask about your books…");
+  await screen.findByPlaceholderText("Kitapların hakkında soru sor…");
   act(() => fireKeyProblem("key_required"));
   expect(screen.queryByRole("dialog")).toBeNull();
 });
@@ -204,16 +204,16 @@ test("changing the reading progress refetches the book list and the graph for th
   overview.mockClear(); library.mockClear();
   render(<App />);
   await waitFor(() => expect(overview).toHaveBeenCalledWith("1"));
-  expect(await screen.findByRole("button", { name: /Ch\. 2$/ })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: /Böl\. 2$/ })).toBeInTheDocument();
   const before = { overview: overview.mock.calls.length, library: library.mock.calls.length };
   await scopeMenu();
-  fireEvent.change(await screen.findByRole("combobox", { name: /Chapter you have reached in Hollow Gate/ }), { target: { value: "5" } });
+  fireEvent.change(await screen.findByRole("combobox", { name: /Hollow Gate kitabında geldiğin bölüm/ }), { target: { value: "5" } });
   await waitFor(() => expect(overview.mock.calls.length).toBe(before.overview + 1));
   expect(library.mock.calls.length).toBe(before.library + 1);
   expect(setPosition).toHaveBeenCalledTimes(1);
   expect(setPosition).toHaveBeenCalledWith("1", { change: { book_id: "b1", state: "reading", chapter: 5 } });
   expect(overview).toHaveBeenLastCalledWith("1");
-  expect(await screen.findByRole("button", { name: /Ch\. 5$/ })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: /Böl\. 5$/ })).toBeInTheDocument();
 });
 
 test("browser-only chats are offered for import in a banner; Import posts them and the banner goes", async () => {
@@ -221,10 +221,10 @@ test("browser-only chats are offered for import in a banner; Import posts them a
   chatList.mockImplementation(() => Promise.resolve({ chats: [], next_offset: null }));
   try {
     render(<App />);
-    expect(await screen.findByText("Import your 1 saved chat from this browser")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Import" }));
+    expect(await screen.findByText("Bu tarayıcıdaki 1 kayıtlı sohbeti içe aktar")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "İçe aktar" }));
     await waitFor(() => expect(chatCreate).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.queryByText(/Import your 1 saved chat/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/Bu tarayıcıdaki 1 kayıtlı sohbeti içe aktar/)).toBeNull());
   } finally {
     chatList.mockImplementation(() => Promise.resolve({ error: { code: "unreachable", message: "" } }));
   }
@@ -239,7 +239,7 @@ test("a scope with nothing set up gets that book's offer in the chat, though oth
   try {
     render(<App />);
     expect(await screen.findByText(OFFER.chat("Dracula"))).toBeInTheDocument();
-    await userEvent.type(screen.getByPlaceholderText("Ask about your books…"), "who?{Enter}");
+    await userEvent.type(screen.getByPlaceholderText("Kitapların hakkında soru sor…"), "who?{Enter}");
     await screen.findByText("who?");
     expect(screen.getByText(OFFER.chat("Dracula"))).toBeInTheDocument();
   } finally {

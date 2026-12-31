@@ -61,7 +61,7 @@ def test_the_answer_note_counts_and_names_the_story_chapter(config):
     conn.close()
     assert scope.position.number == 1 and scope.position.heading == "The Road"
     assert scope.position.note() == \
-        "Answered from what you've read: up to chapter 1 (The Road) of Hollow Gate"
+        "Okuduğun yere göre cevaplandı: Hollow Gate kitabında 1. bölüme (The Road) kadar"
     # Visibility still caps at the stored chapter_seq.
     assert scope.sees("hb1", 2) and not scope.sees("hb1", 3)
 
@@ -72,12 +72,12 @@ def test_a_position_in_the_front_matter_is_the_start(config):
     scope = resolve_scopes(conn, HOLLOW)[0]
     conn.close()
     assert scope.position.number == 0 and scope.position.heading is None
-    assert scope.position.note().endswith("up to chapter 0 of Hollow Gate")
+    assert scope.position.note().endswith("Hollow Gate kitabında 0. bölüme kadar")
 
 
 def test_notes_without_a_count_read_as_before():
     view = PositionView("b", "Book", 4)
-    assert view.note() == "Answered from what you've read: up to chapter 4 of Book"
+    assert view.note() == "Okuduğun yere göre cevaplandı: Book kitabında 4. bölüme kadar"
     assert position_note([view, PositionView("c", "Other", 9, 2, "Dawn")]) == (
-        "Answered from what you've read: up to chapter 4 of Book;"
-        " up to chapter 2 (Dawn) of Other")
+        "Okuduğun yere göre cevaplandı: Book kitabında 4. bölüme kadar;"
+        " Other kitabında 2. bölüme (Dawn) kadar")

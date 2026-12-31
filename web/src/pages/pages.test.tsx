@@ -256,7 +256,7 @@ describe("SignIn", () => {
   });
 });
 
-describe("Waitlist", () => {
+describe("Bekleme listesi", () => {
   test("submits the email, reading and consent, with the honeypot empty, and thanks the person", async () => {
     const calls = serve(() => ({ status: 202, body: { ok: true } }));
     render(<Waitlist />);
@@ -300,7 +300,7 @@ describe("Waitlist", () => {
   });
 });
 
-describe("Admin", () => {
+describe("Yönetici", () => {
   const entry = (id: number, email: string, status = "pending") => ({ id, email, reading: "Dracula", status, created_at: "2026-11-04T10:00:00+00:00", invited_at: null });
   const users = { users: [{ id: "u1", email: "root@example.org", name: "Root", role: "admin", status: "active", created_at: "2026-11-01T00:00:00+00:00" }] };
 

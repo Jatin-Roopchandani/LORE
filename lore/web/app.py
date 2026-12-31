@@ -51,7 +51,7 @@ from lore.db.sqlite import open_db
 from lore.ingest import cover
 from lore.ingest.registry import book_rows, list_books, story_chapters
 from lore.mcp import tools
-from lore.orchestrator import jobs, runner
+from lore.orchestrator import jobs, runner, schedule
 from lore.orchestrator.gemini_budget import GOOGLE_DAY_ZONE, day_report, today
 from lore.orchestrator.jobs import JobRefused
 from lore.orchestrator.move import prepare_move
@@ -305,6 +305,7 @@ def _job_out(job: jobs.BookJob | None, now: datetime,
         "done": job.done_items, "total": job.total_items,
         "stopped_reason": job.stopped_reason,
         "resumable_at": job.resumable_at.isoformat() if job.resumable_at else None,
+        "urgent": job.urgent,
         "can_continue": ok, "continue_reason": why,
         "auto_resume": resumes and job.auto_resumes,
     }
@@ -729,6 +730,23 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
     if not multi:  # multi mode recovers each user's library when it is read
         recover(base)
 
+    def _window_reason(cfg: LoreConfig, resume_at: datetime) -> str:
+        at = resume_at.astimezone(
+            schedule._zone(cfg.processing_window)).strftime("%H:%M")
+        return (f"Gece işleme penceresi bekleniyor"
+                f" ({schedule.window_end_label(cfg)}): {at} itibarıyla başlayacak.")
+
+    def _defer_for_window(cfg: LoreConfig, book_id: str, now: datetime) -> datetime:
+        """Park a book until the window opens; returns that time (UTC)."""
+        resume_at = schedule.next_window_start(cfg, now)
+        conn = open_db(cfg.sqlite_path)
+        try:
+            jobs.wait_window(conn, book_id, _window_reason(cfg, resume_at),
+                             now=now, resume_at=resume_at)
+        finally:
+            conn.close()
+        return resume_at
+
     def resume_due() -> str | None:
         """Local mode: start the paused book whose `resumable_at` has passed
         (the earliest), if the one runner is free. The book id, or None.
@@ -740,9 +758,20 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
             now = now_utc()
             conn = open_db(base.sqlite_path)
             try:
-                due = sorted((j for j in jobs.list_jobs(conn)
-                              if j.auto_resumes and j.resumable_at <= now),
-                             key=lambda j: j.resumable_at)
+                due = []
+                for job in jobs.list_jobs(conn):
+                    if not (job.auto_resumes and job.resumable_at <= now):
+                        continue
+                    if schedule.should_wait(base, now, urgent=job.urgent):
+                        # The window has closed since it was parked (or the
+                        # server was down through it): wait for the next one.
+                        resume_at = schedule.next_window_start(base, now)
+                        jobs.wait_window(conn, job.book_id,
+                                         _window_reason(base, resume_at),
+                                         now=now, resume_at=resume_at)
+                        continue
+                    due.append(job)
+                due.sort(key=lambda j: j.resumable_at)
                 if not due:
                     return None
                 book_id = due[0].book_id
@@ -1042,6 +1071,7 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
     @api.post("/api/books/{book_id}/continue", status_code=202)
     def continue_book(book_id: str, config: LoreConfig = Depends(user_config),
                       user: CurrentUser = Depends(current_user)):
+        now = now_utc()
         if not multi and not runner_slot.acquire(blocking=False):
             return _api_error(409, "busy", "another book is being processed")
         handed_off = False
@@ -1051,9 +1081,30 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
                 if book_id not in {b["id"] for b in list_books(conn)}:
                     return _api_error(404, "not_found", f"no book with id {book_id!r}")
                 job = jobs.get_job(conn, book_id)
-                ok, why = jobs.can_continue(job, now_utc())
-                if not ok:
+                ok, why = jobs.can_continue(job, now)
+                waiting_window = (job is not None and job.state == jobs.WAITING_WINDOW
+                                  and not job.urgent)
+                if not ok and not waiting_window:
                     return _api_error(409, "not_resumable", why)
+                urgent = bool(job.urgent) if job is not None else False
+                if schedule.should_wait(config, now, urgent=urgent):
+                    if multi and (refused := needs_key(user)) is not None:
+                        return refused
+                    resume_at = schedule.next_window_start(config, now)
+                    reason = _window_reason(config, resume_at)
+                    jobs.wait_window(conn, book_id, reason, now=now,
+                                     resume_at=resume_at)
+                    if multi:
+                        queued, _ = enqueue(user, book_id, KIND_PROCESS,
+                                            not_before=resume_at)
+                        if queued.kind != KIND_PROCESS:
+                            return _api_error(409, "busy",
+                                              "a move is already queued for this book")
+                        return {"started": True, "queued": True, "waiting": True,
+                                "job": queued.id,
+                                "resumable_at": resume_at.isoformat()}
+                    return {"started": True, "queued": True, "waiting": True,
+                            "resumable_at": resume_at.isoformat()}
                 if multi:  # the worker picks the stage and any move up from the row
                     if (refused := needs_key(user)) is not None:
                         return refused
@@ -1062,13 +1113,15 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
                         return _api_error(409, "busy",
                                           "a move is already queued for this book")
                     return {"started": True, "queued": True, "job": queued.id}
-                # An unfinished move continues as a move: the ordinary stages
-                # would skip `remove` and `reassign`.
                 move_world = jobs.move_target(conn, book_id)
                 if move_world is not None and get_world(conn, move_world) is None:
                     move_world = None  # the target was deleted: nothing to resume
+            finally:
+                conn.close()
+            conn = open_db(config.sqlite_path)
+            try:
                 try:  # the 202 implies running: mark it before the thread starts
-                    jobs.claim_job(conn, book_id, now=now_utc())
+                    jobs.claim_job(conn, book_id, now=now)
                 except JobRefused as exc:
                     return _api_error(409, "not_resumable", str(exc))
             finally:
@@ -1080,6 +1133,53 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
             if not handed_off and not multi:
                 runner_slot.release()
         return {"started": True}
+
+    @api.post("/api/books/{book_id}/start-now", status_code=202)
+    def start_now_book(book_id: str, config: LoreConfig = Depends(user_config),
+                       user: CurrentUser = Depends(current_user)):
+        """Şimdi başlat: process this book now, even outside the nightly window."""
+        now = now_utc()
+        conn = open_db(config.sqlite_path)
+        try:
+            if book_id not in {b["id"] for b in list_books(conn)}:
+                return _api_error(404, "not_found", f"no book with id {book_id!r}")
+            job = jobs.get_job(conn, book_id)
+            ok, why = jobs.can_continue(job, now, now_start=True)
+            if not ok:
+                return _api_error(409, "not_resumable", why)
+            if multi and (refused := needs_key(user)) is not None:
+                return refused
+            jobs.set_urgent(conn, book_id, True, now=now)
+            if multi:
+                queued, _ = enqueue(user, book_id, KIND_PROCESS)
+                if queued.kind != KIND_PROCESS:
+                    return _api_error(409, "busy",
+                                      "a move is already queued for this book")
+                return {"started": True, "queued": True, "urgent": True,
+                        "job": queued.id}
+            move_world = jobs.move_target(conn, book_id)
+            if move_world is not None and get_world(conn, move_world) is None:
+                move_world = None
+        finally:
+            conn.close()
+        if not multi and not runner_slot.acquire(blocking=False):
+            return _api_error(409, "busy", "another book is being processed")
+        handed_off = False
+        try:
+            conn = open_db(config.sqlite_path)
+            try:
+                jobs.claim_job(conn, book_id, now=now)
+            except JobRefused as exc:
+                return _api_error(409, "not_resumable", str(exc))
+            finally:
+                conn.close()
+            threading.Thread(target=_process, args=(config, book_id, move_world),
+                             daemon=True).start()
+            handed_off = True
+        finally:
+            if not handed_off and not multi:
+                runner_slot.release()
+        return {"started": True, "urgent": True}
 
     @api.post("/api/books/{book_id}/move")
     def move_book(book_id: str, body: MoveBody,
@@ -1384,6 +1484,22 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
                              "sample": has_sample}}
 
     def begin_processing(user: CurrentUser, cfg: LoreConfig, book_id: str) -> dict:
+        now = now_utc()
+        if schedule.should_wait(cfg, now, urgent=False):
+            resume_at = schedule.next_window_start(cfg, now)
+            conn = open_db(cfg.sqlite_path)
+            try:
+                jobs.wait_window(conn, book_id, _window_reason(cfg, resume_at),
+                                 now=now, resume_at=resume_at)
+            finally:
+                conn.close()
+            if multi:
+                queued, _ = enqueue(user, book_id, KIND_PROCESS,
+                                    not_before=resume_at)
+                return {"state": "waiting_window", "job": queued.id,
+                        "resumable_at": resume_at.isoformat()}
+            return {"state": "waiting_window",
+                    "resumable_at": resume_at.isoformat()}
         if multi:
             queued, _ = enqueue(user, book_id, KIND_PROCESS)
             return {"state": "queued", "job": queued.id}
@@ -1393,7 +1509,7 @@ def create_app(config: LoreConfig, *, host: str = "127.0.0.1", port: int = 8766,
         try:
             conn = open_db(cfg.sqlite_path)
             try:
-                jobs.claim_job(conn, book_id, now=now_utc())
+                jobs.claim_job(conn, book_id, now=now)
             except JobRefused:
                 return {"state": "busy"}
             finally:

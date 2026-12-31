@@ -37,7 +37,7 @@ const open = (props: Partial<React.ComponentProps<typeof Reader>> = {}) => {
   return render(<Reader books={books} worlds={worlds} target={null} onAsk={vi.fn()} onWhat={vi.fn()} barSlot={slot} {...props} />);
 };
 
-describe("Reader", () => {
+describe("Okuyucu", () => {
   // The continuous text (Scroll); Pages is the default and has its own tests below.
   beforeEach(() => localStorage.setItem("lore.reader.text", JSON.stringify({ mode: "scroll" })));
 
@@ -53,7 +53,7 @@ describe("Reader", () => {
     expect(await screen.findByText("First block of 2.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Mr. Sherlock Holmes" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "The Science" })).toBeInTheDocument();
-    expect(screen.getByText("Chapter 2")).toBeInTheDocument();
+    expect(screen.getByText("2. Bölüm")).toBeInTheDocument();
     expect(chapter).toHaveBeenCalledWith("b1", 1);
     expect(chapter).toHaveBeenCalledWith("b1", 2);
   });
@@ -64,8 +64,8 @@ describe("Reader", () => {
     open();
     await screen.findByText("First block of 2.");
     expect(chapter.mock.calls[0]).toEqual(["b1", 2]);
-    await userEvent.click(screen.getByRole("button", { name: "Contents" }));
-    expect(screen.getByRole("heading", { name: "Front matter" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "İçindekiler" }));
+    expect(screen.getByRole("heading", { name: "Ön kısım" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Copyright" }));
     expect(await screen.findByText("First block of 1.")).toBeInTheDocument();
   });
@@ -121,10 +121,10 @@ describe("Reader", () => {
   it("stores the text settings, including Scroll or Pages", async () => {
     open();
     await screen.findByText("First block of 1.");
-    await userEvent.click(screen.getByRole("button", { name: "Text settings" }));
+    await userEvent.click(screen.getByRole("button", { name: "Metin ayarları" }));
     await userEvent.click(screen.getByRole("radio", { name: "Sans" }));
-    await userEvent.click(screen.getByRole("radio", { name: "Wide" }));
-    await userEvent.click(screen.getByRole("radio", { name: "Pages" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Geniş" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Sayfalar" }));
     expect(loadText()).toMatchObject({ family: "sans", width: "wide", mode: "pages" });
     expect(localStorage.getItem(TEXT_KEY)).toContain("pages");
     expect(document.querySelector(".pages-clip")).not.toBeNull();
@@ -133,7 +133,7 @@ describe("Reader", () => {
   it("says when a chapter cannot be opened, and tries again", async () => {
     chapter.mockResolvedValueOnce({ error: { code: "not_found", message: "" } });
     open();
-    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Tekrar dene" }));
     expect(await screen.findByText("First block of 1.")).toBeInTheDocument();
   });
 
@@ -149,9 +149,9 @@ describe("Reader", () => {
   it("only offers to move the spoiler limit after a jump further ahead", async () => {
     position.mockResolvedValue({ books: [{ id: "b1", state: "reading", progress_chapter: 0, chapters: 3 }] });
     open({ target: { bookId: "b1", seq: 2, nonce: 1 } });
-    expect(await screen.findByText(/You’re reading chapter 2/)).toBeInTheDocument();
+    expect(await screen.findByText(/2\. bölümü okuyorsun/)).toBeInTheDocument();
     expect(setPosition).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Move it here" }));
+    await userEvent.click(screen.getByRole("button", { name: "Buraya taşı" }));
     expect(setPosition).toHaveBeenCalledWith("1", { change: { book_id: "b1", state: "reading", chapter: 2 } });
   });
 
@@ -167,10 +167,10 @@ describe("Reader", () => {
     const both = [{ ...worlds[0], books: [...worlds[0].books, { id: "b2", title: "The Eye of the World", series: null, series_index: null }] }];
     position.mockResolvedValue({ books: [{ id: "b2", state: "not_started", progress_chapter: 0 }] });
     open({ books: shelf, worlds: both, target: { bookId: "b2", nonce: 1 } });
-    expect(await screen.findByRole("combobox", { name: "Book" })).toHaveValue("b2");
+    expect(await screen.findByRole("combobox", { name: "Kitap" })).toHaveValue("b2");
     expect(chapters).toHaveBeenCalledWith("b2");
     expect(await screen.findByText("First block of 1.")).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole("button", { name: "Move it here" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Buraya taşı" }));
     expect(setPosition).toHaveBeenCalledWith("1", { change: { book_id: "b2", state: "reading", chapter: expect.any(Number) } });
   });
 
@@ -194,7 +194,7 @@ describe("Reader", () => {
   });
 });
 
-describe("Pages", () => {
+describe("Sayfalar", () => {
   beforeEach(() => {
     localStorage.setItem(TEXT_KEY, JSON.stringify({ size: 18, family: "serif", width: "medium", mode: "pages" }));
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
@@ -216,9 +216,9 @@ describe("Pages", () => {
     fireEvent.keyDown(window, { key: " ", shiftKey: true });
     fireEvent.keyDown(window, { key: "ArrowLeft" });
     expect(clip().scrollLeft).toBe(1000);
-    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sonraki sayfa" }));
     expect(clip().scrollLeft).toBe(2000);
-    await userEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    await userEvent.click(screen.getByRole("button", { name: "Önceki sayfa" }));
     expect(clip().scrollLeft).toBe(1000);
   });
 
@@ -275,14 +275,14 @@ describe("Pages", () => {
     media(false);
     const first = open();
     await screen.findByText("First block of 1.");
-    await userEvent.click(screen.getByRole("button", { name: "Text settings" }));
-    expect(screen.queryByRole("checkbox", { name: /Page-turn animation/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Metin ayarları" }));
+    expect(screen.queryByRole("checkbox", { name: /Sayfa çevirme animasyonu/ })).toBeNull();
     first.unmount();
     media(true);
     open();
     await screen.findByText("First block of 1.");
-    await userEvent.click(screen.getByRole("button", { name: "Text settings" }));
-    expect(screen.getByRole("checkbox", { name: /Page-turn animation/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Metin ayarları" }));
+    expect(screen.getByRole("checkbox", { name: /Sayfa çevirme animasyonu/ })).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 
@@ -306,7 +306,7 @@ describe("Pages", () => {
     open();
     await screen.findByText("First block of 1.");
     clip().scrollLeft = 0;
-    fireEvent.keyDown(screen.getByRole("button", { name: "Contents" }), { key: "ArrowRight" });
+    fireEvent.keyDown(screen.getByRole("button", { name: "İçindekiler" }), { key: "ArrowRight" });
     expect(clip().scrollLeft).toBe(0);
   });
 });
@@ -319,10 +319,10 @@ describe("selecting and clicking", () => {
     const onAsk = vi.fn(), onWhat = vi.fn();
     open({ onAsk, onWhat });
     select(await screen.findByText("The game is afoot.", { selector: ".sent" }).then((e) => e.parentElement as HTMLElement));
-    await userEvent.click(await screen.findByRole("button", { name: "Ask about this" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Bunun hakkında sor" }));
     expect(onAsk).toHaveBeenCalledWith(expect.objectContaining({ quote: "The game is afoot.", bookId: "b1", chunkId: "b1:1:1" }));
     select((await screen.findAllByText("First block of 1.", { selector: ".sent" }))[0].parentElement as HTMLElement);
-    await userEvent.click(await screen.findByRole("button", { name: "What is this?" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Bu nedir?" }));
     expect(onWhat).toHaveBeenCalledWith(expect.objectContaining({ quote: "First block of 1.", chunkId: "b1:1:0" }));
     expect(screen.queryByRole("toolbar")).toBeNull();
   });
@@ -335,7 +335,7 @@ describe("selecting and clicking", () => {
     const sentence = (await screen.findAllByText("Then he sat down."))[0];
     await userEvent.click(sentence);
     expect(sentence).toHaveClass("sent-on");
-    await userEvent.click(await screen.findByRole("button", { name: "Ask about this" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Bunun hakkında sor" }));
     expect(onAsk).toHaveBeenCalledWith(expect.objectContaining({ quote: "Then he sat down.", chunkId: "b1:1:0" }));
     await userEvent.click(sentence);
     await userEvent.keyboard("{Escape}");
@@ -354,7 +354,7 @@ describe("OpenInReader (a citation)", () => {
   it("opens Read at the cited passage, and is absent outside the shell", async () => {
     const open = vi.fn();
     const { unmount } = render(<ReaderLinkContext.Provider value={open}><OpenInReader bookId="b1" seq={34} chunkId="b1:34:2" quote="q" /></ReaderLinkContext.Provider>);
-    await userEvent.click(screen.getByRole("button", { name: "Open this passage in the book" }));
+    await userEvent.click(screen.getByRole("button", { name: "Bu pasajı kitapta aç" }));
     expect(open).toHaveBeenCalledWith({ bookId: "b1", seq: 34, chunkId: "b1:34:2", quote: "q" });
     unmount();
     render(<OpenInReader bookId="b1" seq={1} />);
@@ -377,7 +377,7 @@ describe("placePopover", () => {
 test("the spoiler pill names the book being read", () => {
   const b = { id: "b1", title: "Scarlet", series: null, series_index: null, chapters: 3, order: "unknown" as const, state: "reading" as const, progress_chapter: 2, sections: [{ seq: 1, number: 1, heading: null }, { seq: 2, number: 2, heading: null }] };
   expect(bookLabel(b)).toContain("Scarlet");
-  expect(bookLabel({ ...b, state: "finished" })).toContain("Finished");
+  expect(bookLabel({ ...b, state: "finished" })).toContain("Bitti");
 });
 
 describe("Pages: wheel, spread, front matter", () => {
@@ -417,8 +417,8 @@ describe("Pages: wheel, spread, front matter", () => {
     paneOf(1600);
     open();
     await screen.findByText("First block of 1.");
-    await userEvent.click(screen.getByRole("button", { name: "Text settings" }));
-    const box = screen.getByRole("checkbox", { name: "Two-page spread (wide screens)" });
+    await userEvent.click(screen.getByRole("button", { name: "Metin ayarları" }));
+    const box = screen.getByRole("checkbox", { name: "İki sayfa yan yana (geniş ekranlar)" });
     expect(box).not.toBeChecked();
     expect(loadText().spread).toBe(false);
     await userEvent.click(box);
@@ -430,8 +430,8 @@ describe("Pages: wheel, spread, front matter", () => {
     saveText({ ...DEFAULT_TEXT, mode: "pages", spread: true });
     open();
     await screen.findByText("First block of 1.");
-    await userEvent.click(screen.getByRole("button", { name: "Text settings" }));
-    expect(screen.queryByRole("checkbox", { name: "Two-page spread (wide screens)" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Metin ayarları" }));
+    expect(screen.queryByRole("checkbox", { name: "İki sayfa yan yana (geniş ekranlar)" })).toBeNull();
     expect(document.querySelector(".reader-content")).toHaveStyle({ "--cols": "1" });
     expect(loadText().spread).toBe(true);  // remembered for the wide screen
   });
@@ -441,7 +441,7 @@ describe("Pages: wheel, spread, front matter", () => {
       paragraphs: [{ text: "All rights reserved.", scene_break: false }, { text: "A Tor Book", scene_break: false }, { text: "PROLOGUE", scene_break: false }, { text: "The palace shook.", scene_break: false }],
       anchors: [{ chunk_id: `b1:${s}:0`, paragraph: 0, offset: 0 }] }));
     open();
-    expect(await screen.findAllByText("Front matter")).not.toHaveLength(0);
+    expect(await screen.findAllByText("Ön kısım")).not.toHaveLength(0);
     const h = (await screen.findAllByRole("heading", { name: "PROLOGUE" }))[0];
     expect(h.closest(".chapter-head")).toHaveClass("story-first");
     expect(screen.queryByRole("heading", { name: "The Eye of the World" })).toBeNull();

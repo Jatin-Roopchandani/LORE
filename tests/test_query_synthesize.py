@@ -1389,7 +1389,7 @@ async def test_unanswered_part_is_reported_and_rendered_by_code():
     b = await synthesize("Habits and why?", _EV, gen, mode="graph", check=_check(["supported"] * 2, ["supported"]),
                          write=write2)
     assert b.unanswered == ("Habits and why?",)
-    assert b.text.endswith("The passages found don't answer: Habits and why?")
+    assert b.text.endswith("Bulunan pasajların yanıtlamadığı noktalar: Habits and why?")
 
 
 async def test_claims_fallback_leaves_unanswered_empty():

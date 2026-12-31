@@ -26,9 +26,9 @@ beforeEach(() => { document.documentElement.removeAttribute("data-theme"); local
 
 test("add dialog: zone focused on open, keyboard opens picker, Escape returns focus", async () => {
   bar();
-  const add = screen.getByRole("button", { name: /Add book/ });
+  const add = screen.getByRole("button", { name: /Kitap ekle/ });
   await userEvent.click(add);
-  const zone = screen.getByRole("button", { name: /Drop an EPUB or PDF/ });
+  const zone = screen.getByRole("button", { name: /EPUB veya PDF dosyasını buraya bırak/ });
   expect(zone).toHaveFocus();
   const input = document.getElementById("add-file") as HTMLInputElement;
   const click = vi.spyOn(input, "click");
@@ -40,36 +40,36 @@ test("add dialog: zone focused on open, keyboard opens picker, Escape returns fo
 
 test("dialog shows a safely quoted command", async () => {
   bar();
-  await userEvent.click(screen.getByRole("button", { name: /Add book/ }));
+  await userEvent.click(screen.getByRole("button", { name: /Kitap ekle/ }));
   const input = document.getElementById("add-file") as HTMLInputElement;
   await userEvent.upload(input, new File(["x"], "it's.epub"));
-  await userEvent.type(screen.getByRole("textbox", { name: "New world name" }), "it's");
+  await userEvent.type(screen.getByRole("textbox", { name: "Yeni dünya adı" }), "it's");
   expect(screen.getByText(`lore ingest 'it'\\''s.epub' --world 'it'\\''s'`)).toBeInTheDocument();
 });
 
 test("⚙ opens the Settings popup, whose Appearance tab sets the theme; Escape returns focus to ⚙", async () => {
   bar();
-  expect(screen.queryByRole("button", { name: "Theme" })).toBeNull();  // the old dropdown is gone: themes live in Settings
-  await userEvent.click(screen.getByRole("button", { name: "Settings" }));
-  expect(screen.getByRole("dialog", { name: "Settings" })).toHaveAttribute("aria-modal", "true");
-  await userEvent.click(screen.getByRole("tab", { name: "Appearance" }));
+  expect(screen.queryByRole("button", { name: "Tema" })).toBeNull();  // the old dropdown is gone: themes live in Settings
+  await userEvent.click(screen.getByRole("button", { name: "Ayarlar" }));
+  expect(screen.getByRole("dialog", { name: "Ayarlar" })).toHaveAttribute("aria-modal", "true");
+  await userEvent.click(screen.getByRole("tab", { name: "Görünüm" }));
   await userEvent.click(screen.getByRole("radio", { name: /Neon/ }));
   expect(document.documentElement.dataset.theme).toBe("neon");
   await userEvent.keyboard("{Escape}");
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(screen.getByRole("button", { name: "Settings" })).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Ayarlar" })).toHaveFocus();
 });
 
 test("local mode has no Sign out; multi-user mode's navigation has Settings and Sign out", async () => {
   const local = bar();
-  expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Çıkış yap" })).toBeNull();
   local.unmount();
   document.head.innerHTML = '<meta name="lore-multi" content="1">';
   try {
     render(<TopBar books={[]} hiddenBooks={new Set()} onBooksChange={() => {}} showInternals={false} refreshKey={0} nav={openNav} />);
-    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
-    expect(screen.getByRole("dialog", { name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Çıkış yap" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ayarlar" }));
+    expect(screen.getByRole("dialog", { name: "Ayarlar" })).toBeInTheDocument();
   } finally {
     document.head.innerHTML = "";
     history.replaceState(null, "", window.location.pathname);
@@ -79,10 +79,10 @@ test("local mode has no Sign out; multi-user mode's navigation has Settings and 
 test("the navigation names Explore, Read, Library, Add book and Settings, marks the current view and changes it", async () => {
   const onMode = vi.fn();
   bar({ mode: "explore", onMode });
-  const nav = screen.getByRole("navigation", { name: "Main" });
-  expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["", "Explore", "Read", "Library", "Add book", "Settings"]);
-  expect(within(nav).getByRole("button", { name: "Explore" })).toHaveAttribute("aria-current", "page");
-  await userEvent.click(within(nav).getByRole("button", { name: "Read" }));
+  const nav = screen.getByRole("navigation", { name: "Ana menü" });
+  expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["", "Keşfet", "Oku", "Kütüphane", "Kitap ekle", "Ayarlar"]);
+  expect(within(nav).getByRole("button", { name: "Keşfet" })).toHaveAttribute("aria-current", "page");
+  await userEvent.click(within(nav).getByRole("button", { name: "Oku" }));
   expect(onMode).toHaveBeenCalledWith("read");
 });
 
@@ -96,20 +96,20 @@ test("the navigation is a drawer, closed at first: the menu button opens it; cho
   const onMode = vi.fn();
   const { container } = render(<Shell mode="read" onMode={onMode} />);
   expect(screen.queryByRole("navigation")).toBeNull();
-  await userEvent.click(screen.getByRole("button", { name: "Menu" }));
-  const nav = screen.getByRole("navigation", { name: "Main" });
+  await userEvent.click(screen.getByRole("button", { name: "Menü" }));
+  const nav = screen.getByRole("navigation", { name: "Ana menü" });
   expect(document.querySelector(".nav-backdrop")).not.toBeNull();
-  expect(within(nav).getByRole("button", { name: "Read" })).toHaveAttribute("aria-current", "page");
-  await userEvent.click(within(nav).getByRole("button", { name: "Explore" }));
+  expect(within(nav).getByRole("button", { name: "Oku" })).toHaveAttribute("aria-current", "page");
+  await userEvent.click(within(nav).getByRole("button", { name: "Keşfet" }));
   expect(onMode).toHaveBeenCalledWith("explore");
   expect(screen.queryByRole("navigation")).toBeNull();
-  await userEvent.click(screen.getByRole("button", { name: "Menu" }));
-  await userEvent.click(within(screen.getByRole("navigation")).getByRole("button", { name: "Close menu" }));
+  await userEvent.click(screen.getByRole("button", { name: "Menü" }));
+  await userEvent.click(within(screen.getByRole("navigation")).getByRole("button", { name: "Menüyü kapat" }));
   expect(screen.queryByRole("navigation")).toBeNull();
-  await userEvent.click(screen.getByRole("button", { name: "Menu" }));
+  await userEvent.click(screen.getByRole("button", { name: "Menü" }));
   await userEvent.keyboard("{Escape}");
   expect(screen.queryByRole("navigation")).toBeNull();
-  await userEvent.click(screen.getByRole("button", { name: "Menu" }));
+  await userEvent.click(screen.getByRole("button", { name: "Menü" }));
   await userEvent.pointer({ keys: "[MouseLeft]", target: container.ownerDocument.querySelector(".nav-backdrop") as Element });
   expect(screen.queryByRole("navigation")).toBeNull();
 });
@@ -124,33 +124,33 @@ test("every icon in the bar has an explicit size", async () => {
 test("the world selector sits in the scope chip's popover: it lists each world and All worlds and reports a choice", async () => {
   const onWorldChange = vi.fn();
   bar({ onWorldChange, world: "2" });
-  await userEvent.click(screen.getByRole("button", { name: /World, books and spoiler limit/ }));
-  const select = screen.getByRole("combobox", { name: "World" });
+  await userEvent.click(screen.getByRole("button", { name: /Dünya, kitaplar ve spoiler sınırı/ }));
+  const select = screen.getByRole("combobox", { name: "Dünya" });
   expect(select).toHaveValue("2");
   expect(Array.from((select as HTMLSelectElement).options).map((o) => [o.value, o.textContent])).toEqual(
-    [["all", "All worlds"], ["1", "Alpha Saga"], ["2", "Beta Realm"]]);
+    [["all", "Tüm dünyalar"], ["1", "Alpha Saga"], ["2", "Beta Realm"]]);
   await userEvent.selectOptions(select, "Alpha Saga");
   expect(onWorldChange).toHaveBeenCalledWith("1");
 });
 
 const addFile = async (name: string, extra = {}) => {
   bar(extra);
-  await userEvent.click(screen.getByRole("button", { name: /Add book/ }));
+  await userEvent.click(screen.getByRole("button", { name: /Kitap ekle/ }));
   await userEvent.upload(document.getElementById("add-file") as HTMLInputElement, new File(["x"], name));
 };
 
 test("add dialog: a file named after an existing world defaults to that world and says so in the command", async () => {
   await addFile("Alpha_Saga_3.epub");
-  expect(screen.getByRole("combobox", { name: "World for this book" })).toHaveValue("1");
+  expect(screen.getByRole("combobox", { name: "Bu kitabın dünyası" })).toHaveValue("1");
   expect(screen.getByText("lore ingest 'Alpha_Saga_3.epub' --world 'Alpha Saga'")).toBeInTheDocument();
-  expect(screen.queryByRole("textbox", { name: "New world name" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Yeni dünya adı" })).toBeNull();
 });
 
 test("add dialog: an unfamiliar file defaults to a new world the book names, unless one is typed", async () => {
   await addFile("Gamma_Isles.epub");
-  expect(screen.getByRole("combobox", { name: "World for this book" })).toHaveValue("new");
+  expect(screen.getByRole("combobox", { name: "Bu kitabın dünyası" })).toHaveValue("new");
   expect(screen.getByText("lore ingest 'Gamma_Isles.epub'")).toBeInTheDocument();
-  const name = screen.getByRole("textbox", { name: "New world name" });
+  const name = screen.getByRole("textbox", { name: "Yeni dünya adı" });
   expect(name).toHaveValue("");
   typeInto(name, "Gamma Lands");
   expect(screen.getByText("lore ingest 'Gamma_Isles.epub' --world 'Gamma Lands'")).toBeInTheDocument();
@@ -158,7 +158,7 @@ test("add dialog: an unfamiliar file defaults to a new world the book names, unl
 
 test("add dialog: choosing another world changes the command", async () => {
   await addFile("Gamma_Isles.epub");
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "World for this book" }), "Beta Realm");
+  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Bu kitabın dünyası" }), "Beta Realm");
   expect(screen.getByText("lore ingest 'Gamma_Isles.epub' --world 'Beta Realm'")).toBeInTheDocument();
 });
 
@@ -171,35 +171,35 @@ test("after an upload the page refetches, and the success link opens the Library
   });
   const onLibraryChange = vi.fn();
   await addFile("Gamma_Isles.epub", { onLibraryChange });
-  await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+  await userEvent.click(screen.getByRole("button", { name: "Yükle" }));
   const xhr = sent[0];
   xhr.status = 202;
   xhr.responseText = JSON.stringify({ book_id: "b9", title: "Gamma", world: { id: 3, name: "Gamma Isles" }, filename: "Gamma_Isles.epub",
     processing: { state: "processing" } });
   await act(async () => xhr.onload!());
   expect(onLibraryChange).toHaveBeenCalled();
-  await userEvent.click(screen.getByRole("button", { name: "Open it in the Library" }));
+  await userEvent.click(screen.getByRole("button", { name: "Kütüphanede aç" }));
   // The Library is a page now: the address says so, and names the book to watch.
   expect(window.location.search).toBe("?view=library&focus=b9");
-  expect(screen.queryByRole("dialog", { name: "Add a book" })).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Kitap ekle" })).toBeNull();
   vi.unstubAllGlobals();
 });
 
 test("Library in the navigation opens the Library page and is marked as the current view; Explore returns", async () => {
   const onMode = vi.fn();
   bar({ mode: "explore", onMode });
-  const nav = screen.getByRole("navigation", { name: "Main" });
-  await userEvent.click(within(nav).getByRole("button", { name: "Library" }));
+  const nav = screen.getByRole("navigation", { name: "Ana menü" });
+  await userEvent.click(within(nav).getByRole("button", { name: "Kütüphane" }));
   expect(window.location.search).toBe("?view=library");
-  expect(within(nav).getByRole("button", { name: "Library" })).toHaveAttribute("aria-current", "page");
-  expect(within(nav).getByRole("button", { name: "Explore" })).not.toHaveAttribute("aria-current");
-  await userEvent.click(within(nav).getByRole("button", { name: "Explore" }));
+  expect(within(nav).getByRole("button", { name: "Kütüphane" })).toHaveAttribute("aria-current", "page");
+  expect(within(nav).getByRole("button", { name: "Keşfet" })).not.toHaveAttribute("aria-current");
+  await userEvent.click(within(nav).getByRole("button", { name: "Keşfet" }));
   expect(window.location.search).toBe("");
   expect(onMode).toHaveBeenCalledWith("explore");
 });
 
 test("a dialog opened from the bar is drawn outside it, so it doesn't slide away with the bar", async () => {
   bar();
-  await userEvent.click(screen.getByRole("button", { name: /Add book/ }));
-  expect(screen.getByRole("dialog", { name: "Add a book" }).closest("header")).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: /Kitap ekle/ }));
+  expect(screen.getByRole("dialog", { name: "Kitap ekle" }).closest("header")).toBeNull();
 });

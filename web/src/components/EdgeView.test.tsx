@@ -21,10 +21,10 @@ test("shows both ends, every predicate and each piece of evidence in story order
   expect(await screen.findByRole("button", { name: EXPLORE.openEntity("Zed Quill") })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: EXPLORE.openEntity("Yan Vale") })).toBeInTheDocument();
   expect(api.edge).toHaveBeenCalledWith("a_zed", "a_yan", "1");
-  expect(screen.getByText("interacts with ×2 →")).toBeInTheDocument();
+  expect(screen.getByText("etkileşimde ×2 →")).toBeInTheDocument();
   expect(screen.getByText("← leads to")).toBeInTheDocument();
-  const statements = screen.getAllByText(/^(Zed Quill interacts with Yan Vale|Yan Vale leads to Zed Quill)$/).map((e) => e.textContent);
-  expect(statements).toEqual(["Zed Quill interacts with Yan Vale", "Yan Vale leads to Zed Quill"]);
+  const statements = screen.getAllByText(/^(Zed Quill etkileşimde Yan Vale|Yan Vale leads to Zed Quill)$/).map((e) => e.textContent);
+  expect(statements).toEqual(["Zed Quill etkileşimde Yan Vale", "Yan Vale leads to Zed Quill"]);
   expect(screen.getByText("Alpha Two, chapter 3")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: EXPLORE.chipLabel("Alpha Two", 3) }));
   expect(await screen.findByText("Yan led Zed home that night", { selector: "mark" })).toBeInTheDocument();
@@ -34,7 +34,7 @@ test("the relationship question is one click, without a depth", async () => {
   m(api.edge).mockResolvedValue(detail);
   const onAsk = vi.fn();
   render(<EdgeView a="a_zed" b="a_yan" onClose={() => {}} onSelect={() => {}} onAsk={onAsk} />);
-  const q = "How does the relationship between Zed Quill and Yan Vale develop?";
+  const q = "Zed Quill ile Yan Vale arasındaki ilişki nasıl gelişiyor?";
   const b = await screen.findByRole("button", { name: q });
   expect(b).toHaveAttribute("title", EXPLORE.askCost);
   await userEvent.click(b);

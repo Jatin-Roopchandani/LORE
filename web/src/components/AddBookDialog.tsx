@@ -107,6 +107,7 @@ export function AddBookDialog({ open, tab: startTab = "file", onClose, worlds = 
       return ESTIMATE.text(p.estimate.input_tokens + p.estimate.output_tokens, p.estimate.estimated_cost_usd);
     if (p.state === "waiting")
       return p.reason === "token_cap" ? UPLOAD.next.waitingCap(clock(p.resumable_at)) : UPLOAD.next.waiting(clock(p.resumable_at));
+    if (p.state === "waiting_window") return UPLOAD.next.waitingWindow(clock(p.resumable_at));
     return UPLOAD.next[p.state];
   };
   const confirm = async (id: string) => {
@@ -135,7 +136,7 @@ export function AddBookDialog({ open, tab: startTab = "file", onClose, worlds = 
         <h2 id="add-title">{UPLOAD.title}</h2>
         {done ? (
           <div className="upload-done" role="status">
-            <strong>{!done.processing || done.processing.state === "waiting" || (done.processing.state === "needs_confirm" && confirmed !== "started")
+            <strong>{!done.processing || done.processing.state === "waiting" || done.processing.state === "waiting_window" || (done.processing.state === "needs_confirm" && confirmed !== "started")
               ? UPLOAD.waitingTitle : UPLOAD.started}</strong>
             <p className="hint">{UPLOAD.addedTo(done.title, done.world?.name ?? null)}</p>
             {done.gutenberg && (

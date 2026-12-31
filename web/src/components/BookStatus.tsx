@@ -1,6 +1,6 @@
 import { freeTierLine } from "../freeTier";
 import { ProcessOffer } from "./ProcessOffer";
-import { LIBRARY, PROVIDERS } from "../messages";
+import { LIBRARY, PROCESSING, PROVIDERS } from "../messages";
 import type { LibraryBook, StepPlan } from "../types";
 import { isWorking } from "../useProcessingWatch";
 
@@ -13,10 +13,14 @@ const reason = (text: string, role?: "alert") => <span className="hint clamp" ro
 
 /** A book's processing: a progress bar while it runs, when and why it paused, why it failed, or that it is ready, with
  *  the button that moves it on (Continue, Retry, Process). The one place this is drawn, in the grid and in the list. */
-export function BookStatus({ book, now, busy, onGo }: { book: LibraryBook; now: number; busy: boolean; onGo: () => void }) {
+export function BookStatus({ book, now, busy, onGo, onStartNow }: { book: LibraryBook; now: number; busy: boolean; onGo: () => void; onStartNow?: () => void }) {
   const job = book.job;
   const btn = (verb: string, disabled = false) => (
     <button className="tbtn" type="button" disabled={disabled || busy} aria-label={LIBRARY.action(verb, book.title)} onClick={onGo}>{verb}</button>
+  );
+  const startNowBtn = () => onStartNow && (
+    <button className="tbtn primary" type="button" disabled={busy} title={LIBRARY.startNowHint}
+      aria-label={`${LIBRARY.startNow}: ${book.title}`} onClick={onStartNow}>{LIBRARY.startNow}</button>
   );
   let body: React.ReactNode;
   if (job?.state === "running" && job.total <= 1) {
@@ -35,6 +39,18 @@ export function BookStatus({ book, now, busy, onGo }: { book: LibraryBook; now: 
         <span style={{ width: `${pct}%` }} />
       </div>
       <span className="hint">{LIBRARY.progress(job.done, job.total)}</span>
+    </>);
+  } else if (job?.state === "waiting_window") {
+    const at = job.resumable_at ? new Date(job.resumable_at) : null;
+    const left = at ? Math.max(0, Math.ceil((at.getTime() - now) / 60000)) : 0;
+    body = (<>
+      <span className="lib-state">{at ? LIBRARY.waitingWindow(clock(at)) : LIBRARY.waitingToStart}</span>
+      {reason(job.stopped_reason || PROCESSING.waitingWindowNote)}
+      {at && <span className="hint">{LIBRARY.resumesAfter(clock(at), LIBRARY.inHM(left))}</span>}
+      <div className="row-end">
+        {startNowBtn()}
+        {btn(LIBRARY.continue)}
+      </div>
     </>);
   } else if (isWorking(book) && job?.state !== "done" && book.status !== "graphed") {
     // Started, or started again, and not picked up yet.

@@ -48,7 +48,7 @@ from lore.inference.gemini import (
 )
 from lore.inference.ollama import LocalServerError
 from lore.inference.providers import factory as providers
-from lore.orchestrator import jobs, plan
+from lore.orchestrator import jobs, plan, schedule
 from lore.orchestrator.gemini_budget import calls_today, today
 
 # Order matters. `beats` needs the loaded graph (its entities), so it follows load;
@@ -65,6 +65,21 @@ class QuotaStop(Exception):
 
     Raised by a stage; the runner parks the job as waiting_quota.
     """
+
+
+class ProcessingWindowClosed(QuotaStop):
+    """The nightly processing window closed while the book was running.
+
+    A QuotaStop so every path that halts cleanly on a spent allowance
+    (extraction, beats, codex, disambiguation) halts the same way; the
+    runner recognises it first and parks the book as `waiting_window` until
+    the next opening, keeping every saved chunk/part.
+    """
+
+
+WINDOW_REASON = (
+    "Gece işleme penceresi bekleniyor ({window}): {at} itibarıyla başlayacak."
+)
 
 
 class KeyStop(Exception):
@@ -87,7 +102,7 @@ class ProviderSwitch(QuotaStop):
     """
 
 
-SWITCH_REASON = "Paused: you switched AI provider. Continuing with your new choice."
+SWITCH_REASON = "Duraklatıldı: yapay zeka sağlayıcını değiştirdin. Yeni seçiminle devam ediliyor."
 
 JobRefused = jobs.JobRefused  # run_book will not start (see jobs.py)
 
@@ -234,12 +249,22 @@ class JobCtl:
     `clock` is read on every call, so a long run keeps stamping fresh times.
     """
 
-    def __init__(self, ctx: StageContext, clock: Clock = wall_clock) -> None:
+    def __init__(self, ctx: StageContext, clock: Clock = wall_clock, *,
+                 urgent: bool = False) -> None:
         self._ctx = ctx
         self._clock = clock
+        self._urgent = urgent
 
     def _moment(self) -> datetime:
         return self._clock()
+
+    def window_check(self) -> None:
+        """Stop safely when the nightly processing window has closed (a
+        book started with "Şimdi başlat" ignores the window)."""
+        if self._urgent or schedule.open_for(self._ctx.config, self._moment()):
+            return
+        raise ProcessingWindowClosed(
+            "the nightly processing window has closed")
 
     def advance(self, done: int) -> None:
         jobs.advance(self._ctx.conn, self._ctx.book_id, done, now=self._moment())
@@ -258,20 +283,21 @@ class JobCtl:
         cfg = self._ctx.config
         if key_scope.provider_changed():
             raise ProviderSwitch(SWITCH_REASON)
+        self.window_check()
         if not providers.on_gemini(cfg):
             # Claude, OpenAI or a paid Gemini plan: billed to the user, so no
             # free-tier ledger and no reserve; only the user's own daily token
             # cap stops processing.
             if key_scope.over_token_cap():
-                raise QuotaStop("your daily token cap is reached (Account settings);"
-                                " processing continues after midnight Pacific")
+                raise QuotaStop("Günlük token sınırına ulaşıldı (Hesap ayarları);"
+                                " işleme Pasifik gece yarısından sonra devam eder")
             return
         left = processing_budget_left(self._ctx.conn, cfg, today(self._moment()))
         reserve = cfg.processing.answer_reserve
         if left <= reserve:
             raise QuotaStop(
-                f"Gemini processing reserve reached ({left} requests left today,"
-                f" {reserve} held back for answering questions)")
+                f"Gemini işleme rezervine ulaşıldı (bugün {left} istek kaldı,"
+                f" soru-cevap için {reserve} ayrıldı)")
 
 
 def _next_stage(name: str) -> str:
@@ -301,7 +327,8 @@ def run_book(conn: sqlite3.Connection, config: LoreConfig, book_id: str,
     if not claimed:
         if job is not None and jobs.is_fresh(job, clock()):
             raise JobRefused("a job is already running for this book")
-        if (job is not None and job.state == jobs.WAITING_QUOTA and not force):
+        if (job is not None and job.state in (jobs.WAITING_QUOTA, jobs.WAITING_WINDOW)
+                and not force):
             ok, why = jobs.can_continue(job, clock())
             if not ok:
                 raise JobRefused(why)
@@ -340,11 +367,17 @@ def _run_stages(conn: sqlite3.Connection, config: LoreConfig, book_id: str,
     jobs.set_provider(conn, book_id, provider)
 
     ctx = StageContext(conn, config, book_id)
-    ctl = JobCtl(ctx, clock)
+    urgent = bool(job.urgent) if job is not None else False
+    ctl = JobCtl(ctx, clock, urgent=urgent)
     queue = [stage for stage in stages if STAGES.index(stage.name) >= resume_at]
     rewound = False
     while queue:
         stage = queue.pop(0)
+        try:
+            ctl.window_check()
+        except ProcessingWindowClosed:
+            _park_for_window(conn, config, book_id, clock())
+            return jobs.get_job(conn, book_id)
         total = stage.total(ctx)
         jobs.start_job(conn, book_id, stage.name, total, now=clock(), guard=False)
         jobs.reset_stage_clock(conn, book_id)
@@ -355,6 +388,9 @@ def _run_stages(conn: sqlite3.Connection, config: LoreConfig, book_id: str,
             jobs.stop_key(conn, book_id, str(stop), now=clock())
             return jobs.get_job(conn, book_id)
         except Exception as exc:  # noqa: BLE001 - sorted below
+            if caused_by(exc, ProcessingWindowClosed):
+                _park_for_window(conn, config, book_id, clock())
+                return jobs.get_job(conn, book_id)
             if caused_by(exc, DamagedUnitsError) and stage.name != "extract":
                 # The damaged units are already demoted to `failed`.
                 at = next((i for i, s in enumerate(stages) if s.name == "extract"), None)
@@ -395,6 +431,18 @@ def _run_stages(conn: sqlite3.Connection, config: LoreConfig, book_id: str,
     return jobs.get_job(conn, book_id)
 
 
+def _park_for_window(conn: sqlite3.Connection, config: LoreConfig,
+                     book_id: str, now: datetime) -> None:
+    """Park the book until the window opens again, keeping its stage/counts."""
+    resume_at = schedule.next_window_start(config, now)
+    at = resume_at.astimezone(
+        schedule._zone(config.processing_window)).strftime("%H:%M")
+    jobs.wait_window(
+        conn, book_id,
+        WINDOW_REASON.format(window=schedule.window_end_label(config), at=at),
+        now=now, resume_at=resume_at)
+
+
 def _progressed(before: jobs.BookJob | None, after: jobs.BookJob) -> bool:
     """Whether this run got further than the row it started from."""
     if before is None or before.stage not in STAGES or after.stage not in STAGES:
@@ -422,36 +470,37 @@ def _pause(conn: sqlite3.Connection, book_id: str, stage: str, exc: BaseExceptio
         trouble = f"{local.what}. {local.fix} LORE"
         gave_up = f"{local.what}. {local.fix}"
     else:
-        trouble = f"LORE couldn't reach {label}; it"
-        gave_up = f"LORE couldn't reach {label} after several tries."
+        trouble = f"LORE {label} sunucusuna ulaşamıyor;"
+        gave_up = f"LORE birkaç denemeden sonra {label} sunucusuna ulaşamadı."
     if kind == DAILY:
         reset = jobs.next_reset_utc(now)
         if provider_error is None:  # the reserve, the token cap: their own words
             reason = f"{exc}{where}"
         elif label == "Gemini":
-            reason = ("Paused: Gemini's free-tier daily limit is used up. It resets at"
-                      f" midnight Pacific (\u2248 {_utc_clock(reset)} UTC){where}.{detail}")
+            reason = ("Duraklatıldı: Gemini'nin ücretsiz katman günlük limiti tükendi."
+                      " Pasifik gece yarısında"
+                      f" (\u2248 {_utc_clock(reset)} UTC) yenilenir{where}.{detail}")
         else:
-            reason = (f"Paused: {label} refused more requests for now. LORE tries"
-                      f" again after midnight Pacific (\u2248 {_utc_clock(reset)} UTC)"
+            reason = (f"Duraklatıldı: {label} şimdilik daha fazla istek kabul etmiyor."
+                      f" LORE Pasifik gece yarısından (\u2248 {_utc_clock(reset)} UTC) sonra"
                       f"{where}.{detail}")
         jobs.stop_quota(conn, book_id, reason[:4000], now=now)
         return
     retries = 1 if _progressed(before, cur) else (before.retries if before else 0) + 1
     if retries > MAX_SHORT_PAUSES:
         jobs.stop_switch(conn, book_id, (
-            f"Paused: {gave_up} Press Continue"
-            f" to try again{where}.{detail}")[:4000], now=now)
+            f"Duraklatıldı: {gave_up} Yeniden denemek için Devam Et'e bas"
+            f"{where}.{detail}")[:4000], now=now)
         return
     delay = short_pause_delay(retries)
     if retry_after is not None:
         delay = max(delay, timedelta(seconds=retry_after))
     minutes = max(1, round(delay.total_seconds() / 60))
-    soon = f"about {minutes} minute{'s' if minutes != 1 else ''}"
+    soon = f"yaklaşık {minutes} dakika"
     if kind == UNREACHABLE:
-        reason = f"Paused: {trouble} will retry in {soon}"
+        reason = f"Duraklatıldı: {trouble} {soon} içinde yeniden deneyecek"
     else:
-        reason = (f"Paused: {label} is limiting how fast LORE can send requests"
-                  f" (a per-minute limit, or it is busy); LORE continues in {soon}")
+        reason = (f"Duraklatıldı: {label} LORE'un istek gönderme hızını sınırlıyor"
+                  f" (dakikalık sınır ya da yoğunluk); LORE {soon} içinde devam edecek")
     jobs.stop_quota(conn, book_id, f"{reason}{where}.{detail}"[:4000], now=now,
                     resume_at=now + delay, retries=retries)

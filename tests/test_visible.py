@@ -122,7 +122,7 @@ def test_a_position_narrows_the_world_scope_and_spoilers_bypasses_it(library):
     assert scope.sees("hb1", 3) and scope.sees("hb2", 2) and not scope.sees("hb2", 3)
     assert not scope.allows("hb3")
     assert (scope.position.title, scope.position.chapter) == ("Hollow Keep", 2)
-    assert "up to chapter 2 of Hollow Keep" in scope.position.note()
+    assert "Hollow Keep kitabında 2. bölüme kadar" in scope.position.note()
     bypass = resolve_scopes(conn, HOLLOW, spoilers=True)[0]
     assert bypass.books == {"hb1", "hb2", "hb3"} and bypass.position is None
 

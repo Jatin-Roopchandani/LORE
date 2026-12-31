@@ -68,7 +68,7 @@ export const sec = {
   3: [step(7, "section", "start", 3), startOf(3, "Who stood by Tam"),
     doneOf(3, "Who stood by Tam", PART_B, [sent("Joss stood by Tam.", [4], [4])], [4, 4]), step(8, "section", "done", 3, "1 claims")],
 };
-export const close: AskEvent = { type: "section", t: 9, index: 4, state: "done", kind: "close", heading: "Counter-case and limits",
+export const close: AskEvent = { type: "section", t: 9, index: 4, state: "done", kind: "close", heading: "Karşı görüş ve sınırlar",
   style: "prose", text: "", prose: [counter, limit], claims: [], claims_range: null, passages: [], note: null } as AskEvent;
 export const answer: AskEvent = { type: "answer", t: 10, result: { answer: "", mode: "graph", template: "neighbours", note: null,
   model: "m", selection_model: "m", sub_questions: LENSES, claims, passages, edges: [], seeds: [], answer_style: "sectioned", prose: [],
@@ -76,5 +76,5 @@ export const answer: AskEvent = { type: "answer", t: 10, result: { answer: "", m
   sections: [
     { heading: "What did Rin risk", kind: "section", style: "prose", text: "", prose: [sent("Rin crossed the pass in winter.", [1], [1])], claims_range: [1, 1], entities: [], note: null, group: PART_A },
     { heading: "Who stood by Tam", kind: "section", style: "prose", text: "", prose: [sent("Joss stood by Tam.", [4], [4])], claims_range: [4, 4], entities: [], note: null, group: PART_B },
-    { heading: "Counter-case and limits", kind: "close", style: "prose", text: "", prose: [counter, limit], claims_range: null, entities: [], note: null }] } };
+    { heading: "Karşı görüş ve sınırlar", kind: "close", style: "prose", text: "", prose: [counter, limit], claims_range: null, entities: [], note: null }] } };
 export const full: AskEvent[] = [...head, plan, shortEvent([shortA, noPosition]), ...sec[0], ...sec[1], ...sec[2], ...sec[3], close, answer];

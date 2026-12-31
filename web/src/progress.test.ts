@@ -11,18 +11,18 @@ const w = (...books: PositionBook[]): ReadingPositionData =>
 test("the line under the list", () => {
   expect(summaryLine([b("a"), b("b")])).toBe(POSITION.usesAll);
   expect(summaryLine([])).toBe(POSITION.usesAll);
-  expect(summaryLine([b("a", "reading", 3), b("b")])).toBe("Answers, graph and profiles stop at chapter 2 of A.");
-  expect(summaryLine([b("a", "reading", 3), b("b", "reading", 4)])).toBe("Answers, graph and profiles stop at chapter 2 of A and chapter 3 of B.");
-  expect(summaryLine([b("a", "reading", 0)])).toBe("Answers, graph and profiles stop at the start of A.");
-  expect(summaryLine([b("a"), b("b", "not_started"), b("c", "not_started")])).toBe("Answers, graph and profiles leave out B and C.");
+  expect(summaryLine([b("a", "reading", 3), b("b")])).toBe("Cevaplar, grafik ve profiller şurada durur: A (2. bölüm).");
+  expect(summaryLine([b("a", "reading", 3), b("b", "reading", 4)])).toBe("Cevaplar, grafik ve profiller şurada durur: A (2. bölüm) ve B (3. bölüm).");
+  expect(summaryLine([b("a", "reading", 0)])).toBe("Cevaplar, grafik ve profiller şurada durur: A (başlangıç).");
+  expect(summaryLine([b("a"), b("b", "not_started"), b("c", "not_started")])).toBe("Cevaplar, grafik ve profiller bunları dışarıda bırakır: B ve C.");
   expect(summaryLine([b("a", "not_started")])).toBe(POSITION.usesNone);
 });
 
 test("the top-bar label over one world or several", () => {
-  expect(topBarLabel([w(b("a"), b("b"))])).toBe("All read");
-  expect(topBarLabel([w(b("a"), b("b", "not_started")), w(b("c"))])).toBe("2 of 3 read");
-  expect(topBarLabel([w(b("a"), b("b", "reading", 4))])).toBe("Ch. 3 · B");
-  expect(topBarLabel([w(b("a", "reading", 1)), w(b("c", "reading", 3))])).toBe("Ch. 1 · A +1");
+  expect(topBarLabel([w(b("a"), b("b"))])).toBe("Hepsi okundu");
+  expect(topBarLabel([w(b("a"), b("b", "not_started")), w(b("c"))])).toBe("2 / 3 okundu");
+  expect(topBarLabel([w(b("a"), b("b", "reading", 4))])).toBe("Böl. 3 · B");
+  expect(topBarLabel([w(b("a", "reading", 1)), w(b("c", "reading", 3))])).toBe("Böl. 1 · A +1");
 });
 
 test("chapter options and the one shown", () => {
@@ -31,7 +31,7 @@ test("chapter options and the one shown", () => {
   // a section between story chapters shows the chapter it falls in
   expect(pickedSeq({ ...b("a", "reading", 2) })).toBe(1);
   // a stored position before chapter 1 is offered as such
-  expect(chapterOptions(b("a", "reading", 0))[0]).toEqual({ seq: 0, label: "Before chapter 1" });
+  expect(chapterOptions(b("a", "reading", 0))[0]).toEqual({ seq: 0, label: "1. bölümden önce" });
 });
 
 test("limits: only when something is not finished", () => {

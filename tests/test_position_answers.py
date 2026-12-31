@@ -70,7 +70,7 @@ async def test_evidence_comes_only_from_chunks_the_reader_has_read(config):
     assert {s.id: s.name for s in answer.seeds} == {"h_ren": "Old Tam", "h_mira": "Mira Cole"}
     assert "Ren Ashby" not in prompt  # the merged name stays out of every prompt
     assert "Old Tam" in prompt
-    assert answer.position_note == "Answered from what you've read: up to chapter 2 of Hollow Gate"
+    assert answer.position_note == "Okuduğun yere göre cevaplandı: Hollow Gate kitabında 2. bölüme kadar"
 
 
 async def test_a_fact_beyond_the_position_cannot_appear_in_the_answer(config):
@@ -102,7 +102,7 @@ async def test_the_earlier_book_is_read_in_full_and_the_later_one_not_at_all(con
     assert "MARK-hb2-1" in prompt
     assert "MARK-hb2-2" not in prompt and "MARK-hb2-3" not in prompt
     assert "MARK-hb3" not in prompt
-    assert answer.position_note.endswith("up to chapter 1 of Hollow Keep")
+    assert answer.position_note.endswith("Hollow Keep kitabında 1. bölüme kadar")
 
 
 async def test_a_book_of_unknown_order_joins_only_when_marked_read(config):
@@ -163,7 +163,7 @@ async def test_other_worlds_are_answered_in_full_and_the_note_names_the_limited_
     position(config, chapter=2)
     answer, calls = await ask(config, world=None, question="Who is Zed Quill?")
     assert "MARK-ob1-1" in prompt_of(calls)  # Other Realm has no position
-    assert answer.position_note == "Answered from what you've read: up to chapter 2 of Hollow Gate"
+    assert answer.position_note == "Okuduğun yere göre cevaplandı: Hollow Gate kitabında 2. bölüme kadar"
     both = await ask(config, world=None, question=QUESTION)
     assert "SECRETFACT" not in prompt_of(both[1])
 
@@ -195,7 +195,7 @@ async def test_the_result_carries_the_note_only_when_a_position_applies(config):
     position(config, chapter=2)
     models, _ = scripted_models()
     limited = await tools.lore_search(config, QUESTION, models=models, world=HOLLOW)
-    assert limited["position_note"].endswith("up to chapter 2 of Hollow Gate")
+    assert limited["position_note"].endswith("Hollow Gate kitabında 2. bölüme kadar")
     models, _ = scripted_models()
     bypass = await tools.lore_search(config, QUESTION, models=models, world=HOLLOW, spoilers=True)
     assert "position_note" not in bypass and "SECRETFACT" in str(bypass["passages"])
@@ -226,7 +226,7 @@ async def test_the_deep_planner_draws_candidates_only_from_what_has_been_read(co
     for prompt in scripted.prompts("claims") + scripted.prompts("write"):
         for late in LATE:
             assert late not in prompt, late
-    assert answer.position_note.endswith("up to chapter 2 of Hollow Gate")
+    assert answer.position_note.endswith("Hollow Gate kitabında 2. bölüme kadar")
     shown = str([e for e in events if e["type"] in ("plan", "seeds", "edges", "section")])
     for late in ("Ren Ashby", "Dorn Vale", "Pip Marsh", "SECRETFACT"):
         assert late not in shown, late

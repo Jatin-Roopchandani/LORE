@@ -27,11 +27,11 @@ test("entries sit under Today, Yesterday and Earlier with the time, a badge only
   const today = screen.getByRole("region", { name: HISTORY.groups.today });
   expect(within(today).getByText("10:42")).toBeInTheDocument();
   expect(within(today).getByText("Beta Realm")).toBeInTheDocument();
-  expect(within(today).getByRole("img", { name: "Deep answer" })).toBeInTheDocument();
+  expect(within(today).getByRole("img", { name: "Derin analiz" })).toBeInTheDocument();
   const yesterday = screen.getByRole("region", { name: HISTORY.groups.yesterday });
-  expect(within(yesterday).getByText("Yesterday", { selector: ".mono" })).toBeInTheDocument();
+  expect(within(yesterday).getByText("Dün", { selector: ".mono" })).toBeInTheDocument();
   expect(within(yesterday).queryByText("Alpha Saga")).toBeNull(); // the selected world: no badge
-  expect(within(yesterday).queryByRole("img", { name: "Deep answer" })).toBeNull();
+  expect(within(yesterday).queryByRole("img", { name: "Derin analiz" })).toBeNull();
   // An old item with no world still reads fine: no badge.
   const earlier = screen.getByRole("region", { name: HISTORY.groups.earlier });
   expect(within(earlier).getByText("14 Oct")).toBeInTheDocument();

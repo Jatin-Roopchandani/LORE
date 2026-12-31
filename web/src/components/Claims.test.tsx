@@ -13,6 +13,6 @@ test("a citation opens its passage with the quote marked; hover reports the chun
   render(<Claims result={result} onHoverChunks={onHover} />, { wrapper: chaptersOf("b1") });
   fireEvent.mouseEnter(screen.getByText("Hope was to marry Lucy.").closest("li")!);
   expect(onHover).toHaveBeenCalledWith(["c3"]);
-  fireEvent.click(screen.getByRole("button", { name: /ch\.17/ }));
+  fireEvent.click(screen.getByRole("button", { name: /böl\.17/ }));
   expect(screen.getByText("was to have married me twenty years ago").tagName).toBe("MARK");
 });

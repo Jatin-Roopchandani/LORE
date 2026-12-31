@@ -135,7 +135,7 @@ test("an unreachable server: the local step with its message; choose another pro
   serve();
   const onDone = vi.fn();
   render(<ProviderSetup reason="unreachable" server="ollama" address="http://localhost:11434" onDone={onDone} />);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Ollama isn\u2019t running at http://localhost:11434");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Ollama çalışmıyor: http://localhost:11434. Başlat ya da başka bir sağlayıcı seç.");
   await userEvent.click(screen.getByRole("button", { name: LOCAL_MODEL.tryAgain }));
   expect(onDone).toHaveBeenCalled();
   await userEvent.click(screen.getByRole("button", { name: ONBOARD.anotherProvider }));
@@ -153,7 +153,7 @@ test("Settings: what runs now, the same cards, and switching back to lore.toml",
   await waitFor(() => expect(screen.getByLabelText(LOCAL_MODEL.addressLabel)).toHaveValue(OLLAMA));
   await userEvent.click(screen.getByRole("button", { name: LOCAL_MODEL.use }));
   expect(await screen.findByText(LOCAL_MODEL.saved)).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByTestId("local-active")).toHaveTextContent(`Local model · qwen:3b · at ${OLLAMA}`));
+  await waitFor(() => expect(screen.getByTestId("local-active")).toHaveTextContent(`Yerel model · qwen:3b · adres: ${OLLAMA}`));
   await userEvent.click(screen.getByRole("button", { name: LOCAL_MODEL.remove }));
   expect(await screen.findByText(LOCAL_MODEL.removed)).toBeInTheDocument();
   expect(within(screen.getByTestId("local-active")).getByText(/Gemini/)).toBeInTheDocument();

@@ -41,8 +41,8 @@ const select = (el: HTMLElement) => act(() => { document.getSelection()!.selectA
 test("the mode switch swaps the graph view for the reader and is remembered", async () => {
   const { unmount } = await renderOpened(<App />);
   expect(panes()).not.toHaveClass("read");
-  await userEvent.click(screen.getByRole("button", { name: "Menu" }));
-  await userEvent.click(screen.getByRole("button", { name: "Read" }));
+  await userEvent.click(screen.getByRole("button", { name: "Menü" }));
+  await userEvent.click(screen.getByRole("button", { name: "Oku" }));
   expect(panes()).toHaveClass("read");
   expect(await screen.findByText("The game is afoot.")).toBeInTheDocument();
   expect(localStorage.getItem("lore.mode")).toBe("read");
@@ -54,7 +54,7 @@ test("the mode switch swaps the graph view for the reader and is remembered", as
 test("the chat collapses with the button or Ctrl+\\, and stays that way", async () => {
   const { unmount } = await renderOpened(<App />);
   expect(panes()).not.toHaveClass("chat-closed");
-  await userEvent.click(screen.getAllByRole("button", { name: "Chat" })[0]);
+  await userEvent.click(screen.getAllByRole("button", { name: "Sohbet" })[0]);
   expect(panes()).toHaveClass("chat-closed");
   await userEvent.keyboard("{Control>}\\{/Control}");
   expect(panes()).not.toHaveClass("chat-closed");
@@ -70,14 +70,14 @@ test("in Read the chat starts collapsed, a floating button brings it back, and E
   await renderOpened(<App />);
   await screen.findByText("The game is afoot.");
   expect(panes()).toHaveClass("chat-closed");
-  await userEvent.click(screen.getByRole("button", { name: "Ask about the book" }));
+  await userEvent.click(screen.getByRole("button", { name: "Kitap hakkında sor" }));
   expect(panes()).not.toHaveClass("chat-closed");
-  expect(screen.queryByRole("button", { name: "Ask about the book" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Kitap hakkında sor" })).toBeNull();
   await userEvent.keyboard("{Escape}");
   expect(panes()).toHaveClass("chat-closed");
   // Explore keeps its own choice
-  await userEvent.click(screen.getByRole("button", { name: "Menu" }));   // in Read the navigation is a drawer
-  await userEvent.click(screen.getByRole("button", { name: "Explore" }));
+  await userEvent.click(screen.getByRole("button", { name: "Menü" }));   // in Read the navigation is a drawer
+  await userEvent.click(screen.getByRole("button", { name: "Keşfet" }));
   expect(panes()).not.toHaveClass("chat-closed");
 });
 
@@ -86,31 +86,31 @@ test("clicking a sentence and choosing Ask about this slides the chat open with 
   await renderOpened(<App />);
   await userEvent.click(await screen.findByText("The game is afoot.", { selector: ".sent" }));
   expect(panes()).toHaveClass("chat-closed");
-  await userEvent.click(await screen.findByRole("button", { name: "Ask about this" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Bunun hakkında sor" }));
   expect(panes()).not.toHaveClass("chat-closed");
-  expect(screen.getByRole("group", { name: "Attached passage" })).toHaveTextContent("The game is afoot.");
+  expect(screen.getByRole("group", { name: "Eklenen pasaj" })).toHaveTextContent("The game is afoot.");
 });
 
 test("Ask about this attaches the passage, and the question goes with it as context", async () => {
   localStorage.setItem("lore.mode", "read");
   await renderOpened(<App />);
   select(await screen.findByText("The game is afoot."));
-  await userEvent.click(await screen.findByRole("button", { name: "Ask about this" }));
-  const box = await screen.findByPlaceholderText("Ask about this passage…");
-  expect(screen.getByRole("group", { name: "Attached passage" })).toHaveTextContent("The game is afoot.");
+  await userEvent.click(await screen.findByRole("button", { name: "Bunun hakkında sor" }));
+  const box = await screen.findByPlaceholderText("Bu pasaj hakkında sor…");
+  expect(screen.getByRole("group", { name: "Eklenen pasaj" })).toHaveTextContent("The game is afoot.");
   await userEvent.type(box, "Who says it?{Enter}");
   await waitFor(() => expect(asks).toHaveLength(1));
   expect(asks[0]).toEqual({ question: "Who says it?", context: { quote: "The game is afoot.", book_id: "b1", chapter: 1, chunk_id: "b1:1:0" } });
-  expect(screen.queryByRole("group", { name: "Attached passage" })).toBeNull();
+  expect(screen.queryByRole("group", { name: "Eklenen pasaj" })).toBeNull();
 });
 
 test("What is this? asks at once, with the same context", async () => {
   localStorage.setItem("lore.mode", "read");
   await renderOpened(<App />);
   select(await screen.findByText("The game is afoot."));
-  await userEvent.click(await screen.findByRole("button", { name: "What is this?" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Bu nedir?" }));
   await waitFor(() => expect(asks).toHaveLength(1));
-  expect(asks[0].question).toBe("What is “The game is afoot.” referring to here?");
+  expect(asks[0].question).toBe("“The game is afoot.” burada neye işaret ediyor?");
   expect(asks[0].context).toMatchObject({ quote: "The game is afoot.", book_id: "b1" });
 });
 
@@ -119,7 +119,7 @@ test("on a phone the chat starts closed whatever the desktop saved, and what it 
   phone = true;
   await renderOpened(<App />);
   expect(panes()).toHaveClass("chat-closed");
-  await userEvent.click(screen.getAllByRole("button", { name: "Chat" })[0]);
+  await userEvent.click(screen.getAllByRole("button", { name: "Sohbet" })[0]);
   expect(panes()).not.toHaveClass("chat-closed");
   expect(localStorage.getItem("lore.chatOpen")).toBe("1");  // the desktop choice stays
 });
@@ -128,8 +128,8 @@ test("opening the navigation overlays the page: nothing about the content's layo
   await renderOpened(<App />);
   const app = document.querySelector(".app") as HTMLElement;
   const before = [app.className, panes().className, panes().getAttribute("style")];
-  await userEvent.click(screen.getByRole("button", { name: "Menu" }));
-  expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Menü" }));
+  expect(screen.getByRole("navigation", { name: "Ana menü" })).toBeInTheDocument();
   expect([app.className, panes().className, panes().getAttribute("style")]).toEqual(before);
   expect(document.querySelector(".nav-backdrop")).not.toBeNull();
   expect(app.contains(document.querySelector(".nav"))).toBe(true);   // beside the page in the DOM, over it in the CSS (position: fixed)

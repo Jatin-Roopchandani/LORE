@@ -268,7 +268,7 @@ class Prose(_StoryProse):
     sentences: list[Sentence]
 
 # Rendered by code, never by the model.
-UNANSWERED_LEAD = "The passages found don't answer:"
+UNANSWERED_LEAD = "Bulunan pasajların yanıtlamadığı noktalar:"
 
 
 WRITER_PROMPT = """Write the answer to the question from the numbered facts below.
@@ -309,6 +309,10 @@ story. Every sentence lists the numbers of the facts it uses, in `claims`.
   ("because", "so", "as", "while", "later", "the result of", "which led
   to") unless a cited fact states it. When unsure, write two plain
   sentences instead of one joined one.
+- Language: write every sentence in the language of the question and the
+  facts (natural Turkish / Türkçe by default); never switch to English
+  unless the question and facts are English. Keep JSON keys and fixed
+  values in English.
 
 Question: {question}
 Parts:
@@ -775,6 +779,8 @@ introduction needs, no list of events.
   show", "The passages say").
 - Never put fact numbers or any citation inside the sentence text.
 - Each item in `sentences` is exactly one sentence.
+- Language: write every sentence in the language of the subject and the
+  facts (natural Turkish / Türkçe by default). Keep JSON keys in English.
 {order_note}
 Facts:
 {facts}
@@ -882,6 +888,10 @@ Every sentence lists the numbers of the facts it uses, in `claims`.
   she or they where it is clear who is meant, instead of repeating the name.
 - Each item in `sentences` is exactly one sentence; a paragraph is several
   items. Set new_paragraph as the field; never write it in the text.
+- Language: write every sentence (including all sentence kinds, summaries,
+  counters and gaps) in the language of the question and the facts (natural
+  Turkish / Türkçe by default); never switch to English unless they are
+  English. Keep JSON keys and fixed values in English.
 {length}{readings}
 Question: {question}
 Parts:
@@ -1532,7 +1542,7 @@ def compose_text(prose: Sequence[ProseSentence], unanswered: Sequence[str] = (),
     return text
 
 
-SHORT_ANSWER_HEADING = "Short answer"
+SHORT_ANSWER_HEADING = "Kısa cevap"
 
 
 def compose_answer(short: Sequence[ProseSentence], prose: Sequence[ProseSentence],
@@ -1546,7 +1556,7 @@ def compose_answer(short: Sequence[ProseSentence], prose: Sequence[ProseSentence
     return lead + ("\n\n" + body if body else "")
 
 
-CONTENTS_HEADING = "Contents"
+CONTENTS_HEADING = "İçindekiler"
 
 
 def compose_sections(sections: Sequence, short: Sequence[ProseSentence] = ()) -> str:

@@ -9,17 +9,17 @@ test("picks the most-connected entity of each kind, in overview order", () => {
     node("y", "Scotland Yard", "Faction"), node("w", "Watson", "Character"), node("l", "Lestrade", "Character"),
     node("p2", "Lauriston Gardens", "Place")]));
   expect(q).toEqual([
-    "How is Holmes connected to Watson?",
-    "Tell me about Holmes",
-    "What happens in Baker Street?",
-    "What part does Scotland Yard play in the story?",
+    "Holmes ile Watson arasındaki bağlantı nedir?",
+    "Holmes hakkında bilgi ver",
+    "Baker Street mekanında neler oluyor?",
+    "Scotland Yard hikâyede nasıl bir rol oynuyor?",
   ]);
 });
 
 test("skips templates whose kind is missing", () => {
   expect(exampleQuestions(data([node("h", "Holmes", "Character"), node("x", "A Pipe", "Object")])))
-    .toEqual(["Tell me about Holmes"]);
-  expect(exampleQuestions(data([node("p", "Baker Street", "Place")]))).toEqual(["What happens in Baker Street?"]);
+    .toEqual(["Holmes hakkında bilgi ver"]);
+  expect(exampleQuestions(data([node("p", "Baker Street", "Place")]))).toEqual(["Baker Street mekanında neler oluyor?"]);
 });
 
 test("no overview, no examples", () => {
@@ -38,5 +38,5 @@ test("names lose a leading honorific and a trailing degree suffix", () => {
   expect(plainName("Drebber")).toBe("Drebber");
   expect(plainName("Mr.")).toBe("Mr.");
   expect(exampleQuestions(data([node("h", "Mr. Sherlock Holmes", "Character"), node("w", "John H. Watson, M.D.", "Character")])))
-    .toEqual(["How is Sherlock Holmes connected to John H. Watson?", "Tell me about Sherlock Holmes"]);
+    .toEqual(["Sherlock Holmes ile John H. Watson arasındaki bağlantı nedir?", "Sherlock Holmes hakkında bilgi ver"]);
 });

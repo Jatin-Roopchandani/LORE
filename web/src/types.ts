@@ -127,9 +127,11 @@ export interface SubgraphLink { subject: string; subject_id: string; object: str
   count: number; predicates: Record<string, number> }
 export interface SubgraphData { nodes: SubgraphNode[]; edges: SubgraphLink[]; truncated: boolean; depth: number }
 export const edgeKey = (e: Edge) => `${e.subject_id}|${e.predicate}|${e.object_id}|${e.chunk_id}`;
-export interface BookJob { stage: string; state: "running" | "waiting_quota" | "waiting_key" | "failed" | "done" | "idle";
+export interface BookJob { stage: string; state: "running" | "waiting_quota" | "waiting_window" | "waiting_key" | "failed" | "done" | "idle";
   done: number; total: number; stopped_reason: string | null; resumable_at: string | null;
   can_continue: boolean; continue_reason: string;
+  // The book was started with "Şimdi başlat": runs outside the nightly processing window.
+  urgent?: boolean;
   // The server resumes this paused book by itself at resumable_at (multi mode's worker, `lore ui`); absent from older servers.
   auto_resume?: boolean;
   // The provider the book's latest run used (multi mode: the user's choice at the time); absent from older servers.
@@ -296,6 +298,7 @@ export interface TraceRecord { request_id: string; user_id: string; created_at: 
 export interface BigBookNote { parts: number; days: number; finish_at: string; rough: boolean; sample: boolean }
 export type UploadProcessing =
   | { state: "processing"; big_book?: BigBookNote } | { state: "queued"; job: number; big_book?: BigBookNote } | { state: "busy"; big_book?: BigBookNote }
+  | { state: "waiting_window"; resumable_at: string; job?: number }
   // reason "token_cap": the user's own daily token cap (a billed provider), not Gemini's allowance.
   | { state: "waiting"; resumable_at: string; reason?: "token_cap"; big_book?: BigBookNote }
   // A paid provider (Claude, OpenAI) and an estimate above the threshold: nothing started; Continue confirms.

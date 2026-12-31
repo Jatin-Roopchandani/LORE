@@ -97,7 +97,7 @@ SHORT_CLAIMS = 40
 SAME_BEAT_OVERLAP = 0.6
 
 # Said when the stretch asked about holds nothing the reader may see.
-NOTHING_VISIBLE = "Nothing in that part of the story is within what you have read."
+NOTHING_VISIBLE = "Hikâyenin o bölümünde, okuduğun kısımda görünen bir şey yok."
 
 _ORDINALS = {w: i for i, w in enumerate(
     "first second third fourth fifth sixth seventh eighth ninth tenth".split(), start=1)}

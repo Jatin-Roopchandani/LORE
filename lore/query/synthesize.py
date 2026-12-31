@@ -49,7 +49,7 @@ if TYPE_CHECKING:  # write.py never imports this module, so no cycle at runtime
 
 Generate = Callable[[str, type[BaseModel]], Awaitable[BaseModel]]
 
-REFUSAL = "The loaded books do not contain enough to answer that."
+REFUSAL = "Yüklü kitaplar buna cevap vermek için yeterli bilgi içermiyor."
 
 MIN_QUOTE_WORDS = 4
 # Claims read per synthesis call (per part, under synthesize_parts). The
@@ -92,6 +92,9 @@ passages leave out.
 To quote words that are not next to each other in the passage, join the
 pieces with "..."; every piece must be copied word for word, in the
 passage's order, and be at least {min_segment} words long.
+- Language: write every claim's `text` in the language of the question and
+  the passages (natural Turkish / Türkçe by default); copy `quote` verbatim
+  and keep JSON keys in English.
 
 Question: {question}
 {context}{checklist}{relations}

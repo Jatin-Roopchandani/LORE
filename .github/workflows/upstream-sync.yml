@@ -1,0 +1,144 @@
+name: Upstream sync (open a PR, never push to main)
+
+# Checks Jatin-Roopchandani/LORE's main branch daily (and on demand). When it
+# has commits this fork does not, opens a branch `upstream-sync/<date>` and a
+# pull request against `main`. It NEVER merges or pushes to `main`: a person
+# reviews the PR and decides whether to merge it or close it.
+#
+# Required repository settings for the pull request to be opened:
+#   Settings -> Actions -> General -> Workflow permissions:
+#     "Read and write permissions" (or "Read repository and packages" plus the
+#     pull-requests: write permission on the job below is not enough when the
+#     repository default is read-only), and
+#     "Allow GitHub Actions to create and approve pull requests" checked.
+#   Alternatively replace GITHUB_TOKEN with a fine-grained personal access
+#   token stored as an Actions secret (contents: read/write + pull_requests:
+#   write) and pass it to actions/checkout's `token` input.
+#
+# The workflow needs: contents: write (to push the sync branch) and
+# pull-requests: write (to open the PR).
+
+on:
+  schedule:
+    - cron: "17 3 * * *"  # every day at 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out this fork's main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Fetch upstream main
+        id: fetch
+        run: |
+          git remote add upstream https://github.com/Jatin-Roopchandani/LORE.git
+          git fetch --no-tags upstream main
+          upstream_sha=$(git rev-parse upstream/main)
+          base_sha=$(git rev-parse HEAD)
+          echo "upstream_sha=$upstream_sha" >> "$GITHUB_OUTPUT"
+          echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
+          if git merge-base --is-ancestor "$upstream_sha" HEAD; then
+            echo "new_commits=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new_commits=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Prepare sync branch and PR body
+        if: steps.fetch.outputs.new_commits == 'true'
+        id: prepare
+        env:
+          UPSTREAM_SHA: ${{ steps.fetch.outputs.upstream_sha }}
+          BASE_SHA: ${{ steps.fetch.outputs.base_sha }}
+        run: |
+          branch="upstream-sync/$(date -u +%Y-%m-%d)"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          echo "count=$(git rev-list --count HEAD..upstream/main)" >> "$GITHUB_OUTPUT"
+          git checkout -B "$branch"
+          conflicts="none"
+          if git merge --no-edit upstream/main; then
+            echo "merged=true" >> "$GITHUB_OUTPUT"
+          else
+            conflicts=$(git diff --name-only --diff-filter=U | tr '\n' ' ')
+            git merge --abort || true
+            git merge --no-commit --no-ff upstream/main || true
+            echo "merged=false" >> "$GITHUB_OUTPUT"
+          fi
+          {
+            echo "## Upstream sync: Jatin-Roopchandani/LORE"
+            echo
+            echo "Upstream \`main\` is now at \`${UPSTREAM_SHA:0:10}\`; this branch was \`${BASE_SHA:0:10}\`."
+            echo
+            echo "- Commits brought in: $(git rev-list --count "$BASE_SHA..$UPSTREAM_SHA")"
+            echo "- Merge conflicts: $conflicts"
+            echo
+            echo "### Commits"
+            git log --oneline --no-merges "$BASE_SHA..$UPSTREAM_SHA" | head -100
+            echo
+            echo "### Files changed"
+            git diff --stat "$BASE_SHA"..upstream/main | tail -60
+            echo
+            echo "Review, then merge this PR yourself or close it. Nothing is ever merged into \`main\` automatically."
+            echo
+            echo "> Workflow requirement: \`GITHUB_TOKEN\` needs \`contents: write\` and \`pull-requests: write\`; in Settings -> Actions -> General, enable read/write permissions and \"Allow GitHub Actions to create and approve pull requests\" (or use a PAT secret)."
+          } > /tmp/pr-body.md
+          cat /tmp/pr-body.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit merge (if conflict-free)
+        if: steps.fetch.outputs.new_commits == 'true' && steps.prepare.outputs.merged == 'true'
+        env:
+          UPSTREAM_SHA: ${{ steps.fetch.outputs.upstream_sha }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: merge upstream main ($(echo "$UPSTREAM_SHA" | cut -c1-10))" || true
+
+      - name: Commit conflicted branch for review
+        if: steps.fetch.outputs.new_commits == 'true' && steps.prepare.outputs.merged == 'false'
+        env:
+          UPSTREAM_SHA: ${{ steps.fetch.outputs.upstream_sha }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore: upstream sync $(echo "$UPSTREAM_SHA" | cut -c1-10) (conflicts need review)" || true
+
+      - name: Push sync branch
+        if: steps.fetch.outputs.new_commits == 'true'
+        env:
+          BRANCH: ${{ steps.prepare.outputs.branch }}
+        run: |
+          case "$BRANCH" in
+            main|master) echo "refusing to push to $BRANCH"; exit 1 ;;
+          esac
+          git push --force origin "HEAD:refs/heads/${BRANCH}"
+
+      - name: Open pull request (never merge)
+        if: steps.fetch.outputs.new_commits == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ steps.prepare.outputs.branch }}
+          UPSTREAM_SHA: ${{ steps.fetch.outputs.upstream_sha }}
+        run: |
+          existing=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            echo "An open PR (#$existing) already exists for $BRANCH; updated it via push."
+            gh pr edit "$existing" --body-file /tmp/pr-body.md
+          else
+            gh pr create --base main --head "$BRANCH" \
+              --title "Upstream sync: Jatin-Roopchandani/LORE main ($(echo "$UPSTREAM_SHA" | cut -c1-10))" \
+              --body-file /tmp/pr-body.md
+          fi

@@ -43,7 +43,7 @@ test("a long guide without its own contents list gets one", () => {
   expect(GUIDES["self-hosting"].contents).toEqual([]);
   render(<Docs slug="guide" signedIn={false} />);
   expect(screen.getByRole("heading", { level: 1, name: GUIDES.guide.title })).toBeInTheDocument();
-  expect(screen.getByRole("navigation", { name: "Contents" })).toBeInTheDocument();
+  expect(screen.getByRole("navigation", { name: "İçindekiler" })).toBeInTheDocument();
   expect(document.title).toBe(GUIDES.guide.docTitle);
 });
 

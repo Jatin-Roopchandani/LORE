@@ -42,7 +42,7 @@ export function AskBox({ attachment, onDetach, onAsk, busy, depth = "auto", onDe
           {onDetach && <button type="button" className="tbtn icon" aria-label={READER.detach} onClick={onDetach}>×</button>}
         </div>
       )}
-      <input id="ask-input" ref={input} autoComplete="off" maxLength={2000} placeholder={placeholder} aria-label="Question" value={q}
+      <input id="ask-input" ref={input} autoComplete="off" maxLength={2000} placeholder={placeholder} aria-label="Soru" value={q}
         onChange={(e) => setQ(e.target.value)} aria-keyshortcuts={stoppable ? "Escape" : undefined} />
       {stoppable
         // Two elements, not one whose type changes: a Stop click that turns the button into Ask (type submit) before the

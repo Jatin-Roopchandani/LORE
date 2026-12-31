@@ -12,7 +12,11 @@ dist/
 
 # secrets — belt and braces
 .env
+.env.varak
 kaggle.json
+
+# local docker-compose.varak data folder
+/varak-lore-data/
 
 # editors / os
 .vscode/

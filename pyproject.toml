@@ -27,6 +27,7 @@ dependencies = [
     "anthropic>=2.6.0",
     "openai>=3.46.0",
     "argon2-cffi>=23.1",
+    "tzdata>=2024.1",
 ]
 
 [project.scripts]
@@ -52,5 +53,6 @@ markers = [
     "network: tests allowed to reach non-local hosts (opts out of the socket guard)",
     "postgres: runs migrations against a throwaway postgres container; needs docker and LORE_TEST_POSTGRES=1",
     "factual_default: run with the shipped write.PROSE_FACTUAL default (conftest pins it on otherwise)",
+    "processing_window: tests that exercise the nightly processing window (conftest leaves it off otherwise)",
 ]
 asyncio_mode = "auto"

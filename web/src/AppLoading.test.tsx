@@ -43,7 +43,7 @@ test("a library that can't be read says so, with a way to try again", async () =
   library.mockResolvedValueOnce({ error: { code: "unreachable", message: "" } }).mockResolvedValue(none);
   books.mockResolvedValue({ books: [], gemini: { used_today: 0, limit: 1, answer_reserve: 0 } });
   render(<App />);
-  expect(await screen.findByRole("alert")).toHaveTextContent(/isn't reachable/);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/ulaşılamıyor/);
   expect(saysEmpty()).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: READER.retry }));
   expect(await screen.findByText(LIBPAGE.emptyTitle)).toBeInTheDocument();

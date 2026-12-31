@@ -6,7 +6,7 @@ const q = (remaining: number) => ({ provider: "gemini" as const, resets_at: "x",
 
 test("shows remaining over limit and warns when low", () => {
   render(<QuotaChip quota={q(40)} showInternals />);
-  const chip = screen.getByText("Gemini: 40 / 1000 left");
+  const chip = screen.getByText("Gemini: 40 / 1000 kaldı");
   expect(chip).toHaveClass("warn");
 });
 

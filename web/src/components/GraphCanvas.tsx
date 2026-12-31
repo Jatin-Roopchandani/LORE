@@ -404,5 +404,5 @@ export function GraphCanvas({ view, positions, onNodeClick, onEdgeClick, pinned 
     const ratio = Math.min(s.getCamera().ratio, 0.7);
     s.getCamera().animate({ x: at.x, y: at.y, ratio }, { duration: prefersReducedMotion() ? 0 : 300 });
   }, [focusRequest]);
-  return <div ref={box} className="gcanvas" role="img" aria-label="Entities and relationships used for the answer" />;
+  return <div ref={box} className="gcanvas" role="img" aria-label="Cevap için kullanılan varlıklar ve ilişkiler" />;
 }

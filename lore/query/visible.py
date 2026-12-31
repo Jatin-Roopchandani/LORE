@@ -199,15 +199,15 @@ class PositionView:
     def _one(self) -> str:
         n = self.chapter if self.number is None else self.number
         named = f" ({self.heading})" if self.heading and n else ""
-        return f"up to chapter {n}{named} of {self.title}"
+        return f"{self.title} kitabında {n}. bölüme{named} kadar"
 
     def place(self) -> str:
         if self.book_id is None:
-            return _titles(self.finished) if self.finished else "no books yet"
+            return _titles(self.finished) if self.finished else "henüz okunan kitap yok"
         return "; ".join([self._one(), *(o._one() for o in self.others)])
 
     def note(self) -> str:
-        return f"Answered from what you've read: {self.place()}"
+        return f"Okuduğun yere göre cevaplandı: {self.place()}"
 
 
 def position_note(views: Sequence[PositionView]) -> str | None:
@@ -219,14 +219,14 @@ def position_note(views: Sequence[PositionView]) -> str | None:
     if len(views) == 1:
         return views[0].note()
     parts = "; ".join(v.place() for v in views)
-    return f"Answered from what you've read: {parts}"
+    return f"Okuduğun yere göre cevaplandı: {parts}"
 
 
 def _titles(titles: Sequence[str]) -> str:
     titles = list(titles)
     if len(titles) <= 2:
-        return " and ".join(titles)
-    return ", ".join(titles[:-1]) + f" and {titles[-1]}"
+        return " ve ".join(titles)
+    return ", ".join(titles[:-1]) + f" ve {titles[-1]}"
 
 
 # --- the progress list: each book finished, in progress or not started ------------------

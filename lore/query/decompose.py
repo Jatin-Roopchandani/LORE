@@ -91,6 +91,9 @@ together ask exactly what the question asks.
 {thematic}- Each sub-question must make sense on its own: repeat the names it needs
   instead of "he", "she", "it", "they" or "that".
 - Do not answer, and do not add anything the question does not ask.
+- Language: keep every sub-question, label and lens in the language of the
+  question (natural Turkish / Türkçe by default); keep JSON keys and fixed
+  values in English.
 {extras}"""
 
 _ITEM_RULE = """

@@ -1171,7 +1171,7 @@ def process(
             job = run_book(conn, config, book_id, stages, force=force)
         except JobRefused as exc:
             typer.echo(f"process refused: {exc}")
-            if "resets at" in str(exc):
+            if "resets at" in str(exc) or "yenilenir" in str(exc):
                 typer.echo("pass --force to try anyway")
             raise typer.Exit(1)
         by_name = {s.name: s._stage for s in stages}

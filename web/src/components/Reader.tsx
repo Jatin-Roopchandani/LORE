@@ -738,7 +738,7 @@ function TextSettingsPanel({ text, canSpread, onChange, onClose }: { text: TextS
       <fieldset><legend>{READER.lineWidth}</legend>
         {widths.map((w) => <label key={w}><input type="radio" name="reader-width" checked={text.width === w} onChange={() => onChange({ width: w })} />{READER[w]}</label>)}
       </fieldset>
-      <button className="tbtn" type="button" onClick={() => onChange(DEFAULT_TEXT)}>Reset</button>
+      <button className="tbtn" type="button" onClick={() => onChange(DEFAULT_TEXT)}>Sıfırla</button>
     </div>
   );
 }

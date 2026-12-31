@@ -71,7 +71,7 @@ test("an item round-trips without a duplicate answer; old items with one still r
   expect(back).not.toHaveProperty("answer");
   expect(answerOf(back)).toEqual(result);
   expect(answerOf({ ...item("old"), answer: result })).toEqual(result);
-  expect(answerOf(item("none"))).toBeNull();
+  expect(answerOf(item("yok"))).toBeNull();
 });
 
 test("a stored message replays as its steps then its answer; a truncated one as a too_large error", async () => {

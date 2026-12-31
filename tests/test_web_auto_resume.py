@@ -60,8 +60,8 @@ def test_a_book_waiting_for_continue_is_never_resumed(config):
     from lore.db.sqlite import open_db
     conn = open_db(config.sqlite_path)
     jobs.start_job(conn, "b1", "extract", 10, now=NOW)
-    jobs.stop_switch(conn, "b1", "Paused: LORE couldn't reach Gemini after several"
-                     " tries. Press Continue to try again.", now=NOW)
+    jobs.stop_switch(conn, "b1", "Duraklatıldı: LORE birkaç denemeden sonra Gemini sunucusuna ulaşamadı."
+                     " Yeniden denemek için Devam Et'e bas.", now=NOW)
     conn.close()
     assert _resume(_app(config, [FakeStage()])) is None
 

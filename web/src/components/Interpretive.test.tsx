@@ -77,7 +77,7 @@ test("with several parts, each part is an h2 and its sections h3 beneath it, in 
   const parts = [...nav.querySelectorAll(":scope > ol > li.part")];
   expect(parts.map((li) => li.querySelector(":scope > .entry > a")?.textContent)).toEqual([lens.PART_A, lens.PART_B]);
   const h2 = [...container.querySelectorAll(".sectioned h2.part-heading")].map((n) => n.textContent);
-  expect(h2).toEqual([lens.PART_A, lens.PART_B, "Counter-case and limits"]);
+  expect(h2).toEqual([lens.PART_A, lens.PART_B, "Karşı görüş ve sınırlar"]);
   expect(screen.getByRole("heading", { name: "What did Rin risk", level: 3 })).toHaveClass("section-heading");
   expect(container.querySelector(".group-heading")).toBeNull();
 });
@@ -89,7 +89,7 @@ test("the contents numbers parts 1, 2, ... and their sections 1.1, 2.1, with non
   expect(nums).toEqual(["1.", "1.1", "2.", "2.1", "3."]);
   expect(new Set(nums).size).toBe(nums.length);
   expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(
-    [lens.PART_A, "What did Rin risk", lens.PART_B, "Who stood by Tam", "Counter-case and limits"]);
+    [lens.PART_A, "What did Rin risk", lens.PART_B, "Who stood by Tam", "Karşı görüş ve sınırlar"]);
 });
 
 test("every contents entry is a link to an anchor that exists", () => {
@@ -137,7 +137,7 @@ test("a failed or empty section is in neither the contents nor the body", () => 
   expect(screen.queryByText("Who stood by Rin")).toBeNull();
   expect(screen.queryByText(/couldn.t be written\.$/)).toBeNull();     // no per-section failure line
   const nav = screen.getByRole("navigation", { name: DEEP.contents });
-  expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual([lens.PART_A, "What did Rin risk", lens.PART_B, "Who stood by Tam", "Counter-case and limits"]);
+  expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual([lens.PART_A, "What did Rin risk", lens.PART_B, "Who stood by Tam", "Karşı görüş ve sınırlar"]);
   expect(container.querySelectorAll("section.answer-section")).toHaveLength(3);
 });
 
@@ -145,8 +145,8 @@ test("one muted line at the end says how many sections could not be written", ()
   const { container } = view(lens.full);
   const line = container.querySelector(".unwritten")!;
   expect(line.textContent).toBe(DEEP.unwritten(2));
-  expect(DEEP.unwritten(2)).toBe("2 sections couldn't be written");
-  expect(DEEP.unwritten(1)).toBe("1 section couldn't be written");
+  expect(DEEP.unwritten(2)).toBe("2 bölüm yazılamadı");
+  expect(DEEP.unwritten(1)).toBe("1 bölüm yazılamadı");
   const sectioned = container.querySelector(".sectioned")!;
   expect(sectioned.lastElementChild).toBe(line);
 });

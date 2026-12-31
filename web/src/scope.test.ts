@@ -30,44 +30,44 @@ test("books in no world come last under All worlds and never into a world", () =
 
 test("one world with one book, nothing limited: the limit is plainly off", () => {
   const c = chip("1", [list(WORLDS[0], [pb("m", "Monte Cristo", "finished")])]);
-  expect(c).toEqual({ full: "Monte Cristo \u00b7 1 book \u00b7 Spoiler limit off", mid: "1 book \u00b7 No limit", short: "No limit", limited: false });
+  expect(c).toEqual({ full: "Monte Cristo \u00b7 1 kitap \u00b7 Spoiler sınırı kapalı", mid: "1 kitap \u00b7 Sınır yok", short: "Sınır yok", limited: false });
 });
 
 test("one book being read: the chapter and its name", () => {
   const c = chip("1", [list(WORLDS[0], [pb("m", "Monte Cristo", "reading", 13)])]);
-  expect(c.full).toBe("Monte Cristo \u00b7 1 book \u00b7 Ch. 12 \u00b7 The Chase");
-  expect(c.short).toBe("Ch. 12");
+  expect(c.full).toBe("Monte Cristo \u00b7 1 kitap \u00b7 Böl. 12 \u00b7 The Chase");
+  expect(c.short).toBe("Böl. 12");
   expect(c.limited).toBe(true);
 });
 
 test("a series world mid-book 2 names the book too", () => {
   const c = chip("2", [list(WORLDS[1], [pb("e", "The Eye of the World", "finished"), pb("g", "The Great Hunt", "reading", 13)])]);
-  expect(c.full).toBe("Wheel of Time \u00b7 2 books \u00b7 Ch. 12 \u00b7 The Chase \u00b7 The Great Hunt");
-  expect(c.mid).toBe("2 books \u00b7 Ch. 12");
+  expect(c.full).toBe("Wheel of Time \u00b7 2 kitap \u00b7 Böl. 12 \u00b7 The Chase \u00b7 The Great Hunt");
+  expect(c.mid).toBe("2 kitap \u00b7 Böl. 12");
 });
 
 test("books switched off show as N of M", () => {
   const c = chip("2", [], { hidden: new Set(["g"]) });
-  expect(c.full).toContain("1 of 2 books");
+  expect(c.full).toContain("2 kitaptan 1 tanesi");
 });
 
 test("All worlds: how many worlds are limited, not one chapter", () => {
   const lists = [list(WORLDS[0], [pb("m", "Monte Cristo", "reading", 5)]), list(WORLDS[1], [pb("e", "E", "finished"), pb("g", "G", "not_started")]), list(WORLDS[2], [pb("s", "S", "finished")])];
   const c = chip("all", lists);
-  expect(c.full).toBe("All worlds \u00b7 4 books \u00b7 limits on in 2 worlds");
-  expect(c.short).toBe("limits on");
-  expect(chip("all", [list(WORLDS[2], [pb("s", "S", "finished")])]).full).toBe("All worlds \u00b7 4 books \u00b7 Spoiler limit off");
+  expect(c.full).toBe("Tüm dünyalar \u00b7 4 kitap \u00b7 2 dünyada sınır açık");
+  expect(c.short).toBe("sınırlar açık");
+  expect(chip("all", [list(WORLDS[2], [pb("s", "S", "finished")])]).full).toBe("Tüm dünyalar \u00b7 4 kitap \u00b7 Spoiler sınırı kapalı");
 });
 
 test("in the reader the chip follows the book being read", () => {
   const read = pb("g", "The Great Hunt", "reading", 13);
-  expect(chip("2", [list(WORLDS[1], [pb("e", "E", "finished"), read])], { focused: read }).full).toContain("Ch. 12 \u00b7 The Chase \u00b7 The Great Hunt");
+  expect(chip("2", [list(WORLDS[1], [pb("e", "E", "finished"), read])], { focused: read }).full).toContain("Böl. 12 \u00b7 The Chase \u00b7 The Great Hunt");
 });
 
 test("books that are not set up are counted as such, not as no books", () => {
   const books = [{ ...book("m", "Monte Cristo"), status: "chunked" }];
-  expect(chip("1", [], { books }).full).toContain("Nothing set up yet");
-  expect(chip("1", [], { books: [] }).full).toContain("No books");
+  expect(chip("1", [], { books }).full).toContain("Henüz bir şey ayarlanmadı");
+  expect(chip("1", [], { books: [] }).full).toContain("Kitap yok");
 });
 
 test("a book being read with no spoiler limit says so: it only counts as finished", () => {

@@ -52,6 +52,9 @@ states or clearly implies.
 
 Rules:
 - Use the entity's fullest name as written in the passage.
+- Language: keep JSON keys, entity kinds and predicate names in English, and
+  copy `evidence` verbatim; write any other text in the passage's language
+  (natural Turkish / Türkçe by default).
 - Prefer these predicates when one fits (subject kind -> object kind: meaning):
 {predicates}
   Otherwise use a short SCREAMING_SNAKE_CASE verb phrase.

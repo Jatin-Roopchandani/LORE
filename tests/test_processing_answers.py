@@ -86,8 +86,8 @@ async def test_a_world_of_one_unprocessed_book_says_it_is_still_being_processed(
     answer, calls = await ask(config, wid)
     assert answer.mode == "empty" and answer.claims == ()
     assert answer.text == (
-        "Les Misérables is still being processed (969 of 1,051 parts read), so it can't be"
-        " searched yet. It continues automatically after 08:00 UTC. Ask again when it's ready.")
+        "Les Misérables hâlâ işleniyor (969 / 1051 parça okundu); bu yüzden henüz aranamıyor."
+        " Şu saatten sonra otomatik devam eder: 08:00 UTC. Hazır olunca tekrar sor.")
     assert answer.processing == (ProcessingBook(
         book_id="big", title=BIG, stage="extract", state="waiting_quota", done=969,
         total=1051, resumable_at="2026-11-18T08:00:00+00:00"),)
@@ -100,8 +100,8 @@ async def test_a_running_book_is_processing_now(config):
     running(config)
     answer, _ = await ask(config, wid)
     assert answer.text == (
-        "Les Misérables is still being processed (12 of 1,051 parts read), so it can't be"
-        " searched yet. It is processing now. Ask again when it's ready.")
+        "Les Misérables hâlâ işleniyor (12 / 1051 parça okundu); bu yüzden henüz aranamıyor."
+        " Şu an işleniyor. Hazır olunca tekrar sor.")
     assert answer.processing[0].state == "running"
 
 
@@ -109,15 +109,15 @@ async def test_a_running_job_with_no_heartbeat_is_paused_not_processing(config):
     wid = add_book(config)
     running(config, now=datetime(2026, 1, 1, tzinfo=timezone.utc))
     answer, _ = await ask(config, wid)
-    assert "It is paused: press Continue in the Library." in answer.text
+    assert "Duraklatıldı: Kütüphane'den Devam Et'e bas." in answer.text
     assert answer.processing[0].state == "idle"
 
 
 async def test_a_book_with_no_job_yet_has_not_been_processed(config):
     wid = add_book(config, status="registered")
     answer, _ = await ask(config, wid)
-    assert answer.text == ("Les Misérables hasn't been processed yet, so it can't be searched."
-                           " Ask again when it's ready.")
+    assert answer.text == ("Les Misérables henüz işlenmediği için aranamıyor."
+                           " Hazır olunca tekrar sor.")
     assert answer.processing == (ProcessingBook(
         book_id="big", title=BIG, stage=None, state="not_started", done=None, total=None,
         resumable_at=None),)
@@ -125,9 +125,9 @@ async def test_a_book_with_no_job_yet_has_not_been_processed(config):
 
 @pytest.mark.parametrize("stop, said", [
     (lambda c: jobs.stop_key(c, "big", "bad key", now=NOW),
-     "It is paused until your AI provider's key is fixed in Settings."),
+     "Ayarlar'da yapay zeka sağlayıcı anahtarı düzeltilene kadar duraklatıldı."),
     (lambda c: jobs.fail(c, "big", "boom", now=NOW),
-     "Its processing stopped with an error: press Retry in the Library."),
+     "İşleme bir hatayla durdu: Kütüphane'den Tekrar Dene'ye bas."),
 ])
 async def test_a_paused_or_failed_book_says_what_to_do(config, stop, said):
     wid = add_book(config)
@@ -139,7 +139,7 @@ async def test_a_paused_or_failed_book_says_what_to_do(config, stop, said):
     finally:
         conn.close()
     answer, _ = await ask(config, wid)
-    assert "(40 of 1,051 parts read)" in answer.text and said in answer.text
+    assert "(40 / 1051 parça okundu)" in answer.text and said in answer.text
 
 
 async def test_two_unprocessed_books_are_both_named(config):
@@ -153,9 +153,9 @@ async def test_two_unprocessed_books_are_both_named(config):
     finally:
         conn.close()
     answer, _ = await ask(config, wid)
-    assert answer.text.startswith("Les Misérables is still being processed")
-    assert "Ninety-Three hasn't been processed yet, so it can't be searched." in answer.text
-    assert answer.text.endswith("Ask again when they're ready.")
+    assert answer.text.startswith("Les Misérables hâlâ işleniyor")
+    assert "Ninety-Three henüz işlenmediği için aranamıyor." in answer.text
+    assert answer.text.endswith("Hazır olunca tekrar sor.")
     assert [b.book_id for b in answer.processing] == ["big", "big2"]
 
 
@@ -168,9 +168,9 @@ async def test_an_empty_answer_in_a_mixed_world_says_the_ready_books_had_nothing
     assert calls["synthesize"]  # the ready book was searched as ever
     assert answer.claims == ()
     assert answer.text == (
-        "The books that are ready don't contain enough to answer that. Les Misérables is"
-        " still being processed (969 of 1,051 parts read), so it can't be searched yet."
-        " It continues automatically after 08:00 UTC. Ask again when it's ready.")
+        "Hazır olan kitaplarda bunu cevaplamaya yetecek bilgi yok. Les Misérables"
+        " hâlâ işleniyor (969 / 1051 parça okundu); bu yüzden henüz aranamıyor."
+        " Şu saatten sonra otomatik devam eder: 08:00 UTC. Hazır olunca tekrar sor.")
 
 
 async def test_an_answer_from_the_ready_books_keeps_its_text_and_lists_the_unready_one(config):
@@ -228,7 +228,7 @@ def test_lore_search_carries_processing_only_when_a_book_is_unready(config, monk
     wid = add_book(config)
     waiting(config)
     out = _search(config, monkeypatch, str(wid))
-    assert out["answer"].startswith("Les Misérables is still being processed")
+    assert out["answer"].startswith("Les Misérables hâlâ işleniyor")
     assert out["processing"] == [{
         "book_id": "big", "title": BIG, "stage": "extract", "state": "waiting_quota",
         "done": 969, "total": 1051, "resumable_at": "2026-11-18T08:00:00+00:00"}]

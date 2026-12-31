@@ -22,6 +22,9 @@ class JobRefused(Exception):
 
 RUNNING = "running"
 WAITING_QUOTA = "waiting_quota"
+# Waiting for the nightly processing window (lore.orchestrator.schedule): the
+# book is queued and starts by itself at `resumable_at`, unless urgent.
+WAITING_WINDOW = "waiting_window"
 # Multi mode: the user's Gemini key is missing or was refused. Paused, not
 # failed: Continue resumes it (no reset to wait for) once a key works.
 WAITING_KEY = "waiting_key"
@@ -43,6 +46,8 @@ class BookJob:
     # Short pauses in a row with no progress between them (a provider that
     # could not be reached, or its per-minute limit); 0 for a daily wait.
     retries: int = 0
+    # "Start now" (from the UI): run outside the nightly processing window too.
+    urgent: bool = False
 
     @property
     def short_pause(self) -> bool:
@@ -52,11 +57,11 @@ class BookJob:
     @property
     def auto_resumes(self) -> bool:
         """LORE continues this book on its own at `resumable_at`."""
-        return self.state == WAITING_QUOTA and self.resumable_at is not None
+        return self.state in (WAITING_QUOTA, WAITING_WINDOW) and self.resumable_at is not None
 
 
 _COLS = ("book_id, stage, state, done_items, total_items,"
-         " stopped_reason, resumable_at, updated_at, retries")
+         " stopped_reason, resumable_at, updated_at, retries, urgent")
 
 
 def _aware(now: datetime | None) -> datetime:
@@ -77,7 +82,8 @@ def _from_iso(text: str | None) -> datetime | None:
 
 def _row(r: tuple) -> BookJob:
     return BookJob(r[0], r[1], r[2], int(r[3]), int(r[4]), r[5],
-                   _from_iso(r[6]), _from_iso(r[7]), int(r[8] or 0))
+                   _from_iso(r[6]), _from_iso(r[7]), int(r[8] or 0),
+                   bool(r[9]))
 
 
 def get_job(conn: sqlite3.Connection, book_id: str) -> BookJob | None:
@@ -285,6 +291,50 @@ def stop_quota(conn: sqlite3.Connection, book_id: str, reason: str, *,
            (reason, _iso(when), retries, _iso(moment), book_id))
 
 
+def wait_window(conn: sqlite3.Connection, book_id: str, reason: str, *,
+                now: datetime | None = None, resume_at: datetime) -> None:
+    """Park a book until the nightly processing window opens at `resume_at`.
+
+    Creates the row when the book was never started (stage `extract`), and
+    keeps its stage and item counts when it stopped at a checkpoint. `urgent`
+    is preserved: a "start now" book is not parked here by the pipeline.
+    """
+    moment = _aware(now)
+    _write(conn, book_id,
+           "INSERT INTO book_jobs (book_id, stage, state, done_items, total_items,"
+           " stopped_reason, resumable_at, updated_at)"
+           " VALUES (?, 'extract', 'waiting_window', 0, 0, ?, ?, ?)"
+           " ON CONFLICT(book_id) DO UPDATE SET state = 'waiting_window',"
+           " stopped_reason = excluded.stopped_reason,"
+           " resumable_at = excluded.resumable_at,"
+           " updated_at = excluded.updated_at"
+           " WHERE book_jobs.state != 'done'",
+           (book_id, reason, _iso(_aware(resume_at)), _iso(moment)))
+
+
+def set_resumable_at(conn: sqlite3.Connection, book_id: str,
+                     when: datetime, *, now: datetime | None = None) -> None:
+    """Move a waiting job's next start to `when` (e.g. the next window)."""
+    _write(conn, book_id,
+           "UPDATE book_jobs SET resumable_at = ?, updated_at = ?"
+           " WHERE book_id = ? AND state IN ('waiting_quota', 'waiting_window')",
+           (_iso(_aware(when)), _iso(_aware(now)), book_id))
+
+
+def set_urgent(conn: sqlite3.Connection, book_id: str, value: bool = True, *,
+               now: datetime | None = None) -> None:
+    """Mark the book "start now": the window scheduler lets it run outside the
+    nightly window. Creates an idle row for a book that was never processed."""
+    moment = _aware(now)
+    _write(conn, book_id,
+           "INSERT INTO book_jobs (book_id, stage, state, done_items, total_items,"
+           " stopped_reason, resumable_at, updated_at, urgent)"
+           " VALUES (?, 'extract', 'idle', 0, 0, NULL, NULL, ?, ?)"
+           " ON CONFLICT(book_id) DO UPDATE SET urgent = excluded.urgent,"
+           " updated_at = excluded.updated_at",
+           (book_id, _iso(moment), 1 if value else 0))
+
+
 def stop_key(conn: sqlite3.Connection, book_id: str, reason: str, *,
              now: datetime | None = None) -> None:
     _write(conn, book_id,
@@ -314,7 +364,7 @@ def done(conn: sqlite3.Connection, book_id: str, *,
     _write(conn, book_id,
            "UPDATE book_jobs SET stage = 'ready', state = 'done',"
            " stopped_reason = NULL, resumable_at = NULL, move_world_id = NULL,"
-           " retries = 0, updated_at = ?"
+           " retries = 0, urgent = 0, updated_at = ?"
            " WHERE book_id = ?", (_iso(_aware(now)), book_id))
 
 
@@ -342,17 +392,23 @@ def recover_stale(conn: sqlite3.Connection, now: datetime | None = None,
     return ids
 
 
-def can_continue(job: BookJob | None, now: datetime | None = None) -> tuple[bool, str]:
-    """Whether Continue (or Process, with no job yet) may start now, and why not."""
+def can_continue(job: BookJob | None, now: datetime | None = None, *,
+                 now_start: bool = False) -> tuple[bool, str]:
+    """Whether Continue (or Process, with no job yet) may start now, and why not.
+    `now_start` is the "Şimdi başlat" override, which also passes the window."""
     moment = _aware(now)
     if job is None:
         return True, ""
     if job.state == RUNNING and is_fresh(job, moment):
-        return False, "a job is already running for this book"
+        return False, "bu kitap için zaten çalışan bir iş var"
     if job.state == DONE:
-        return False, "this book is already processed"
+        return False, "bu kitap zaten işlendi"
+    if (job.state == WAITING_WINDOW and job.resumable_at and moment < job.resumable_at
+            and not job.urgent and not now_start):
+        local = job.resumable_at.astimezone().strftime("%H:%M")
+        return False, f"işleme gece penceresini bekliyor: {local} (yerel saat)"
     if (job.state == WAITING_QUOTA and job.resumable_at and moment < job.resumable_at
             and not job.short_pause):  # a short pause: Continue means "now"
         local = job.resumable_at.astimezone().strftime("%H:%M")
-        return False, f"the Gemini allowance resets at {local} (your local time)"
+        return False, f"Gemini kotası {local} (yerel saat) itibarıyla yenilenir"
     return True, ""

@@ -110,6 +110,7 @@ export function LibraryPage({ showInternals, onChange, onRead, onAsk, onGraph }:
           <BookItem key={e.book.id} entry={e} layout={layout} now={lib.now} busy={lib.busy.has(e.book.id)} error={lib.errors[e.book.id]}
             focus={e.book.id === query.focus} queued={lib.queued.has(e.book.id)} showWorld={query.world === "all"}
             selecting={selecting} selected={picked.has(e.book.id)} onSelect={() => toggle(e.book.id)} onGo={() => void lib.go(e.book.id)}
+            onStartNow={() => void lib.startNow(e.book.id)}
             actions={{ read: () => onRead(e.book), ask: () => onAsk(e.book), graph: () => onGraph(e.book),
               move: () => setMoving([e.book.id]), remove: () => setDeleting([e.book.id]) }} />
         ))}

@@ -199,10 +199,10 @@ async def test_the_answer_has_evidence_a_reading_a_counter_case_and_the_beyond_l
     assert answer.answer_style == "prose"
     assert [s.kind for s in answer.prose] == ["fact", "fact", "counter", "limit"]
     assert [s.text for s in answer.short_answer] == ["The evidence suggests Zed was right to go on."]
-    assert answer.text.startswith("Short answer\nThe evidence suggests Zed was right to go on.")
-    assert answer.prose[-1].text == f"The books don't settle: {BEYOND}"
+    assert answer.text.startswith("Kısa cevap\nThe evidence suggests Zed was right to go on.")
+    assert answer.prose[-1].text == f"Kitapların açık bıraktığı noktalar: {BEYOND}"
     assert answer.prose[-1].claims == () and answer.prose[-1].passages == ()
-    assert answer.text.endswith(f"The books don't settle: {BEYOND}")
+    assert answer.text.endswith(f"Kitapların açık bıraktığı noktalar: {BEYOND}")
     assert interpret.NO_VERDICT_LINE not in answer.text
     # Both lens headings and the plan's own parts reached the writer.
     prompt = scripted.writer_prompts[0]

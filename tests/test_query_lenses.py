@@ -226,7 +226,7 @@ async def test_the_short_answer_is_sent_before_any_section_and_opens_the_text(co
     # It carries the claims and passages its citations need, in the answer's numbering.
     assert [c["text"] for c in event["claims"]] == [c.text for c in answer.claims]
     assert {p["n"] for p in event["passages"]} >= {c.passage for c in answer.claims}
-    assert answer.text.startswith("Short answer\nThe evidence suggests Zed was right to go on. [")
+    assert answer.text.startswith("Kısa cevap\nThe evidence suggests Zed was right to go on. [")
     assert [s.kind for s in answer.short_answer] == ["reading"]
 
 

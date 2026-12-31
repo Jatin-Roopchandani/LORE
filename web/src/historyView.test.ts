@@ -24,7 +24,7 @@ test("groups come in order, newest first inside each, and empty groups are left 
 test("the time reads as a clock today, Yesterday, then a date (with the year when it isn't this one)", () => {
   expect(timeLabel(at(0, 9, 5), now)).toBe("09:05");
   expect(timeLabel(at(0, 10, 42), now)).toBe("10:42");
-  expect(timeLabel(at(1), now)).toBe("Yesterday");
+  expect(timeLabel(at(1), now)).toBe("Dün");
   expect(timeLabel(at(2), now)).toBe("1 Nov");
   expect(timeLabel(new Date(2025, 11, 25, 8, 0).toISOString(), now)).toBe("25 Dec 2025");
   expect(timeLabel("garbage", now)).toBe("");

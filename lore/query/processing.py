@@ -15,18 +15,20 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from lore.orchestrator import jobs as jobs_module
 from lore.query.models import ProcessingBook
 from lore.query.scope import Scope
 
 # What each stage is doing, for "(… of … parts read)" and its kin.
-_STAGE = {"chunk": "splitting it into parts", "load": "building its graph",
-          "remove": "taking it out of the graph", "reassign": "changing its world",
-          "disambiguate": "merging duplicate entities", "beats": "finding story beats",
-          "codex": "writing entity profiles", "ready": "finishing up"}
+_STAGE = {"chunk": "parçalara ayrılıyor", "load": "bilgi ağı kuruluyor",
+          "remove": "ağdan çıkarılıyor", "reassign": "dünyası değiştiriliyor",
+          "disambiguate": "aynı adlar birleştiriliyor", "beats": "olay akışı çıkarılıyor",
+          "codex": "varlık profilleri yazılıyor", "ready": "tamamlanıyor"}
 
-READY_EMPTY = "The books that are ready don't contain enough to answer that."
+READY_EMPTY = "Hazır olan kitaplarda bunu cevaplamaya yetecek bilgi yok."
+_WINDOW_ZONE = ZoneInfo("Europe/Istanbul")
 
 
 def _has_vectors(lance, book_id: str) -> bool:
@@ -77,7 +79,9 @@ def unready(conn: sqlite3.Connection, lance, scopes: list[Scope], *,
             stage=job.stage if job else None, state=_state(job, moment),
             done=job.done_items if job else None, total=job.total_items if job else None,
             resumable_at=(job.resumable_at.isoformat()
-                          if job and job.resumable_at and job.state == jobs_module.WAITING_QUOTA
+                          if job and job.resumable_at
+                          and job.state in (jobs_module.WAITING_QUOTA,
+                                            jobs_module.WAITING_WINDOW)
                           else None)))
     return tuple(out), len(in_scope) > len(out)
 
@@ -86,35 +90,38 @@ def _progress(book: ProcessingBook) -> str | None:
     if book.stage is None:
         return None
     if book.stage == "extract":
-        return (f"{book.done:,} of {book.total:,} parts read" if book.total
-                else "reading its parts")
+        return (f"{book.done} / {book.total} parça okundu" if book.total
+                else "parçaları okunuyor")
     what = _STAGE.get(book.stage, book.stage)
-    return f"{what}, {book.done:,} of {book.total:,}" if (book.total or 0) > 1 else what
+    return f"{what}, {book.done} / {book.total}" if (book.total or 0) > 1 else what
 
 
 def _when(book: ProcessingBook) -> str:
     if book.state == "running":
-        return "It is processing now."
+        return "Şu an işleniyor."
     if book.state == "waiting_quota" and book.resumable_at:
         at = datetime.fromisoformat(book.resumable_at).astimezone(timezone.utc)
-        return f"It continues automatically after {at:%H:%M} UTC."
+        return f"Şu saatten sonra otomatik devam eder: {at:%H:%M} UTC."
+    if book.state == "waiting_window" and book.resumable_at:
+        at = datetime.fromisoformat(book.resumable_at).astimezone(_WINDOW_ZONE)
+        return f"Gece {at:%H:%M} itibarıyla otomatik başlayacak."
     if book.state == "waiting_key":
-        return "It is paused until your AI provider's key is fixed in Settings."
+        return "Ayarlar'da yapay zeka sağlayıcı anahtarı düzeltilene kadar duraklatıldı."
     if book.state == "failed":
-        return "Its processing stopped with an error: press Retry in the Library."
-    return "It is paused: press Continue in the Library."
+        return "İşleme bir hatayla durdu: Kütüphane'den Tekrar Dene'ye bas."
+    return "Duraklatıldı: Kütüphane'den Devam Et'e bas."
 
 
 def _sentence(book: ProcessingBook) -> str:
     if book.state == "not_started":
-        return f"{book.title} hasn't been processed yet, so it can't be searched."
+        return f"{book.title} henüz işlenmediği için aranamıyor."
     progress = _progress(book)
     got = f" ({progress})" if progress else ""
-    return f"{book.title} is still being processed{got}, so it can't be searched yet. {_when(book)}"
+    return f"{book.title} hâlâ işleniyor{got}; bu yüzden henüz aranamıyor. {_when(book)}"
 
 
 def explain(books: tuple[ProcessingBook, ...], *, others_ready: bool) -> str:
     """The text an empty answer gives when `books` could not be searched."""
     lead = [READY_EMPTY] if others_ready else []
-    close = "Ask again when it's ready." if len(books) == 1 else "Ask again when they're ready."
+    close = "Hazır olunca tekrar sor."
     return " ".join([*lead, *(_sentence(b) for b in books), close])

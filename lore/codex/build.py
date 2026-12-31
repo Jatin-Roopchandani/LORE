@@ -90,6 +90,10 @@ Rules:
 - A statement says only what its quote supports, in neutral words: no opinion, no guess at a motive, no theme, no verdict.
 - "quote" is copied word for word from one passage: one unbroken stretch of 4 to 40 words, with no ellipsis and no change of spelling or punctuation. It need not contain the subject's name, but the passage must make clear that it is about the subject.
 - Use nothing outside the passages. If they establish little, return few statements; if nothing, an empty list.
+- Language: write "summary", "identity" texts and every "statements" text
+  in the language of the passages (natural Turkish / Türkçe when they are
+  Turkish), never English notes. Keep JSON keys and "aspect" values in
+  English, and copy "quote" verbatim.
 """
 
 

@@ -1,7 +1,7 @@
 """Titles and authors that came from a file name, at import and for books already in the library."""
 import pytest
 
-from lore.db.sqlite import MIGRATIONS, open_db
+from lore.db.sqlite import open_db
 from lore.ingest.metadata import tidy_metadata
 
 WOT = "Jordan, Robert - Wheel of Time 01"
@@ -33,7 +33,10 @@ def test_books_already_in_the_library_are_put_right(tmp_path):
     with conn:
         conn.execute("INSERT INTO books (id, title, author, file_path) VALUES ('w', ?, ?, 'w.epub')",
                      (WOT, "The Eye of the World"))
-        conn.execute("DELETE FROM schema_migrations WHERE version = ?", (MIGRATIONS[-1][0],))
+        # Roll the schema back to before the titles migration (v22) and the
+        # processing-window migration (v23) that follows it.
+        conn.execute("DELETE FROM schema_migrations WHERE version >= 22")
+        conn.execute("ALTER TABLE book_jobs DROP COLUMN urgent")
     conn.close()
     conn = open_db(path)
     assert tuple(conn.execute("SELECT title, author, series, series_index FROM books").fetchone()) == (

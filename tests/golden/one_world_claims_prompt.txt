@@ -45,6 +45,9 @@ passages leave out.
 To quote words that are not next to each other in the passage, join the
 pieces with "..."; every piece must be copied word for word, in the
 passage's order, and be at least 3 words long.
+- Language: write every claim's `text` in the language of the question and
+  the passages (natural Turkish / Türkçe by default); copy `quote` verbatim
+  and keep JSON keys in English.
 
 Question: Who is Zed Quill?
 

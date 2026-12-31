@@ -181,6 +181,7 @@ class LoadStage:
 
         def report(done: int, total: int) -> None:
             moment = time.monotonic()
+            job_ctl.window_check()
             if done < total and moment - last[0] < PROGRESS_EVERY:
                 return
             last[0] = moment

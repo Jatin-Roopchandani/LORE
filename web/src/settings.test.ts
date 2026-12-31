@@ -14,12 +14,12 @@ test("parseHash: our hashes only; an unknown tab is the default tab", () => {
 
 test("ago: minutes, hours, days, then a date", () => {
   const now = new Date("2026-11-07T12:00:00Z");
-  expect(ago("2026-11-07T11:59:30Z", now)).toBe("just now");
-  expect(ago("2026-11-07T11:55:00Z", now)).toBe("5 minutes ago");
-  expect(ago("2026-11-07T09:00:00Z", now)).toBe("3 hours ago");
-  expect(ago("2026-11-06T12:00:00Z", now)).toBe("yesterday");
-  expect(ago("2026-11-01T12:00:00Z", now)).toBe("6 days ago");
-  expect(ago("2026-08-01T12:00:00Z", now)).toBe("on Aug 1, 2026");
+  expect(ago("2026-11-07T11:59:30Z", now)).toBe("az önce");
+  expect(ago("2026-11-07T11:55:00Z", now)).toBe("5 dakika önce");
+  expect(ago("2026-11-07T09:00:00Z", now)).toBe("3 saat önce");
+  expect(ago("2026-11-06T12:00:00Z", now)).toBe("dün");
+  expect(ago("2026-11-01T12:00:00Z", now)).toBe("6 gün önce");
+  expect(ago("2026-08-01T12:00:00Z", now)).toBe("1 Ağu 2026 tarihinde");
 });
 
 test("reduce motion: stored, marked on <html>, and honoured whatever the device says", () => {

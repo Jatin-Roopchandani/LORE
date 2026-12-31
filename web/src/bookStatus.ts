@@ -69,6 +69,9 @@ function progress(stage: string | null, done: number | null, total: number | nul
 
 function when(b: ProcessingBook, now: number): string {
   if (b.state === "running") return PROCESSING.running;
+  if (b.state === "waiting_window" && b.resumable_at) {
+    return PROCESSING.waitingWindow(clock(new Date(b.resumable_at)));
+  }
   if (b.state === "waiting_quota" && b.resumable_at) {
     const at = new Date(b.resumable_at);
     const left = Math.ceil((at.getTime() - now) / 60000);

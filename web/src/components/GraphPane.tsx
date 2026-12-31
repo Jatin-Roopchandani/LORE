@@ -217,7 +217,7 @@ export function GraphPane({ state, hiddenBooks, hoverChunks, noBooks, books = []
   const seedIds = useMemo(() => new Set(state.seeds.flatMap((list) => list?.map((s) => s.id) ?? [])), [state.seeds]);
   return (
     <HiddenBooks.Provider value={hiddenBooks}>
-    <section className="pane graphpane" aria-label="Evidence graph">
+    <section className="pane graphpane" aria-label="Kanıt grafiği">
       <div className="gbar">
         <span className="stage">{stage}</span>
         {!idle && (

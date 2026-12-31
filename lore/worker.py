@@ -56,7 +56,7 @@ from lore.config import LoreConfig
 from lore.db.sqlite import open_db
 from lore.inference import key_scope
 from lore.inference.key_scope import KeyRequired, KeyScope
-from lore.orchestrator import jobs, runner
+from lore.orchestrator import jobs, runner, schedule
 from lore.orchestrator.jobs import JobRefused
 from lore.orchestrator.move import prepare_move
 from lore.inference.gemini import CREDIT_MESSAGE
@@ -80,10 +80,10 @@ SKIPPED = "skipped"
 # Paused outcomes (the central job waits in `paused`, not failed).
 KEY_REQUIRED = "key_required"   # the user has not saved a key
 KEY_INVALID = "key_invalid"     # Gemini refused it (or it no longer decrypts)
-NO_KEY_REASON = ("Paused: connect your AI provider's API key in Settings, then"
-                 " this book continues.")
-REJECTED_REASON = ("Paused: your AI provider refused your API key. Replace it in"
-                   " Settings, then this book continues.")
+NO_KEY_REASON = ("Duraklatıldı: Ayarlar'dan yapay zeka sağlayıcı API anahtarını"
+                 " bağla; sonra bu kitap devam eder.")
+REJECTED_REASON = ("Duraklatıldı: yapay zeka sağlayıcın API anahtarını reddetti."
+                   " Ayarlar'dan değiştir; anahtar çalışınca bu kitap devam eder.")
 # Gemini 402: the key's prepaid credit is used up (the key itself is fine).
 CREDIT_EXHAUSTED = "credit_exhausted"
 # The user switched to a paid provider mid-job and the rest needs confirming.
@@ -405,10 +405,11 @@ class Worker:
                 return Outcome(SKIPPED, requeue=True)
             tokens = left["input_tokens"] + left["output_tokens"]
             usd = left["estimated_cost_usd"]
-            reason = (f"Paused: you switched to {label(provider)}. The rest of this"
-                      f" book should use about {tokens / 1e6:.1f} million tokens"
-                      + (f", roughly ${usd:.2f}" if usd is not None else "")
-                      + ", billed to your own account (an estimate). Continue to go on.")
+            reason = (f"Duraklatıldı: {label(provider)} sağlayıcısına geçtin. Bu"
+                      f" kitabın kalanı yaklaşık {tokens / 1e6:.1f} milyon token"
+                      + (f", kabaca ${usd:.2f}" if usd is not None else "")
+                      + " kullanacak ve kendi hesabına faturalanacak (tahmini)."
+                      " Devam etmek için Devam Et'e bas.")
             jobs.stop_switch(conn, job.book_id, reason, now=self._clock())
         finally:
             conn.close()
@@ -440,6 +441,8 @@ class Worker:
                     current = jobs.get_job(conn, job.book_id)
                     if current is not None and jobs.is_fresh(current, now):
                         return self._busy(current)
+                    if current is not None and current.state == jobs.DONE:
+                        return Outcome(SKIPPED, error="this book is already processed")
                     ok, why = jobs.can_continue(current, now)
                     if not ok and current is not None and current.auto_resumes:
                         # Woken before its time (a sweep, an old Continue):
@@ -447,6 +450,19 @@ class Worker:
                         return _until(current)
                     if not ok:
                         return Outcome(SKIPPED, error=why)
+                    urgent = bool(current.urgent) if current is not None else False
+                    if schedule.should_wait(config, now, urgent=urgent):
+                        resume_at = schedule.next_window_start(config, now)
+                        at = resume_at.astimezone(
+                            schedule._zone(config.processing_window)
+                        ).strftime("%H:%M")
+                        jobs.wait_window(
+                            conn, job.book_id,
+                            f"Gece işleme penceresi bekleniyor"
+                            f" ({schedule.window_end_label(config)}):"
+                            f" {at} itibarıyla başlayacak.",
+                            now=now, resume_at=resume_at)
+                        return Outcome(SKIPPED, requeue=True, not_before=resume_at)
                     # An unfinished move continues as a move (see the web app).
                     move_world = jobs.move_target(conn, job.book_id)
                     if move_world is not None and get_world(conn, move_world) is None:

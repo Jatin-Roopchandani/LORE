@@ -88,12 +88,12 @@ test("under the page a book being set up shows its bar, step and time left; it f
   const { unmount } = render(<ReaderOffer book={{ ...unstarted, job }} page={0} />);
   const box = screen.getByRole("region", { name: OFFER.progressLabel("Dracula") });
   expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "14");
-  expect(box).toHaveTextContent(/Step 1 of 6 .* left/);
+  expect(box).toHaveTextContent(/Adım 1\/6 .* kaldı/);
   await userEvent.click(screen.getByRole("button", { name: OFFER.fold }));
   expect(screen.queryByRole("progressbar")).toBeNull();
   unmount();
   render(<ReaderOffer book={{ ...unstarted, job }} page={0} />);
-  await userEvent.click(screen.getByRole("button", { name: /4%/ }));
+  await userEvent.click(screen.getByRole("button", { name: /%4/ }));
   expect(screen.getByRole("progressbar")).toBeInTheDocument();
 });
 
@@ -133,7 +133,7 @@ test("with a model already there the flow goes to the estimate; Start starts and
   const calls = serve([{ provider: "ready", auto_process: false, asked: false }]);
   const onClose = vi.fn(), onStarted = vi.fn();
   render(<ProcessFlow book={book} onClose={onClose} onStarted={onStarted} />);
-  expect(await screen.findByText(/About 120 requests: roughly .*Gemini's free tier \(1,000 a day\)/)).toBeInTheDocument();
+  expect(await screen.findByText(/Yaklaşık 120 istek: Gemini'nin ücretsiz katmanında kabaca/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("checkbox", { name: OFFER.future }));
   await userEvent.click(screen.getByRole("button", { name: OFFER.start }));
   await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -146,7 +146,7 @@ test("a reader who has chosen is not asked again", async () => {
   const calls = serve([{ provider: "ready", auto_process: false, asked: true }]);
   const onClose = vi.fn();
   render(<ProcessFlow book={book} onClose={onClose} onStarted={() => {}} />);
-  await screen.findByText(/About 120 requests/);
+  await screen.findByText(/Yaklaşık 120 istek/);
   expect(screen.queryByRole("checkbox")).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: OFFER.start }));
   await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -157,10 +157,10 @@ test("with no provider the two steps come first, then the estimate; nothing star
   document.head.innerHTML = '<meta name="lore-multi" content="1">';
   const calls = serve([{ provider: "missing", auto_process: false, asked: false }, { provider: "ready", auto_process: false, asked: false }]);
   render(<ProcessFlow book={book} onClose={() => {}} onStarted={() => {}} />);
-  await userEvent.click(await screen.findByRole("button", { name: "Continue" }));
-  await userEvent.type(screen.getByLabelText(/API key$/), "AIzaFAKEfakeFAKEfakeFAKEfakeFAKEfake123");
-  await userEvent.click(screen.getByRole("button", { name: "Check and continue" }));
-  await userEvent.click(await screen.findByRole("button", { name: "Continue" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Devam" }));
+  await userEvent.type(screen.getByLabelText(/API anahtarı$/), "AIzaFAKEfakeFAKEfakeFAKEfakeFAKEfake123");
+  await userEvent.click(screen.getByRole("button", { name: "Kontrol et ve devam et" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Devam" }));
   expect(await screen.findByRole("button", { name: OFFER.start })).toBeInTheDocument();
   expect(calls.some((c) => c[0] === "/api/books/b1/continue")).toBe(false);
   document.head.innerHTML = "";
@@ -169,7 +169,7 @@ test("with no provider the two steps come first, then the estimate; nothing star
 test("a local server that does not answer gets the provider step and says where, not an estimate", async () => {
   const calls = serve([{ provider: "unreachable", server: "ollama", address: "http://localhost:11434", auto_process: false, asked: false }]);
   render(<ProcessFlow book={book} onClose={() => {}} onStarted={() => {}} />);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Ollama isn\u2019t running at http://localhost:11434: start it, or choose another provider.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Ollama çalışmıyor: http://localhost:11434. Başlat ya da başka bir sağlayıcı seç.");
   expect(screen.queryByRole("button", { name: OFFER.start })).toBeNull();
   expect(calls.some((c) => c[0] === "/api/books/b1/estimate")).toBe(false);
   expect(screen.getByRole("button", { name: LOCAL_MODEL.tryAgain })).toBeInTheDocument();

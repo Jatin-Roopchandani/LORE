@@ -409,5 +409,5 @@ async def test_the_agent_gives_the_decomposer_the_reading_position(tmp_path, mon
     models, calls = scripted_models(sub_questions=["Who is Old Tam?"])
     with open_stores(config) as s:
         await answer_question(s.conn, s.kuzu, s.lance, "Who is Old Tam?", models, world=HOLLOW)
-    assert calls["decompose"] and "The reader has read only up to chapter 2 of Hollow Gate" in \
+    assert calls["decompose"] and "Hollow Gate kitabında 2. bölüme kadar" in \
         " ".join(calls["decompose"][0].split())

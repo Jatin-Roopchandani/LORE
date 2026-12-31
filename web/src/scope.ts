@@ -50,7 +50,7 @@ const join = (parts: (string | false | null | undefined)[]) => parts.filter(Bool
 function reading(book: PositionBook, withBook: boolean) {
   const n = chapterOf(book, book.progress_chapter);
   const heading = storyOf(book).find((s) => s.number === n)?.heading ?? null;
-  return { full: join([POSITION.chapterName(n, heading), withBook && book.title]), short: n === 0 ? POSITION.chapterName(0, null) : `Ch. ${n}` };
+  return { full: join([POSITION.chapterName(n, heading), withBook && book.title]), short: n === 0 ? POSITION.chapterName(0, null) : `Böl. ${n}` };
 }
 
 export function scopeChip({ world, worlds, books, hidden, lists, focused = null }:

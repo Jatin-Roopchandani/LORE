@@ -109,10 +109,10 @@ def test_can_continue() -> None:
     assert not ok and why
     reset = NOW + timedelta(hours=3)
     ok, why = jobs.can_continue(_job(state="waiting_quota", resumable_at=reset), NOW)
-    assert not ok and "resets" in why
+    assert not ok and "yenilenir" in why
     assert jobs.can_continue(_job(state="waiting_quota", resumable_at=reset), reset)[0] is True
     ok, why = jobs.can_continue(_job(state="running", updated_at=NOW), NOW + timedelta(seconds=10))
-    assert not ok and "running" in why
+    assert not ok and "çalışan" in why
     # a stale running row does not block
     assert jobs.can_continue(_job(state="running", updated_at=NOW), NOW + timedelta(seconds=300))[0]
 

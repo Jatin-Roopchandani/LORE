@@ -10,9 +10,9 @@ export interface BookActions { read: () => void; ask: () => void; graph: () => v
 
 /** One book on the Library page. The grid (a cover card) and the list (a dense row) are this one component: the
  *  layout is a class, and the CSS lays the same parts out two ways. */
-export function BookItem({ entry, layout, now, busy, error, focus, queued, showWorld, selecting, selected, onSelect, onGo, actions }:
+export function BookItem({ entry, layout, now, busy, error, focus, queued, showWorld, selecting, selected, onSelect, onGo, onStartNow, actions }:
   { entry: LibraryEntry; layout: Layout; now: number; busy: boolean; error?: string; focus: boolean; queued: boolean; showWorld: boolean;
-    selecting: boolean; selected: boolean; onSelect: () => void; onGo: () => void; actions: BookActions }) {
+    selecting: boolean; selected: boolean; onSelect: () => void; onGo: () => void; onStartNow?: () => void; actions: BookActions }) {
   const { book } = entry;
   const ref = useRef<HTMLLIElement>(null);
   useEffect(() => { if (focus) ref.current?.scrollIntoView?.({ block: "nearest" }); }, [focus]);
@@ -59,7 +59,7 @@ export function BookItem({ entry, layout, now, busy, error, focus, queued, showW
               {KOSYNC.libraryTag[book.sync.status]}</span>)}
           <span className="book-reading">{readingLine(entry.reading)}</span>
         </div>
-        <BookStatus book={book} now={now} busy={busy || queued} onGo={onGo} />
+        <BookStatus book={book} now={now} busy={busy || queued} onGo={onGo} onStartNow={onStartNow} />
         {queued && book.job?.state !== "running" && <span className="hint">{LIBPAGE.queued}</span>}
         {error && <p className="hint" role="alert">{error}</p>}
       </div>

@@ -397,6 +397,8 @@ MIGRATIONS: list[tuple[int, list[str]]] = [
     # Titles and authors that came from a file name (lore/ingest/metadata.py), in books already in the library.
     # Only the catalogue row changes: nothing is keyed by a title.
     (22, [lambda conn: _migrate_titles(conn)]),
+    # Nightly processing window: a per-book "start now" override (lore.orchestrator.schedule).
+    (23, [lambda conn: _migrate_processing_window(conn)]),
 ]
 
 
@@ -409,6 +411,13 @@ def _migrate_titles(conn: sqlite3.Connection) -> None:
         if now != tuple(had):
             conn.execute("UPDATE books SET title = ?, author = ?, series = ?, series_index = ?"
                          " WHERE id = ?", (*now, book_id))
+
+
+def _migrate_processing_window(conn: sqlite3.Connection) -> None:
+    """Add book_jobs.urgent once (idempotent if a partial run left it)."""
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(book_jobs)")}
+    if "urgent" not in cols:
+        conn.execute("ALTER TABLE book_jobs ADD COLUMN urgent INTEGER NOT NULL DEFAULT 0")
 
 
 def _migrate_reading_progress(conn: sqlite3.Connection) -> None:

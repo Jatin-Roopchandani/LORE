@@ -515,6 +515,9 @@ Person: {subject}{names}
 Beats:
 {beats}
 {tied}
+Language: write every thread name, description and connection in the language
+of the beats (natural Turkish / Türkçe when they are Turkish). Keep JSON keys
+and fixed values in English.
 Return JSON with:
 {field}"""
 

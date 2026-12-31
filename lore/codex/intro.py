@@ -59,6 +59,8 @@ Rules:
 - Use only facts stated in the notes and moments. Add nothing from memory or general knowledge, even if you recognise the story: the reader must not learn anything they have not yet read.
 - Call the subject "{name}" and every other figure by the name the notes use.
 - Neutral words: no opinion, no guess at a motive, no theme, no verdict.
+- Language: write "intro" in the language of the notes and the book
+  (natural Turkish / Türkçe when they are Turkish).
 """
 
 

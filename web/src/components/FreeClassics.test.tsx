@@ -49,7 +49,7 @@ test("the tab appears only when the server offers free classics", async () => {
   render(<AddBookDialog open worlds={worlds} onClose={vi.fn()} />);
   await waitFor(() => expect(calls.some((c) => c.url === "/api/classics")).toBe(true));
   expect(screen.queryByRole("tab")).toBeNull();
-  expect(screen.getByRole("button", { name: /Drop an EPUB or PDF/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /EPUB veya PDF dosyasını buraya bırak/ })).toBeInTheDocument();
 });
 
 test("the tabs work from the keyboard", async () => {
@@ -68,7 +68,7 @@ test("a search lists title, author and language with the Project Gutenberg link"
   await open();
   typeInto(await toClassics(), "frank");
   const item = await screen.findByText(frank.title);
-  expect(screen.getByText("Mary Wollstonecraft Shelley · English")).toBeInTheDocument();
+  expect(screen.getByText("Mary Wollstonecraft Shelley · İngilizce")).toBeInTheDocument();
   const link = screen.getByRole("link", { name: CLASSICS.sourceLabel(frank.title) });
   expect(link).toHaveAttribute("href", "https://www.gutenberg.org/ebooks/84");
   expect(link).toHaveTextContent(CLASSICS.source);
@@ -83,7 +83,7 @@ test("the language filter goes with the search", async () => {
   await userEvent.selectOptions(screen.getByRole("combobox", { name: CLASSICS.languageLabel }), "fr");
   await userEvent.type(screen.getByRole("searchbox"), "hugo{Enter}");
   await waitFor(() => expect(calls.some((c) => /q=hugo&lang=fr/.test(c.url))).toBe(true));
-  expect(screen.getByRole("option", { name: "French" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "Fransızca" })).toBeInTheDocument();
 });
 
 test("Add fetches the book with its world, shows progress, then the upload's done state with the big-book note", async () => {
@@ -105,7 +105,7 @@ test("Add fetches the book with its world, shows progress, then the upload's don
   expect(JSON.parse(String(sent.init!.body))).toEqual({ id: 84, world: "Frankenstein" });
   expect((sent.init!.headers as Record<string, string>)["X-CSRF-Token"]).toBe("tok123");
   expect(props.onUploaded).toHaveBeenCalledWith(expect.objectContaining({ book_id: "bk84" }));
-  expect(screen.getByRole("note")).toHaveTextContent(/This is a big book/);
+  expect(screen.getByRole("note")).toHaveTextContent(/Bu büyük bir kitap/);
   expect(screen.getByRole("link", { name: CLASSICS.sourceLabel(frank.title) })).toHaveAttribute("href", frank.url);
 });
 
@@ -116,7 +116,7 @@ test("an existing world is sent by id; a refusal reads clearly next to the book"
   await userEvent.selectOptions(screen.getByRole("combobox", { name: CLASSICS.worldLabel }), "1");
   typeInto(screen.getByRole("searchbox"), "frank");
   await userEvent.click(await screen.findByRole("button", { name: CLASSICS.addLabel(frank.title) }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("That book is already in your library.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Bu kitap zaten kütüphanende mevcut.");
   expect(JSON.parse(String(calls.find((c) => c.url === "/api/classics/add")!.init!.body))).toEqual({ id: 84, world: "1" });
   await userEvent.click(screen.getByRole("button", { name: UPLOAD.openLibrary }));
   expect(props.onOpenBook).toHaveBeenCalledWith("bk84");
@@ -127,7 +127,7 @@ test("the mirror being down has its own message", async () => {
   await open();
   typeInto(await toClassics(), "frank");
   await userEvent.click(await screen.findByRole("button", { name: CLASSICS.addLabel(frank.title) }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Project Gutenberg's mirror didn't answer");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Project Gutenberg sunucusu yanıt vermedi");
 });
 
 test("a catalogue still being prepared says so", async () => {
@@ -159,7 +159,7 @@ test("a book not fetched yet shows the bytes received while the server fetches i
   const props = await open();
   typeInto(await toClassics(), "frank");
   await userEvent.click(await screen.findByRole("button", { name: CLASSICS.addLabel(frank.title) }));
-  expect(await screen.findByText("1.0 MB of 4.0 MB received", {}, { timeout: 3000 })).toBeInTheDocument();
+  expect(await screen.findByText("1.0 MB / 4.0 MB indirildi", {}, { timeout: 3000 })).toBeInTheDocument();
   expect(screen.getByRole("progressbar", { name: CLASSICS.fetchLabel })).toHaveAttribute("aria-valuenow", "25");
   expect(await screen.findByText(UPLOAD.started, {}, { timeout: 4000 })).toBeInTheDocument();
   expect(posts).toBe(2);
@@ -172,6 +172,6 @@ test("a fetch that fails says why", async () => {
   await open();
   typeInto(await toClassics(), "frank");
   await userEvent.click(await screen.findByRole("button", { name: CLASSICS.addLabel(frank.title) }));
-  expect(await screen.findByRole("alert", {}, { timeout: 3000 })).toHaveTextContent("That book has no EPUB edition to add.");
+  expect(await screen.findByRole("alert", {}, { timeout: 3000 })).toHaveTextContent("Bu kitabın EPUB sürümü bulunamadı.");
   expect(screen.getByRole("button", { name: CLASSICS.addLabel(frank.title) })).toBeEnabled();
 }, 10000);

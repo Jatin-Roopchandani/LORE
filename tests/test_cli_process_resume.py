@@ -65,7 +65,7 @@ def test_a_load_quota_stop_pauses_the_job_and_exits_1(tmp_path, monkeypatch) -> 
         result = runner.invoke(app, ["process", BOOK])
     assert result.exit_code == 1, result.output
     assert "process paused" in result.output
-    assert "allowance resets at" in result.output
+    assert "yenilenir" in result.output
     assert "--resume" in result.output
     job = _job(tmp_path)
     assert (job.state, job.stage) == (jobs.WAITING_QUOTA, "load")
@@ -82,8 +82,8 @@ def test_resume_before_the_reset_refuses_without_running_anything(
     ):
         result = runner.invoke(app, ["process", BOOK, "--resume"])
     assert result.exit_code == 1
-    assert "allowance resets at" in result.output
-    assert "(your local time)" in result.output
+    assert "yenilenir" in result.output
+    assert "(yerel saat)" in result.output
     assert not extract.called and not load.called
     assert _job(tmp_path).state == jobs.WAITING_QUOTA
 

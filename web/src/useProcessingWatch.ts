@@ -23,7 +23,7 @@ export function useProcessingWatch(status: LibraryStatus | null | undefined, pau
     }
   }, [status]);
   const working = Boolean(status?.books.some(isWorking));
-  const waiting = Boolean(status?.books.some((b) => b.job?.state === "waiting_quota"));
+  const waiting = Boolean(status?.books.some((b) => b.job?.state === "waiting_quota" || b.job?.state === "waiting_window"));
   useEffect(() => {
     if (!(working || waiting) || paused) return;
     const t = setInterval(() => void refreshBookStatus(), working ? WATCH_MS : PAUSED_MS);

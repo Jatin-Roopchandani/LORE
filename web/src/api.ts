@@ -144,6 +144,20 @@ export async function postContinue(id: string): Promise<{ started: true } | { er
   }
 }
 
+// "Şimdi başlat": process one book now, even outside the nightly processing window.
+export async function postStartNow(id: string): Promise<{ started: true; urgent?: boolean } | { error: ApiError }> {
+  try {
+    const r = await fetch(`/api/books/${encodeURIComponent(id)}/start-now`, { method: "POST", headers: { Accept: "application/json", ...csrfHeaders() } });
+    if (r.status === 404) return { error: { code: "not_found", message: "" } };
+    if (signedOut(r)) return { error: { code: "unauthorized", message: "" } };
+    const body = (await r.json()) as { started: true; urgent?: boolean } | { error: ApiError };
+    if (isError(body)) reportKeyProblem(body.error.code);
+    return body;
+  } catch {
+    return { error: { code: "unreachable", message: "" } };
+  }
+}
+
 const withWorld = (path: string, world?: string) =>
   world ? `${path}${path.includes("?") ? "&" : "?"}world=${encodeURIComponent(world)}` : path;
 
@@ -168,6 +182,7 @@ export const api = {
   // The requests and time processing a book should take, before it is started.
   estimate: (bookId: string) => getJson<ProcessEstimate>(`/api/books/${encodeURIComponent(bookId)}/estimate`, true),
   continueBook: postContinue,
+  startNowBook: postStartNow,
   // The reader's shelf: every book, those not started marked (they stay out of answers and the graph).
   library: (world?: string) => getJson<{ books: Book[]; note: string | null }>(withWorld("/api/library?unread=true", world)),
   entity: (id: string, world?: string) => getJson<EntityCardData>(withWorld(`/api/entity?id=${encodeURIComponent(id)}`, world)),

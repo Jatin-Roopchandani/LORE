@@ -24,19 +24,19 @@ test("earlier questions stack above the latest, collapsed, with the latest answe
   expect(toggles).toHaveLength(2);
   expect(toggles[0]).toHaveAccessibleName(CHAT.expand("Question 1?"));
   // Collapsed turns draw no answer; only the latest's citations are on screen.
-  expect(within(earlier).queryAllByRole("button", { name: /ch\.\d+/ })).toHaveLength(0);
-  expect(screen.getAllByRole("button", { name: /ch\.\d+/ }).length).toBeGreaterThan(0);
+  expect(within(earlier).queryAllByRole("button", { name: /böl\.\d+/ })).toHaveLength(0);
+  expect(screen.getAllByRole("button", { name: /böl\.\d+/ }).length).toBeGreaterThan(0);
 });
 
 test("an older answer opens and folds again, and its citation chips still work", () => {
   pane(askWith([entry(1)]));
   const earlier = screen.getByRole("region", { name: CHAT.earlierLabel });
   fireEvent.click(within(earlier).getByRole("button", { name: CHAT.expand("Question 1?") }));
-  const cite = within(earlier).getAllByRole("button", { name: /ch\.\d+/ })[0];
+  const cite = within(earlier).getAllByRole("button", { name: /böl\.\d+/ })[0];
   fireEvent.click(cite);
   expect(cite).toHaveAttribute("aria-expanded", "true");
   fireEvent.click(within(earlier).getByRole("button", { name: CHAT.collapse("Question 1?") }));
-  expect(within(earlier).queryAllByRole("button", { name: /ch\.\d+/ })).toHaveLength(0);
+  expect(within(earlier).queryAllByRole("button", { name: /böl\.\d+/ })).toHaveLength(0);
 });
 
 test("Understood as shows under a follow-up the server rewrote, and only then", () => {

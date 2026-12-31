@@ -239,7 +239,7 @@ def test_a_dropped_reading_is_a_short_answer_line_from_code_and_the_counter_goes
     out = interpret.close_answer(_prose("fact", "fact", "counter"), SHAPE)
     short, body = _split(out)
     assert [s.kind for s in short] == ["limit"]
-    assert short[0].text == interpret.NO_VERDICT_LINE == "The evidence found isn't strong enough for a clear verdict on this."
+    assert short[0].text == interpret.NO_VERDICT_LINE == "Bulunan kanıtlar bu konuda kesin bir yargıya varmak için yeterli değil."
     assert short[0].claims == () and short[0].passages == () and short[0].new_paragraph
     assert [s.kind for s in body] == ["fact", "fact"]  # a counter-case with nothing to oppose is dropped
     assert out[0].short  # the short answer comes first
@@ -263,11 +263,11 @@ def test_limits_come_from_the_beyond_parts_and_the_checked_gaps():
     shape = Shape(VP, ("Was Rin right?", "Why did the author write it?"), ("interpretive", "beyond"),
                   SHAPE.retrieval, SHAPE.claim_parts)
     out = interpret.close_answer(_prose("fact", "reading", "counter"), shape, ["the cause of the quarrel"])
-    assert out[-1].text == "The books don't settle: Why did the author write it?; the cause of the quarrel."
+    assert out[-1].text == "Kitapların açık bıraktığı noktalar: Why did the author write it?; the cause of the quarrel."
     assert out[-1].kind == "limit" and not out[-1].short
     # Gaps alone: a sentence ending in a stop.
     plain = interpret.close_answer(_prose("fact", "reading", "counter"), SHAPE, ["the cause"])
-    assert plain[-1].text == "The books don't settle: the cause."
+    assert plain[-1].text == "Kitapların açık bıraktığı noktalar: the cause."
     # Nothing to say, nothing added.
     assert interpret.limit_text(SHAPE) == []
 
@@ -327,9 +327,9 @@ def test_prose_of_interpretation_alone_falls_back_and_only_facts_count_toward_th
 
 
 def test_compose_text_renders_a_limit_without_citations():
-    prose = (*_prose("fact", "reading"), ProseSentence("The books don't settle: x.", (), (), True, "limit"))
+    prose = (*_prose("fact", "reading"), ProseSentence("Kitapların açık bıraktığı noktalar: x.", (), (), True, "limit"))
     text = compose_text(prose)
-    assert text.endswith("\n\nThe books don't settle: x.")
+    assert text.endswith("\n\nKitapların açık bıraktığı noktalar: x.")
     assert "Rin trained. [1]" in text and "The evidence suggests it. [1]" in text
 
 
@@ -605,7 +605,7 @@ async def test_the_beyond_part_is_retrieved_once_and_its_limit_is_said_by_code()
     assert "cannot settle" in beyond_prompt
     assert [s.kind for s in a.short_answer] == ["reading"]
     assert a.prose[-1].kind == "limit"
-    assert a.prose[-1].text == "The books don't settle: Why did the author write it?"
+    assert a.prose[-1].text == "Kitapların açık bıraktığı noktalar: Why did the author write it?"
     assert "not found" not in (a.note or "")
 
 
@@ -787,7 +787,7 @@ def test_the_no_verdict_line_names_no_question_and_is_for_verdict_parts_only():
     prose = (ProseSentence("A fact.", (1,), (1,)), _reading("On balance, A's Rin is bravest.", [1, 2]))
     short, _ = _split(interpret.close_answer(prose, _two(("verdict", "verdict"))))
     assert short[1].kind == "limit" and short[1].text == interpret.NO_VERDICT_LINE
-    assert short[1].text == "The evidence found isn't strong enough for a clear verdict on this."
+    assert short[1].text == "Bulunan kanıtlar bu konuda kesin bir yargıya varmak için yeterli değil."
     assert short[1].label == "In book B, who is bravest"
     short, _ = _split(interpret.close_answer(prose, _two(("verdict", "analysis"))))
     # every part has its line: an analysis part with nothing says so in its own words

@@ -84,7 +84,7 @@ def test_quota_stop_then_resume_runs_each_item_once(conn, config) -> None:
     # before the reset: refused, nothing runs
     with pytest.raises(JobRefused) as e:
         run_book(conn, config, "b1", stages, now=NOW + timedelta(hours=1))
-    assert "resets" in str(e.value)
+    assert "yenilenir" in str(e.value)
     assert chunk.runs == 1
 
     # after the reset: only missing items, finished stages not re-entered
@@ -175,7 +175,7 @@ def test_reserve_stop(conn, config) -> None:
     job = run_book(conn, config, "b1", [sp], now=NOW)
     assert job.state == "waiting_quota"
     assert reqs == [1, 2]  # at 5 left (== reserve) it stops
-    assert "reserve" in job.stopped_reason
+    assert "rezerv" in job.stopped_reason
     assert job.resumable_at == RESET
     assert pipeline.processing_budget_left(conn, config, day) == 5
 

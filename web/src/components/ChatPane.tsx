@@ -64,7 +64,7 @@ export function ChatPane({ attached = null, onDetach, onClose, ask, limited = fa
   useEffect(() => { if (thread.length) latest.current?.scrollIntoView?.({ block: "start" }); }, [ask.run, thread.length]);
   const back = () => { setShowHistory(false); setTimeout(() => document.getElementById("ask-input")?.focus(), 0); };
   return (
-    <section className="pane chat" aria-label="Conversation">
+    <section className="pane chat" aria-label="Sohbet">
       <div className="chat-bar">
         {showHistory && <button className="tbtn icon" type="button" aria-label={HISTORY.back} title={HISTORY.back} onClick={back}><Icon name="back" /></button>}
         <h2 className="chat-title">{showHistory ? HISTORY.title : SHELL.chat}</h2>
@@ -235,7 +235,7 @@ function AnswerBody({ state, run, showInternals, resetsAt, onHoverChunks, onRetr
           <p>{err.text}</p>
           {err.command && <Snip text={err.command} />}
           {err.settings && <a className="tbtn" href={hrefFor(err.settings)}>{SETTINGS.openTab(SETTINGS.tabs[err.settings])}</a>}
-          {err.retry && onRetry && <button className="tbtn" type="button" onClick={onRetry}>Retry</button>}
+          {err.retry && onRetry && <button className="tbtn" type="button" onClick={onRetry}>Tekrar dene</button>}
         </div>
       )}
       {state.status === "stopped" && (

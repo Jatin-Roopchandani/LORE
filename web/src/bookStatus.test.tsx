@@ -10,7 +10,7 @@ const book = (id: string, status: string, job: Partial<NonNullable<LibraryBook["
     can_continue: false, continue_reason: "", ...job } });
 const status = (books: LibraryBook[]): LibraryStatus => ({ books, gemini: { used_today: 0, limit: 0, answer_reserve: 0 } });
 const worlds: World[] = [
-  { id: 1, name: "Sample", books: [{ id: "s", title: "S", series: null, series_index: null }] },
+  { id: 1, name: "Örnek", books: [{ id: "s", title: "S", series: null, series_index: null }] },
   { id: 2, name: "Big", books: [{ id: "big", title: "BIG", series: null, series_index: null }] },
 ];
 
@@ -26,7 +26,7 @@ test("the ask box names several unprocessed books with their counts, and one nev
   const { rerender } = render(<AskBox onAsk={() => {}} busy={false}
     pending={[book("big", "chunked", { done: 969, total: 1051 }), book("two", "registered")]} />);
   expect(screen.getByRole("note", { name: PROCESSING.noteLabel })).toHaveTextContent(
-    `${PROCESSING.askMany(2)} BIG (969/1,051), TWO.`);
+    `${PROCESSING.askMany(2)} BIG (969/1.051), TWO.`);
   rerender(<AskBox onAsk={() => {}} busy={false} pending={[book("two", "registered")]} />);
   expect(screen.getByRole("note", { name: PROCESSING.noteLabel })).toHaveTextContent(`TWO ${PROCESSING.askOneNotStarted}`);
   rerender(<AskBox onAsk={() => {}} busy={false} />);

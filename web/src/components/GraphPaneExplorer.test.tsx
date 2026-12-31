@@ -116,7 +116,7 @@ test("clicking an edge opens the edge view and highlights that link", async () =
       quote: "Hope knew Wren", chunk_id: "b1:1:0", book_id: "b1", book_title: "Alpha One", chapter: 1, position_label: "Alpha One, chapter 1" }] });
   render(<GraphPane state={initialState()} {...base} />);
   act(() => last().onEdgeClick!("h", "w"));
-  expect(await screen.findByText("Hope knows Wren")).toBeInTheDocument();
+  expect(await screen.findByText("Hope tanıyor Wren")).toBeInTheDocument();
   expect(api.edge).toHaveBeenCalledWith("h", "w", "1");
   expect(last().view.links.find((l) => l.picked)!.id).toBe("h<->w");
 });
@@ -127,7 +127,7 @@ test("a relationship opened from the panel shows its edge view", async () => {
   m(api.edge).mockResolvedValue({ a: { id: "h", name: "Hope", kind: "Character" }, b: { id: "w", name: "Wren", kind: "Character" }, order_note: null, predicates: [], relationships: [] });
   render(<GraphPane state={initialState()} {...base} />);
   act(() => last().onNodeClick("h"));
-  await userEvent.click(await screen.findByRole("tab", { name: "Relationships" }));
+  await userEvent.click(await screen.findByRole("tab", { name: "İlişkiler" }));
   await userEvent.click(await screen.findByRole("button", { name: EXPLORE.showEdge("Hope", "Wren") }));
   expect(await screen.findByRole("complementary", { name: EXPLORE.edgeLabel })).toBeInTheDocument();
   expect(last().view.links.find((l) => l.picked)!.id).toBe("h<->w");
@@ -136,7 +136,7 @@ test("a relationship opened from the panel shows its edge view", async () => {
 async function connectHopeTo(name: string) {
   m(api.search).mockResolvedValue({ results: [{ id: "x", name, kind: "Character", books: ["b1"], matched_alias: null }] });
   act(() => last().onNodeClick("h"));
-  await userEvent.click(await screen.findByRole("tab", { name: "Relationships" }));
+  await userEvent.click(await screen.findByRole("tab", { name: "İlişkiler" }));
   await userEvent.click(screen.getByRole("button", { name: EXPLORE.connectLabel }));
   typeInto(screen.getByRole("combobox", { name: EXPLORE.connectPick }), "x");
   await userEvent.click(await screen.findByRole("option", { name: new RegExp(name) }));
@@ -185,7 +185,7 @@ test("kind filters hide nodes and their edges, and persist across a remount", as
   const { unmount } = render(<GraphPane state={initialState()} {...base} />);
   expect(last().view.links).toHaveLength(2);
   await userEvent.click(screen.getByRole("button", { name: EXPLORE.filters }));
-  await userEvent.click(within(screen.getByRole("group", { name: EXPLORE.kindsLabel })).getByRole("button", { name: "Place" }));
+  await userEvent.click(within(screen.getByRole("group", { name: EXPLORE.kindsLabel })).getByRole("button", { name: "Mekân" }));
   expect(ids()).toEqual(["h", "w"]);
   expect(last().view.links.map((l) => l.id)).toEqual(["h<->w"]);
   expect(JSON.parse(localStorage.getItem(FILTERS_KEY)!).kinds).toEqual(["Place"]);
@@ -193,7 +193,7 @@ test("kind filters hide nodes and their edges, and persist across a remount", as
   render(<GraphPane state={initialState()} {...base} />);
   expect(ids()).toEqual(["h", "w"]);
   await userEvent.click(screen.getByRole("button", { name: EXPLORE.filtersActive(1) }));
-  expect(within(screen.getByRole("group", { name: EXPLORE.kindsLabel })).getByRole("button", { name: "Place" })).toHaveAttribute("aria-pressed", "false");
+  expect(within(screen.getByRole("group", { name: EXPLORE.kindsLabel })).getByRole("button", { name: "Mekân" })).toHaveAttribute("aria-pressed", "false");
   await userEvent.click(screen.getByRole("button", { name: EXPLORE.resetFilters }));
   expect(ids()).toEqual(["h", "p", "w"]);
 });
@@ -211,9 +211,9 @@ test("a one-click question from the panel goes through onAsk, with depth for Dee
   const onAsk = vi.fn();
   render(<GraphPane state={initialState()} {...base} onAsk={onAsk} />);
   act(() => last().onNodeClick("h"));
-  await userEvent.click(await screen.findByRole("tab", { name: "Ask" }));
-  await userEvent.click(screen.getByRole("button", { name: "Deep dive on Hope" }));
-  expect(onAsk).toHaveBeenCalledWith("Deep dive on Hope", "deep");
+  await userEvent.click(await screen.findByRole("tab", { name: "Sor" }));
+  await userEvent.click(screen.getByRole("button", { name: "Hope hakkında derin analiz" }));
+  expect(onAsk).toHaveBeenCalledWith("Hope hakkında derin analiz", "deep");
 });
 
 test("unselecting a book takes its entities off the graph, closes their panel and leaves them out of search and relationships", async () => {
@@ -231,7 +231,7 @@ test("unselecting a book takes its entities off the graph, closes their panel an
   await waitFor(() => expect(api.search).toHaveBeenCalledWith("wre", "1", 50));
   expect(screen.queryByRole("option", { name: /Wren/ })).toBeNull();
   act(() => last().onNodeClick("h"));
-  await userEvent.click(await screen.findByRole("tab", { name: "Relationships" }));
+  await userEvent.click(await screen.findByRole("tab", { name: "İlişkiler" }));
   expect(await screen.findByText(EXPLORE.noRelations)).toBeInTheDocument();
   rerender(<GraphPane state={initialState()} {...base} />);
   expect(ids()).toEqual(["h", "p", "w"]);

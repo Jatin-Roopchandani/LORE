@@ -57,6 +57,14 @@ function Estimate({ book, asked, onClose, onStarted }:
     onStarted(book);
     onClose();
   };
+  const startNow = async () => {
+    setStarting(true); setProblem("");
+    if (!asked) await api.setAutoProcess(future);
+    const r = await api.startNowBook(book.id);
+    if (isError(r)) { setStarting(false); setProblem(r.error.message || LIBRARY.startNowFailed); return; }
+    onStarted(book);
+    onClose();
+  };
   return (
     <div className="flow-body">
       <p><strong>{book.title}</strong></p>
@@ -67,6 +75,8 @@ function Estimate({ book, asked, onClose, onStarted }:
       {problem && <p className="hint" role="alert">{problem}</p>}
       <div className="row-end">
         <button className="tbtn" type="button" onClick={onClose}>{OFFER.cancel}</button>
+        <button className="tbtn" type="button" disabled={starting || estimate === null} title={LIBRARY.startNowHint}
+          onClick={() => void startNow()}>{LIBRARY.startNow}</button>
         <button className="tbtn primary" type="button" disabled={starting || estimate === null} onClick={() => void start()}>
           {starting ? OFFER.starting : OFFER.start}</button>
       </div>

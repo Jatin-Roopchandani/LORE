@@ -162,7 +162,7 @@ TAIL_REQUESTS = 9
 
 PIECE_HEADING = "Putting it together"
 PIECE_TITLE = "What the story implies but does not say outright"
-UNSETTLED_LEAD = "The story so far doesn't settle:"
+UNSETTLED_LEAD = "Hikâyenin şimdiye kadarki kısmı şunu netleştirmiyor:"
 # Said in a section heading when the keyword search alone found the passages.
 KEYWORD_HEADING = "What the story says about {names}"
 
@@ -496,6 +496,10 @@ Rules:
 - Use only ids from the map.
 - Write every heading, focus, conclusion and phrase about the story itself:
   never use the words "map", "beat" or "id" in them.
+- Language: write "answer.text", headings, focus, conclusions, position,
+  counter and unsettled phrases in the language of the question and the story
+  (natural Turkish / Türkçe by default); keep JSON keys and fixed values in
+  English.
 """
 THINNED_NOTE = ("\nThe story is long, so the map shows every beat that names the question's "
                 "people or words and an even sample of the others.\n")
@@ -1105,6 +1109,8 @@ each says something the facts do not support (a detail, a name or a link they do
 not give). Restate each one so that it draws the same connection but says only
 what the facts support, still worded as a reading ("appears to", "the story
 strongly suggests"). Keep a link the facts support; leave out what they do not.
+Keep the same language as the original reading (natural Turkish / Türkçe when
+it is Turkish).
 Return JSON with "readings": the restated readings, one per reading, in order.
 
 Facts:
@@ -1414,7 +1420,8 @@ other), not only something about the people or things the question names? A
 short answer that says the story does not give what was asked does not answer
 it, and one that names no place does not answer a question asking where.
 
-Return JSON with "answers" (true or false) and "why" (one short sentence)."""
+Return JSON with "answers" (true or false) and "why" (one short sentence, in
+the question's language; natural Turkish / Türkçe by default)."""
 
 
 async def answers_directly(question: str, text: str, check) -> Direct:

@@ -152,7 +152,7 @@ def test_a_refused_key_pauses_that_users_jobs_only(base, sessions, keys):
                                 ("bob", "b1"): "queued"}
     row = book_job(base, "alice", "b1")
     assert row.state == jobs.WAITING_KEY
-    assert "Replace it in Settings" in row.stopped_reason
+    assert "Ayarlar'dan değiştir" in row.stopped_reason
     assert "Traceback" not in row.stopped_reason and ALICE not in row.stopped_reason
     assert "gemini.env" not in row.stopped_reason
     assert jobs.can_continue(row, NOW)[0] is True  # paused, not failed

@@ -115,7 +115,7 @@ test("step 2: one hidden paste field with show/hide, the console link in a new t
   expect(link).toHaveAttribute("href", "https://console.anthropic.com/settings/keys");
   expect(link).toHaveAttribute("target", "_blank");
   expect(link).toHaveAttribute("rel", "noopener noreferrer");
-  expect(screen.queryAllByLabelText(/API key$/)).toHaveLength(1); // the other providers' fields are not there
+  expect(screen.queryAllByLabelText(/API anahtarı$/)).toHaveLength(1); // the other providers' fields are not there
   await userEvent.click(screen.getByRole("button", { name: ONBOARD.changeProvider }));
   expect(await screen.findByRole("heading", { name: PROVIDERS.connectTitle })).toHaveFocus();
   expect(radio("Claude")).toBeChecked();
@@ -125,7 +125,7 @@ test.each([["Gemini", "https://aistudio.google.com/app/apikey"], ["OpenAI", "htt
   "%s's key step links to its own console", async (name, url) => {
     render(<ProviderSetup reason="missing" onDone={() => {}} />);
     await choose(name);
-    expect(screen.getByRole("link", { name: /Get a key at/ })).toHaveAttribute("href", url);
+    expect(screen.getByRole("link", { name: /Anahtarı/ })).toHaveAttribute("href", url);
   });
 
 test("prices and the tokens explanation stay behind See prices", async () => {
@@ -136,10 +136,10 @@ test("prices and the tokens explanation stay behind See prices", async () => {
   expect(screen.getByText(PROVIDERS.priceExplain)).not.toBeVisible();
   await userEvent.click(screen.getByText(ONBOARD.seePrices));
   expect(opus).toBeVisible();
-  expect(screen.getByText("$4 in · $20 out per million tokens")).toBeVisible();
-  expect(screen.getByText("$0.10 in · $0.50 out per million tokens")).toBeVisible();
+  expect(screen.getByText("milyon token başına $4 giriş · $20 çıkış")).toBeVisible();
+  expect(screen.getByText("milyon token başına $0,10 giriş · $0,50 çıkış")).toBeVisible();
   expect(screen.getByText(PROVIDERS.priceExplain)).toBeVisible();
-  expect(screen.getByText(/Estimate, not a measurement/)).toBeVisible();
+  expect(screen.getByText(/Ölçüm değil, tahmin/)).toBeVisible();
 });
 
 test("a Claude key that checks out shows the model picker with Sonnet 5.5 chosen, then Start reading", async () => {

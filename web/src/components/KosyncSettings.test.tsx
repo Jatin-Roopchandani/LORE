@@ -85,9 +85,9 @@ test("sync now shows what moved, when it last synced and each book's link", asyn
   expect(await screen.findByText(KOSYNC.never)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: KOSYNC.syncNow }));
   expect(await screen.findByText(KOSYNC.moved(["The Hound"]))).toBeInTheDocument();
-  expect(screen.getByTestId("kosync-last")).toHaveTextContent(/Last synced 3 minutes ago/);
+  expect(screen.getByTestId("kosync-last")).toHaveTextContent(/Son eşitleme: 3 dakika önce/);
   expect(screen.getByText(KOSYNC.statuses.linked)).toBeInTheDocument();
-  expect(screen.getByText(KOSYNC.synced("42%", "Kobo").trim())).toBeInTheDocument();
+  expect(screen.getByText(KOSYNC.synced(KOSYNC.percent(0.42), "Kobo").trim())).toBeInTheDocument();
   expect(screen.getByText(KOSYNC.statusHints.unhashable!)).toBeInTheDocument();
   expect(onSynced).toHaveBeenCalled();
 });
@@ -107,7 +107,7 @@ test("a first-timer gets the KOReader steps open, and one click fills in KOReade
   const steps = screen.getByRole("list", { name: KOSYNC_GUIDE.stepsLabel });
   expect(steps.querySelectorAll("li")).toHaveLength(6);
   expect(screen.getByText(KOSYNC_GUIDE.register)).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: /The full guide/ })).toHaveAttribute("href", KOSYNC_GUIDE.fullUrl);
+  expect(screen.getByRole("link", { name: /Tam rehber/ })).toHaveAttribute("href", KOSYNC_GUIDE.fullUrl);
   await userEvent.click(screen.getByRole("button", { name: KOSYNC.useDefault }));
   expect(screen.getByLabelText(KOSYNC.addressLabel)).toHaveValue("https://sync.koreader.rocks");
   expect(screen.queryByRole("button", { name: KOSYNC.useDefault })).not.toBeInTheDocument();

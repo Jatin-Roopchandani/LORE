@@ -52,6 +52,9 @@ Rules:
 - "quote" is copied word for word from the text below: one unbroken stretch of 4 to 40 words, with no ellipsis and no change of spelling or punctuation. It need not contain the entity's name.
 - Use the listed names exactly as written.
 - If nothing in the text fits, return an empty list.
+- Language: write "text" in the same language as the book text (natural
+  Turkish / Türkçe when it is Turkish). Keep JSON keys and "kind" values in
+  English, and copy "quote" verbatim.
 
 Text:
 {text}

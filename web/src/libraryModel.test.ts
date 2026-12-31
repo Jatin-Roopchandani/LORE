@@ -55,11 +55,11 @@ test("finished only when marked or read past the end; reading with a place; else
 });
 
 test("the reading line: chapter and percent, reading, finished, not started", () => {
-  expect(readingLine({ state: "reading", chapter: 12, chapters: 35 })).toBe("Ch. 12 · 34%");
-  expect(readingLine({ state: "reading", chapter: 1, chapters: 0 })).toBe("Ch. 1");
-  expect(readingLine({ state: "reading", chapter: 0, chapters: 0 })).toBe("Reading");
-  expect(readingLine({ state: "finished", chapter: 0, chapters: 9 })).toBe("Finished");
-  expect(readingLine({ state: "not_started", chapter: 0, chapters: 9 })).toBe("Not started");
+  expect(readingLine({ state: "reading", chapter: 12, chapters: 35 })).toBe("Böl. 12 · %34");
+  expect(readingLine({ state: "reading", chapter: 1, chapters: 0 })).toBe("Böl. 1");
+  expect(readingLine({ state: "reading", chapter: 0, chapters: 0 })).toBe("Okunuyor");
+  expect(readingLine({ state: "finished", chapter: 0, chapters: 9 })).toBe("Bitti");
+  expect(readingLine({ state: "not_started", chapter: 0, chapters: 9 })).toBe("Başlanmadı");
   expect(readingFraction({ state: "reading", chapter: 5, chapters: 10 })).toBe(0.5);
   expect(readingFraction({ state: "finished", chapter: 0, chapters: 10 })).toBe(1);
 });

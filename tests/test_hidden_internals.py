@@ -117,7 +117,7 @@ def test_an_unexpected_exception_in_the_search_is_internal(alice, monkeypatch):
     (err,) = [e for e in events(r.text) if e["type"] == "error"]
     rid = r.headers["x-request-id"]
     assert err["error"] == {"code": "internal", "request_id": rid,
-                            "message": f"Something went wrong. Reference: {rid}"}
+                            "message": f"Bir şeyler ters gitti. Başvuru no: {rid}"}
 
 
 def test_a_tool_error_with_raw_text_is_rewritten(alice, monkeypatch):
@@ -140,7 +140,7 @@ def test_a_graph_store_crash_is_a_friendly_500(alice, monkeypatch):
     assert_clean(r.text)
     rid = r.headers["x-request-id"]
     assert r.json()["error"] == {"code": "internal", "request_id": rid,
-                                 "message": f"Something went wrong. Reference: {rid}"}
+                                 "message": f"Bir şeyler ters gitti. Başvuru no: {rid}"}
 
 
 def test_an_unexpected_exception_in_any_route_is_a_friendly_500(alice, monkeypatch):

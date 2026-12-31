@@ -19,7 +19,7 @@ test("typing searches the world and lists the matches; keys move through them an
   typeInto(box, "wic");
   expect(await screen.findByRole("option", { name: /Wick Orrin/ })).toBeInTheDocument();
   expect(api.search).toHaveBeenLastCalledWith("wic", "1");
-  expect(screen.getByText(/also called The Ferryman/)).toBeInTheDocument();
+  expect(screen.getByText(/diğer adı: The Ferryman/)).toBeInTheDocument();
   expect(box).toHaveAttribute("aria-expanded", "true");
   await userEvent.keyboard("{ArrowDown}{ArrowDown}");
   expect(screen.getByRole("option", { name: /Wickham Marsh/ })).toHaveAttribute("aria-selected", "true");

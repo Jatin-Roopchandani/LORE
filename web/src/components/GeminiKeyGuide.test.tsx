@@ -40,9 +40,9 @@ test("a value that doesn't look like a Gemini key gets a hint, never a block", a
 test("Settings' Gemini key form has the guide and the hint, and Save still works with an odd value", async () => {
   render(<ProviderKeyForm provider="gemini" onSaved={() => {}} />);
   expect(screen.getByText(GEMINI_GUIDE.toggle)).toBeInTheDocument();
-  typeInto(screen.getByLabelText(/API key$/), "not-a-key");
+  typeInto(screen.getByLabelText(/API anahtarı$/), "not-a-key");
   expect(screen.getByText(GEMINI_GUIDE.notAGeminiKey)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /save/i })).toBeEnabled();
+  expect(screen.getByRole("button", { name: /kaydet/i })).toBeEnabled();
 });
 
 test("another provider's key form has no Gemini guide", () => {

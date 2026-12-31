@@ -39,7 +39,7 @@ test("hovering a sentence reports every chunk it cites", () => {
 test("shows a muted line for parts the passages do not answer", () => {
   const { container } = render(<Prose result={{ ...result, unanswered: ["How did he lose it?"] }} onHoverChunks={() => {}} />);
   const line = container.querySelector("p.unanswered");
-  expect(line?.textContent).toBe("The passages found don't answer: How did he lose it?");
+  expect(line?.textContent).toBe("Bulunan pasajlar şunları cevaplamıyor: How did he lose it?");
 });
 
 test("no unanswered line when the list is empty", () => {
@@ -52,12 +52,12 @@ test("gaps join the unanswered parts in the one muted line", () => {
     <Prose result={{ ...result, unanswered: ["How did he lose it?"], gaps: ["whether he used it later"] }} onHoverChunks={() => {}} />);
   const lines = container.querySelectorAll("p.unanswered");
   expect(lines).toHaveLength(1);
-  expect(lines[0].textContent).toBe("The passages found don't answer: How did he lose it?; whether he used it later");
+  expect(lines[0].textContent).toBe("Bulunan pasajlar şunları cevaplamıyor: How did he lose it?; whether he used it later");
 });
 
 test("gaps alone show the same muted line", () => {
   const { container } = render(<Prose result={{ ...result, gaps: ["whether he used it later"] }} onHoverChunks={() => {}} />);
-  expect(container.querySelector("p.unanswered")?.textContent).toBe("The passages found don't answer: whether he used it later");
+  expect(container.querySelector("p.unanswered")?.textContent).toBe("Bulunan pasajlar şunları cevaplamıyor: whether he used it later");
 });
 
 test("an empty gaps list adds no line", () => {
@@ -147,7 +147,7 @@ const withKinds = {
 test("a reading, the other side and a limit each get a label, a style and a tooltip", () => {
   const { container } = render(<Prose result={withKinds} onHoverChunks={() => {}} />);
   const labels = [...container.querySelectorAll(".kind-label")].map((n) => n.textContent);
-  expect(labels).toEqual(["LORE's reading", "The other side", "What the books don't settle"]);
+  expect(labels).toEqual(["LORE'un yorumu", "Diğer bakış açısı", "Kitapların açık bıraktığı"]);
   expect(labels).toEqual([UI.kindLabel.reading, UI.kindLabel.counter, UI.kindLabel.limit]);
   expect(container.querySelector(".sentence.reading")).toHaveAttribute("title", UI.readingNote);
   expect(container.querySelector(".sentence.counter")).toHaveAttribute("title", UI.counterNote);

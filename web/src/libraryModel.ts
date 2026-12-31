@@ -29,7 +29,7 @@ export interface LibraryEntry {
  *  job may not have shown up in the list yet. */
 export function processingState(book: LibraryBook, active: ReadonlySet<string> = new Set()): ProcessingState {
   const state = book.job?.state;
-  if (state === "running" || book.processing || active.has(book.id)) return "processing";
+  if (state === "running" || state === "waiting_window" || book.processing || active.has(book.id)) return "processing";
   if (state === "failed" || state === "waiting_quota" || state === "waiting_key" || state === "idle") return "attention";
   if (state === "done" || (!book.job && book.status === "graphed")) return "ready";
   return "not_processed";

@@ -76,11 +76,11 @@ export function saveInternals(on: boolean): void {
 export function ago(iso: string, now: Date = new Date()): string {
   const then = new Date(iso);
   const secs = Math.round((then.getTime() - now.getTime()) / 1000);
-  const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+  const rtf = new Intl.RelativeTimeFormat("tr-TR", { numeric: "auto" });
   const abs = Math.abs(secs);
   if (abs < 60) return SETTINGS.justNow;
   if (abs < 3600) return rtf.format(Math.round(secs / 60), "minute");
   if (abs < 86400) return rtf.format(Math.round(secs / 3600), "hour");
   if (abs < 30 * 86400) return rtf.format(Math.round(secs / 86400), "day");
-  return SETTINGS.onDate(then.toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" }));
+  return SETTINGS.onDate(then.toLocaleDateString("tr-TR", { day: "numeric", month: "short", year: "numeric" }));
 }

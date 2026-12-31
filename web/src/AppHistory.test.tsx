@@ -77,9 +77,9 @@ test("picking an entry shows it in the chat", async () => {
 test("the navigation's button that manages books reads Library", async () => {
   await renderOpened(<App />);
   await screen.findByPlaceholderText(UI.askPlaceholder);
-  await userEvent.click(screen.getByRole("button", { name: "Menu" }));
-  expect(screen.getByRole("button", { name: /^Library$/ })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /^Books$/ })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Menü" }));
+  expect(screen.getByRole("button", { name: /^Kütüphane$/ })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Kitaplar$/ })).toBeNull();
 });
 
 const quick = () => screen.findByRole("dialog", { name: QUICK.title });
@@ -135,16 +135,16 @@ test("New chat clears the answer, returns the graph to the library and focuses t
   await renderOpened(<App />);
   await openHistory();
   await userEvent.click(await screen.findByRole("button", { name: "Where is the marsh?" }));
-  expect(await screen.findByRole("group", { name: "Graph view" })).toBeInTheDocument();
+  expect(await screen.findByRole("group", { name: "Grafik görünümü" })).toBeInTheDocument();
   await openHistory(); // an answer: the This answer | Library toggle
   expect(screen.queryByText(UI.emptyIntro)).toBeNull();
   // The chat header's New chat, with History open, is the one way to start afresh from there.
   expect(screen.getAllByRole("button", { name: HISTORY.newQuestion })).toHaveLength(1);
   await userEvent.click(screen.getByRole("button", { name: HISTORY.newQuestion }));
   expect(await screen.findByText(UI.emptyIntro)).toBeInTheDocument();
-  expect(screen.queryByRole("group", { name: "Graph view" })).toBeNull(); // nothing asked: the library alone
+  expect(screen.queryByRole("group", { name: "Grafik görünümü" })).toBeNull(); // nothing asked: the library alone
   expect(screen.getByText(UI.overviewStage)).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByRole("textbox", { name: "Question" })).toHaveFocus());
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Soru" })).toHaveFocus());
 });
 
 test("deleting an entry removes it from the list and from storage; Clear history asks first", async () => {
@@ -166,16 +166,16 @@ test("the chat header: a title and spaced icon buttons with names; History turns
   await renderOpened(<App />);
   await screen.findByPlaceholderText(UI.askPlaceholder);
   const bar = document.querySelector(".chat-bar") as HTMLElement;
-  expect(within(bar).getByRole("heading", { name: "Chat" })).toBeInTheDocument();
+  expect(within(bar).getByRole("heading", { name: "Sohbet" })).toBeInTheDocument();
   const hist = within(bar).getByRole("button", { name: HISTORY.open });
   expect(hist).toHaveAttribute("title", HISTORY.open);
   expect(hist).toHaveAttribute("aria-pressed", "false");
-  expect(within(bar).getByRole("button", { name: "Close chat" })).toHaveAttribute("title", "Close chat");
+  expect(within(bar).getByRole("button", { name: "Sohbeti kapat" })).toHaveAttribute("title", "Sohbeti kapat");
   expect(within(bar).queryByRole("button", { name: HISTORY.back })).toBeNull();
   await userEvent.click(hist);
   expect(within(bar).getByRole("heading", { name: HISTORY.title })).toBeInTheDocument();
   expect(hist).toHaveAttribute("aria-pressed", "true");
   await userEvent.click(within(bar).getByRole("button", { name: HISTORY.back }));
-  expect(within(bar).getByRole("heading", { name: "Chat" })).toBeInTheDocument();
+  expect(within(bar).getByRole("heading", { name: "Sohbet" })).toBeInTheDocument();
   expect(hist).toHaveAttribute("aria-pressed", "false");
 });

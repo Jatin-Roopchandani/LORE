@@ -429,8 +429,8 @@ async def test_an_answer_from_the_story_map_renders_as_sections_with_claims(
     # not the part the answer told (Mira), not a sub-detail of no part of the question.
     assert answer.short_answer[-1].kind == "limit"
     assert answer.short_answer[-1].text == (
-        "The story so far doesn't settle: what happened before her birth.")
-    assert answer.text.startswith("Short answer")
+        "Hikâyenin şimdiye kadarki kısmı şunu netleştirmiyor: what happened before her birth.")
+    assert answer.text.startswith("Kısa cevap")
     # Nothing past the position reached any prompt.
     seen = "\n".join(p for k, p in scripted.calls if k != "decompose")
     for late in ("MARK-hb2-3", "BEAT-hb2-3", "MARK-hb3", "BEAT-hb3"):

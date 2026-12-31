@@ -19,7 +19,7 @@ const worlds: World[] = [
 ];
 const menu = async (world: string, hidden = new Set<string>(), onBooksChange = vi.fn()) => {
   render(<ScopeMenu books={books} hiddenBooks={hidden} onBooksChange={onBooksChange} worlds={worlds} world={world} onWorldChange={() => {}} />);
-  await userEvent.click(screen.getByRole("button", { name: /World, books and spoiler limit/ }));
+  await userEvent.click(screen.getByRole("button", { name: /Dünya, kitaplar ve spoiler sınırı/ }));
   return screen.getByRole("dialog");
 };
 
@@ -33,14 +33,14 @@ test("All worlds lists every book, grouped under its world, and a box switches a
   const onBooksChange = vi.fn();
   const dialog = await menu("all", new Set(), onBooksChange);
   expect(within(dialog).getAllByRole("checkbox")).toHaveLength(3);
-  expect(within(dialog).getAllByRole("heading", { level: 4 }).map((h) => h.textContent).slice(0, 4)).toEqual(["World", "Books shown", "Monte Cristo", "Holmes"]);
+  expect(within(dialog).getAllByRole("heading", { level: 4 }).map((h) => h.textContent).slice(0, 4)).toEqual(["Dünya", "Gösterilen kitaplar", "Monte Cristo", "Holmes"]);
   await userEvent.click(within(dialog).getByRole("checkbox", { name: /Scarlet/ }));
   expect(onBooksChange).toHaveBeenCalledWith(new Set(["s"]));
 });
 
 test("the chip says which world, how many books and the limit; a hidden book shows as N of M", async () => {
   render(<ScopeMenu books={books} hiddenBooks={new Set(["s"])} onBooksChange={() => {}} worlds={worlds} world="all" onWorldChange={() => {}} />);
-  expect(screen.getByRole("button", { name: /All worlds \u00b7 2 of 3 books/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Tüm dünyalar \u00b7 3 kitaptan 2 tanesi/ })).toBeInTheDocument();
 });
 
 test("a world with nothing started still counts and lists its book, labelled; its box stays the reader's own choice", async () => {
@@ -48,10 +48,10 @@ test("a world with nothing started still counts and lists its book, labelled; it
     chapters: 2, order: "unknown", state: "not_started", progress_chapter: 0 }] });
   const shelf = books.map((b) => ({ ...b, not_started: b.id === "w" }));
   render(<ScopeMenu books={shelf} hiddenBooks={new Set()} onBooksChange={() => {}} worlds={worlds} world="3" onWorldChange={() => {}} />);
-  await userEvent.click(await screen.findByRole("button", { name: /Wheel of Time \u00b7 1 book \u00b7 Not started$/ }));
+  await userEvent.click(await screen.findByRole("button", { name: /Wheel of Time \u00b7 1 kitap \u00b7 Başlanmadı$/ }));
   const dialog = screen.getByRole("dialog");
-  expect(within(dialog).getByRole("checkbox", { name: /Eye of the World.*Not started: not used in answers yet/ })).toBeChecked();
-  expect(within(dialog).queryByText("No books")).toBeNull();
+  expect(within(dialog).getByRole("checkbox", { name: /Eye of the World.*Başlanmadı: cevaplarda henüz kullanılmıyor/ })).toBeChecked();
+  expect(within(dialog).queryByText("Kitap yok")).toBeNull();
 });
 
 test("opens, with the focus, when the reading progress is asked for from elsewhere (Settings)", () => {

@@ -15,22 +15,22 @@ test("renders steps, claims and the how panel for a recorded answer", () => {
   localStorage.clear();
   render(<ChatPane ask={askWith(single as AskEvent[])} showInternals onHoverChunks={() => {}} />);
   // Once the answer has landed the steps are folded into one line; opening it shows them.
-  expect(screen.queryByText("Splitting the question")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: /How this was found/ }));
-  expect(screen.getByText("Splitting the question")).toBeInTheDocument();
-  expect(screen.getByText("How this was answered")).toBeInTheDocument();
+  expect(screen.queryByText("Soru parçalara ayrılıyor")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Nasıl bulundu/ }));
+  expect(screen.getByText("Soru parçalara ayrılıyor")).toBeInTheDocument();
+  expect(screen.getByText("Bu cevap nasıl bulundu?")).toBeInTheDocument();
   expect(screen.getAllByRole("listitem").length).toBeGreaterThan(3);
 });
 
 test("an error shows its message and a retry for retryable codes", () => {
   render(<ChatPane ask={askWith([{ type: "error", t: 0, error: { code: "upstream_unavailable", message: "" } }])} showInternals onHoverChunks={() => {}} />);
-  expect(screen.getByText(/busy right now/)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  expect(screen.getByText(/şu an meşgul/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Tekrar dene" })).toBeInTheDocument();
 });
 
 test("the budget message has no retry", () => {
   render(<ChatPane ask={askWith(budget)} showInternals onHoverChunks={() => {}} />);
-  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Tekrar dene" })).toBeNull();
 });
 
 test("models are hidden without internals", () => {
@@ -42,11 +42,11 @@ test("re-asking the same question resets the open claim passage", () => {
   const events = single as AskEvent[];
   const { rerender } = render(<ChatPane ask={askWith(events, { run: 1 })} showInternals onHoverChunks={() => {}} />,
     { wrapper: chaptersOf("c3dce010ffd5078f", "05ab674df048d13f") });
-  const cite = screen.getAllByRole("button", { name: /ch\.\d+/ })[0];
+  const cite = screen.getAllByRole("button", { name: /böl\.\d+/ })[0];
   fireEvent.click(cite);
   expect(cite).toHaveAttribute("aria-expanded", "true");
   rerender(<ChatPane ask={askWith(events, { run: 2 })} showInternals onHoverChunks={() => {}} />);
-  expect(screen.getAllByRole("button", { name: /ch\.\d+/ })[0]).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getAllByRole("button", { name: /böl\.\d+/ })[0]).toHaveAttribute("aria-expanded", "false");
 });
 
 const overview = { truncated: false, depth: 0, edges: [], nodes: [
@@ -58,9 +58,9 @@ test("with no question the thread explains itself and offers example questions",
   const ask = idle();
   render(<ChatPane ask={ask} overview={overview} showInternals onHoverChunks={() => {}} />);
   expect(screen.getByText(UI.emptyIntro)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Tell me about Holmes" }));
-  expect(ask.ask).toHaveBeenCalledWith("Tell me about Holmes");
-  expect(screen.getByRole("button", { name: "How is Holmes connected to Watson?" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Holmes hakkında bilgi ver" }));
+  expect(ask.ask).toHaveBeenCalledWith("Holmes hakkında bilgi ver");
+  expect(screen.getByRole("button", { name: "Holmes ile Watson arasındaki bağlantı nedir?" })).toBeInTheDocument();
 });
 
 test("without an overview only the explainer shows", () => {
@@ -80,13 +80,13 @@ test("a prose answer shows the prose and a collapsed evidence list", () => {
     prose: [{ text: "A written sentence.", claims: [1], passages: [e.result.claims[0].passage], new_paragraph: false }] } } : e);
   render(<ChatPane ask={askWith(events as AskEvent[])} showInternals onHoverChunks={() => {}} />);
   expect(screen.getByText("A written sentence.")).toBeInTheDocument();
-  const details = screen.getByText(/^Evidence \(/).closest("details")!;
+  const details = screen.getByText(/^Kanıt \(/).closest("details")!;
   expect(details).not.toHaveAttribute("open");
 });
 
 test("an old result without prose renders the claim view", () => {
   render(<ChatPane ask={askWith(single as AskEvent[])} showInternals onHoverChunks={() => {}} />);
-  expect(screen.queryByText(/^Evidence \(/)).toBeNull();
+  expect(screen.queryByText(/^Kanıt \(/)).toBeNull();
   expect(document.querySelectorAll("ul.claims li").length).toBeGreaterThan(0);
 });
 
@@ -94,7 +94,7 @@ test("a prose fallback shows the note", () => {
   const events = (single as AskEvent[]).map((e) => e.type === "answer" ? { ...e, result: { ...e.result, answer_style: "claims",
     note: "the written answer did not pass verification; showing the checked facts" } } : e);
   render(<ChatPane ask={askWith(events as AskEvent[])} showInternals onHoverChunks={() => {}} />);
-  expect(screen.getByText(/didn't pass verification/)).toBeInTheDocument();
+  expect(screen.getByText(/doğrulamadan geçemedi/)).toBeInTheDocument();
 });
 
 test("the reading position note shows under the short answer, only when the answer carries one", () => {
@@ -110,10 +110,10 @@ test("the reading position note shows under the short answer, only when the answ
 test("a finished answer with a request id offers \"Report this answer\"; one without, or still running, does not", () => {
   const withId = [{ type: "request", t: 0, request_id: "req-1" } as AskEvent, ...(single as AskEvent[])];
   const { unmount } = render(<ChatPane ask={askWith(withId)} showInternals onHoverChunks={() => {}} />);
-  expect(screen.getByRole("button", { name: "Report this answer" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Bu cevabı bildir" })).toBeInTheDocument();
   unmount();
   render(<ChatPane ask={askWith(single as AskEvent[])} showInternals onHoverChunks={() => {}} />);
-  expect(screen.queryByRole("button", { name: "Report this answer" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Bu cevabı bildir" })).toBeNull();
 });
 
 test("an empty answer the reading position held back says the reader hasn't reached it; a plain one keeps the refusal", () => {
@@ -139,8 +139,8 @@ test("an empty answer while a book is still processing names it, its progress an
   const { rerender } = render(<ChatPane ask={askWith(empty("Les Misérables is still being processed …"))} showInternals onHoverChunks={() => {}} />);
   const note = screen.getByRole("note", { name: PROCESSING.noteLabel });
   expect(note).toHaveTextContent(
-    `Les Misérables is still being processed (969 of 1,051 parts read), so it can’t be searched yet. `
-    + `LORE will continue automatically after ${time} (your time) — in 3h 0m. Ask again when it’s ready.`);
+    `Les Misérables hâlâ işleniyor (969 / 1.051 parça okundu), bu yüzden henüz aranamıyor. `
+    + `LORE ${time} sonrasında (3 sa 0 dk içinde) otomatik devam edecek.`);
   expect(screen.queryByText(UI.refusal)).toBeNull();
   expect(note).not.toHaveTextContent(PROCESSING.readyEmpty);
   // A world that also has ready books: they were searched and had nothing.
@@ -164,7 +164,7 @@ test("the ask box warns of a book still being processed", () => {
       resumable_at: null, can_continue: false, continue_reason: "", provider: null, plan: null } };
   render(<ChatPane ask={askWith([])} pending={[book as never]} showInternals onHoverChunks={() => {}} />);
   expect(screen.getByRole("note", { name: PROCESSING.noteLabel })).toHaveTextContent(
-    "Les Misérables is still being processed, so questions about it will work once it’s ready (969/1,051).");
+    "Les Misérables hâlâ işleniyor; tamamlanınca bu kitap hakkında soru sorabileceksin (969/1.051).");
   expect(screen.getByRole("button", { name: UI.ask })).toBeInTheDocument();
 });
 
@@ -172,7 +172,7 @@ test("an empty answer with a reason says why in one sentence, naming the score a
   const empty = (empty_reason: object) => (single as AskEvent[]).map((e) => e.type === "answer"
     ? { ...e, result: { ...e.result, mode: "empty", claims: [], prose: [], answer_style: "claims", empty_reason } } : e) as AskEvent[];
   render(<ChatPane ask={askWith(empty({ kind: "below_floor", best: 0.58, floor: 0.62, embed_model: "nomic-embed-text-v1" }))} showInternals onHoverChunks={() => {}} />);
-  expect(screen.getByText(/scored above LORE.s relevance cut-off \(best 0\.58, cut-off 0\.62\)\. Run `lore diagnose/)).toBeInTheDocument();
+  expect(screen.getByText(/LORE.un alaka eşiğini aşan hiçbir şey yok \(en iyi 0\.58, eşik 0\.62\)\. Ayrıntılar için `lore diagnose/)).toBeInTheDocument();
   expect(screen.queryByText(UI.refusal)).toBeNull();
 });
 
@@ -180,7 +180,7 @@ test("while everything in scope is being set up, the chat and any question say s
   const book: LibraryBook = { id: "b1", title: "Dracula", author: null, status: "chunked", world: null, series: null, series_index: null,
     job: { stage: "extract", state: "running", done: 14, total: 356, stopped_reason: null, resumable_at: null, can_continue: false, continue_reason: "",
       plan: { steps: [], step: 1, of: 6, seconds_left: 3000, unknown_left: false } } };
-  const waiting = /Dracula is still being processed \(14 of 356 parts read\).* left\./;
+  const waiting = /Dracula hâlâ işleniyor \(14 \/ 356 parça okundu\).* kaldı\./;
   const { unmount } = render(<ChatPane ask={{ ...askWith([]), state: initialState("") }} settingUp={[book]} pending={[book]} showInternals={false} onHoverChunks={() => {}} />);
   // Said once: the ask box's own note gives way to it.
   expect(screen.getAllByRole("note")).toHaveLength(1);
@@ -190,9 +190,9 @@ test("while everything in scope is being set up, the chat and any question say s
   const failed = askWith([{ type: "error", t: 0, error: { code: "no_graph", message: raw } }]);
   const { rerender } = render(<ChatPane ask={failed} settingUp={[book]} showInternals={false} onHoverChunks={() => {}} />);
   expect(screen.getByRole("note")).toHaveTextContent(waiting);
-  expect(screen.queryByText(/lore ingest|How this was found/)).toBeNull();
+  expect(screen.queryByText(/lore ingest|Nasıl bulundu/)).toBeNull();
   // Ready since: the old question can be asked again.
   rerender(<ChatPane ask={failed} showInternals onHoverChunks={() => {}} />);
   expect(screen.queryByText(/lore ingest/)).toBeNull();
-  expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Tekrar dene" })).toBeInTheDocument();
 });

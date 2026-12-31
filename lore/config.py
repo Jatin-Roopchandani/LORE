@@ -4,11 +4,13 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import tomllib
 from pathlib import Path
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 from lore.inference.gemini import DEFAULT_MODELS, LITE_MODELS
 
@@ -241,6 +243,94 @@ class ProcessingConfig(BaseModel):
     gemini_free_concurrency: int = Field(default=1, ge=1)
 
 
+_HHMM = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+
+
+class ProcessingWindowConfig(BaseModel):
+    """The hours automatic book processing may run (default 00:05-08:00,
+    Europe/Istanbul). Outside the window a book waits in the queue and starts
+    by itself at the next opening; a running job stops at a safe checkpoint
+    (lore.orchestrator.pipeline.ProcessingWindowClosed) and resumes then. A book started
+    with the "start now" override (book_jobs.urgent) ignores the window.
+
+    Env overrides (LoreConfig.load): LORE_PROCESSING_WINDOW (`off`, `on`,
+    or `HH:MM-HH:MM`), LORE_PROCESSING_WINDOW_TZ, LORE_PROCESSING_WINDOW_START,
+    LORE_PROCESSING_WINDOW_END and LORE_PROCESSING_WINDOW_ENABLED.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    timezone: str = "Europe/Istanbul"
+    start: str = "00:05"
+    end: str = "08:00"
+
+    @field_validator("start", "end")
+    @classmethod
+    def _check_time(cls, value: str) -> str:
+        text = value.strip()
+        if not _HHMM.match(text):
+            raise ValueError("a processing window time must be HH:MM (24-hour)")
+        return text
+
+    @field_validator("timezone")
+    @classmethod
+    def _check_zone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value.strip())
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"unknown processing window timezone {value!r}") from exc
+        return value.strip()
+
+
+_OFF_WORDS = {"0", "off", "false", "no", "disabled"}
+_ON_WORDS = {"1", "on", "true", "yes", "enabled"}
+
+
+def _processing_window_from_env(
+        base: ProcessingWindowConfig) -> ProcessingWindowConfig:
+    """`base` with the processing-window environment variables applied."""
+    updates: dict = {}
+    raw = os.environ.get("LORE_PROCESSING_WINDOW")
+    if raw is not None and raw.strip():
+        value = raw.strip()
+        low = value.lower()
+        if low in _OFF_WORDS:
+            updates["enabled"] = False
+        elif low in _ON_WORDS:
+            updates["enabled"] = True
+        elif "-" in value:
+            start, end = value.split("-", 1)
+            updates.update(start=start.strip(), end=end.strip(), enabled=True)
+        else:
+            raise ValueError(
+                "LORE_PROCESSING_WINDOW must be off, on, or HH:MM-HH:MM")
+    enabled = os.environ.get("LORE_PROCESSING_WINDOW_ENABLED")
+    if enabled is not None and enabled.strip():
+        low = enabled.strip().lower()
+        if low in _OFF_WORDS:
+            updates["enabled"] = False
+        elif low in _ON_WORDS:
+            updates["enabled"] = True
+        else:
+            raise ValueError("LORE_PROCESSING_WINDOW_ENABLED must be 0 or 1")
+    zone = (os.environ.get("LORE_PROCESSING_WINDOW_TZ")
+            or os.environ.get("LORE_PROCESSING_WINDOW_TIMEZONE")
+            or os.environ.get("LORE_PROCESSING_TZ"))
+    if zone and zone.strip():
+        updates["timezone"] = zone.strip()
+    start = os.environ.get("LORE_PROCESSING_WINDOW_START")
+    if start and start.strip():
+        updates["start"] = start.strip()
+    end = os.environ.get("LORE_PROCESSING_WINDOW_END")
+    if end and end.strip():
+        updates["end"] = end.strip()
+    if not updates:
+        return base
+    return ProcessingWindowConfig.model_validate(
+        {**base.model_dump(), **updates})
+
+
 class BeatsConfig(BaseModel):
     """Story beats (the `beats` pipeline stage). On by default; when False the
     stage does nothing and the book simply has no beats."""
@@ -303,6 +393,8 @@ class LoreConfig(BaseModel):
     adjudication: AdjudicationConfig = Field(default_factory=AdjudicationConfig)
     web: WebConfig = Field(default_factory=WebConfig)
     processing: ProcessingConfig = Field(default_factory=ProcessingConfig)
+    processing_window: ProcessingWindowConfig = Field(
+        default_factory=ProcessingWindowConfig)
     beats: BeatsConfig = Field(default_factory=BeatsConfig)
     answers: AnswersConfig = Field(default_factory=AnswersConfig)
     codex: CodexConfig = Field(default_factory=CodexConfig)
@@ -341,6 +433,9 @@ class LoreConfig(BaseModel):
             cfg = cfg.model_copy(update={
                 "extraction": cfg.extraction.model_copy(
                     update={"embed_model_ollama": embed_model})})
+        window = _processing_window_from_env(cfg.processing_window)
+        if window != cfg.processing_window:
+            cfg = cfg.model_copy(update={"processing_window": window})
         return with_saved_llm(cfg)
 
     @property

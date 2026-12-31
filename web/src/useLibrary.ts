@@ -114,6 +114,17 @@ export function useLibrary({ onChange, focusBook = null }: { onChange?: () => vo
     return !isError(r);
   }, [loadBooks, watch]);
 
+  /** "Şimdi başlat": start one book now, even outside the nightly processing window. */
+  const startNow = useCallback(async (id: string): Promise<boolean> => {
+    mark(id, true); clearError(id);
+    const r = await api.startNowBook(id);
+    if (!alive.current) return false;
+    if (isError(r)) fail(id, r.error.message || LIBRARY.startNowFailed); else watch(id);
+    mark(id, false);
+    await loadBooks();
+    return !isError(r);
+  }, [loadBooks, watch]);
+
   // The queue: the next book starts once nothing is running.
   const starting = useRef(false);
   useEffect(() => {
@@ -181,7 +192,7 @@ export function useLibrary({ onChange, focusBook = null }: { onChange?: () => vo
     () => buildEntries(data?.books ?? [], worlds, positions, loadPlace, active),
     [data, worlds, positions, active]);
   const books: LibraryBook[] = data?.books ?? [];
-  return { data, books, entries, worlds, failed, now, busy, errors, queued: new Set(queue), active, go, process, move, remove,
+  return { data, books, entries, worlds, failed, now, busy, errors, queued: new Set(queue), active, go, startNow, process, move, remove,
     world: worldActions, reload: load };
 }
 

@@ -315,7 +315,7 @@ async def test_a_recap_reads_the_span_in_story_order_and_writes_sections(config)
     assert [s.group for s in answer.sections][0] == "Hollow Gate"
     assert answer.sections[-1].group == "Hollow Keep"
     assert answer.short_answer and answer.short_answer[0].short
-    assert answer.text.startswith("Short answer")
+    assert answer.text.startswith("Kısa cevap")
     names = [(e["name"], e["state"]) for e in events if e["type"] == "step"]
     assert ("recap", "start") in names and ("recap", "done") in names
     assert ("seeds", "start") not in names  # no seed-entity retrieval

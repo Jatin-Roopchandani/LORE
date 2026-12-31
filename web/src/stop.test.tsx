@@ -56,7 +56,7 @@ async function chat() {
     return <ChatPane ask={ask} showInternals={false} onHoverChunks={() => {}} />;
   }
   render(<Harness />);
-  fireEvent.change(screen.getByLabelText("Question"), { target: { value: QUESTION } });
+  fireEvent.change(screen.getByLabelText("Soru"), { target: { value: QUESTION } });
   fireEvent.click(screen.getByRole("button", { name: UI.ask }));
   await waitFor(() => expect(streams).toHaveLength(1));
   // The request id, the plan, one section written and the next one being written.
@@ -69,7 +69,7 @@ async function chat() {
 
 test("while an answer streams the button is Stop, and stopping keeps what arrived, marked stopped", async () => {
   const api = await chat();
-  const input = screen.getByLabelText("Question") as HTMLInputElement;
+  const input = screen.getByLabelText("Soru") as HTMLInputElement;
   expect(input.value).toBe("");                                   // sent: the box was emptied
   expect(screen.queryByRole("button", { name: UI.ask })).toBeNull();
   const stop = screen.getByRole("button", { name: UI.stopHint });
@@ -98,7 +98,7 @@ test("while an answer streams the button is Stop, and stopping keeps what arrive
 
 test("Esc in the ask box stops the answer", async () => {
   const api = await chat();
-  const input = screen.getByLabelText("Question") as HTMLInputElement;
+  const input = screen.getByLabelText("Soru") as HTMLInputElement;
   input.focus();
   fireEvent.keyDown(input, { key: "Escape" });
   expect(streams[0].signal.aborted).toBe(true);
@@ -114,14 +114,14 @@ test("asking again after a stop sends the question afresh, with no chat to follo
   await waitFor(() => expect(streams).toHaveLength(2));
   expect(streamAsk).toHaveBeenLastCalledWith(QUESTION, expect.anything(), "all", "auto", undefined);
   // The stopped answer is not kept as an earlier turn of the thread.
-  expect(screen.queryByRole("region", { name: "Earlier in this chat" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Bu sohbette daha önce" })).toBeNull();
 });
 
 describe("the ask box alone", () => {
   test("not busy: Ask, and Esc does nothing", () => {
     const onStop = vi.fn();
     render(<AskBox onAsk={() => {}} busy={false} onStop={onStop} />);
-    fireEvent.keyDown(screen.getByLabelText("Question"), { key: "Escape" });
+    fireEvent.keyDown(screen.getByLabelText("Soru"), { key: "Escape" });
     expect(onStop).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: UI.ask })).toBeInTheDocument();
   });
@@ -129,7 +129,7 @@ describe("the ask box alone", () => {
   test("busy: Stop is a keyboard-reachable button; text typed meanwhile is kept", () => {
     const onStop = vi.fn(() => "the old question");
     render(<AskBox onAsk={() => {}} busy onStop={onStop} />);
-    const input = screen.getByLabelText("Question") as HTMLInputElement;
+    const input = screen.getByLabelText("Soru") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "a new one" } });
     const stop = screen.getByRole("button", { name: UI.stopHint });
     expect(stop).toHaveAttribute("type", "button");

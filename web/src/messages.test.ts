@@ -5,7 +5,7 @@ const resetsAt = "2026-10-08T00:00:00-07:00";
 
 test("budget names Gemini and the time left when internals show", () => {
   const m = errorMessage({ code: "budget_exhausted", message: "" }, { showInternals: true, resetsAt, now });
-  expect(m.text).toBe("Today's Gemini requests are used up. They reset at midnight Pacific (in about 3h 20m).");
+  expect(m.text).toBe("Bugünün Gemini istekleri tükendi. Pasifik saatiyle gece yarısı yenilenir (yaklaşık 3 sa 20 dk içinde).");
 });
 
 test("budget hides the provider when internals are off", () => {
@@ -24,7 +24,7 @@ test("a stopped embedding model: the server's own advice locally, how to check o
 
 test("a plain upstream_unavailable gets the busy text and no command", () => {
   const m = errorMessage({ code: "upstream_unavailable", message: "503 overloaded" }, { showInternals: true });
-  expect(m.text).toContain("Gemini is busy");
+  expect(m.text).toContain("şu an meşgul");
   expect(m.command).toBeUndefined();
 });
 
@@ -34,16 +34,16 @@ test("unknown codes fall back to the server's message", () => {
 
 test("forbidden explains the address and offers no retry", () => {
   const m = errorMessage({ code: "forbidden", message: "" }, { showInternals: true });
-  expect(m.text).toBe("This page isn't allowed to talk to LORE. Open it from the address lore ui printed.");
+  expect(m.text).toBe("Bu sayfanın LORE ile konuşmasına izin yok. Sayfayı lore ui'nin yazdırdığı adresten aç.");
   expect(m.retry).toBeUndefined();
 });
 
 test("the interpretive kinds are labelled and have tooltips, with no judgement string left", () => {
-  expect(UI.kindLabel).toEqual({ reading: "LORE's reading", counter: "The other side", limit: "What the books don't settle" });
-  expect(UI.counterNote).toMatch(/other side/);
+  expect(UI.kindLabel).toEqual({ reading: "LORE'un yorumu", counter: "Diğer bakış açısı", limit: "Kitapların açık bıraktığı" });
+  expect(UI.counterNote).toMatch(/karşı görüş/);
   expect(UI).not.toHaveProperty("judgementNote");
 });
 
 test("the reading note says it is an interpretation, not a statement from the book", () => {
-  expect(UI.readingNote).toBe("A reading of the cited facts, not a direct statement from the book.");
+  expect(UI.readingNote).toBe("Alıntılanan gerçeklerden çıkarılan bir yorum; kitapta doğrudan yazan bir ifade değil.");
 });

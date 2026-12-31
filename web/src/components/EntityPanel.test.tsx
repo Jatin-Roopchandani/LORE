@@ -48,7 +48,7 @@ test("loads the profile in the selected world: summary, aspects, counts", async 
   expect(await screen.findByRole("heading", { name: "Zed Quill" })).toBeInTheDocument();
   expect(api.profile).toHaveBeenCalledWith("a_zed", "1");
   expect(screen.getByText("A traveller who crosses the marsh.")).toBeInTheDocument();
-  expect(screen.getByText("Nature")).toBeInTheDocument();
+  expect(screen.getByText("Doğası")).toBeInTheDocument();
   expect(screen.getByText("Zed is patient.")).toBeInTheDocument();
   expect(screen.getByText(EXPLORE.counts(profile.counts))).toBeInTheDocument();
 });
@@ -83,10 +83,10 @@ test("an entity with no profile says so and shows the raw facts from the graph",
 
 test("the timeline groups beats by book and chapter, with a kind label and the order note", async () => {
   render(<EntityPanel {...props()} />, { wrapper });
-  await userEvent.click(await screen.findByRole("tab", { name: "Timeline" }));
+  await userEvent.click(await screen.findByRole("tab", { name: "Kronoloji" }));
   expect(await screen.findByRole("heading", { name: "Alpha One" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Alpha Two" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Chapter 2" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Bölüm 2" })).toBeInTheDocument();
   expect(screen.getByText("Meeting")).toBeInTheDocument();
   expect(screen.getByText(timeline.order_note)).toBeInTheDocument();
   expect(api.timeline).toHaveBeenCalledWith("a_zed", "1");
@@ -95,7 +95,7 @@ test("the timeline groups beats by book and chapter, with a kind label and the o
 test("a quote chip in the timeline opens its passage", async () => {
   m(api.passage).mockResolvedValue({ chunk_id: "ba2:1:0", book_id: "ba2", book_title: "Alpha Two", chapter: 1, position_label: "x", text: "Then Zed left the island for good." });
   render(<EntityPanel {...props()} />, { wrapper });
-  await userEvent.click(await screen.findByRole("tab", { name: "Timeline" }));
+  await userEvent.click(await screen.findByRole("tab", { name: "Kronoloji" }));
   await userEvent.click(await screen.findByRole("button", { name: EXPLORE.chipLabel("Alpha Two", 1) }));
   expect(await screen.findByText("Zed left the island", { selector: "mark" })).toBeInTheDocument();
   expect(api.passage).toHaveBeenCalledWith("ba2:1:0", "1");
@@ -104,7 +104,7 @@ test("a quote chip in the timeline opens its passage", async () => {
 test("clicking an entity named in a beat opens it; an unlinked name is plain text", async () => {
   const p = props();
   render(<EntityPanel {...p} />, { wrapper });
-  await userEvent.click(await screen.findByRole("tab", { name: "Timeline" }));
+  await userEvent.click(await screen.findByRole("tab", { name: "Kronoloji" }));
   await userEvent.click(await screen.findByRole("button", { name: EXPLORE.openEntity("Yan Vale") }));
   expect(p.onSelect).toHaveBeenCalledWith("a_yan");
   expect(screen.getByText(/A stranger/)).toBeInTheDocument();
@@ -114,10 +114,10 @@ test("clicking an entity named in a beat opens it; an unlinked name is plain tex
 test("relationships list predicates, chapters and evidence; clicking one opens the edge view", async () => {
   const p = props();
   render(<EntityPanel {...p} />, { wrapper });
-  await userEvent.click(await screen.findByRole("tab", { name: "Relationships" }));
+  await userEvent.click(await screen.findByRole("tab", { name: "İlişkiler" }));
   const row = await screen.findByRole("button", { name: EXPLORE.showEdge("Zed Quill", "Yan Vale") });
-  expect(within(row).getByText("interacts with ×2 →")).toBeInTheDocument();
-  expect(within(row).getByText("Chapter 1 – Chapter 2")).toBeInTheDocument();
+  expect(within(row).getByText("etkileşimde ×2 →")).toBeInTheDocument();
+  expect(within(row).getByText("Bölüm 1 – Bölüm 2")).toBeInTheDocument();
   expect(screen.getByText("“Yan met Zed at the gate”")).toBeInTheDocument();
   await userEvent.click(row);
   expect(p.onOpenEdge).toHaveBeenCalledWith("a_zed", "a_yan");
@@ -126,30 +126,30 @@ test("relationships list predicates, chapters and evidence; clicking one opens t
 test("one-click questions submit the question; Deep dive adds depth deep and says it costs allowance", async () => {
   const p = props();
   render(<EntityPanel {...p} />, { wrapper });
-  await userEvent.click(await screen.findByRole("tab", { name: "Ask" }));
-  const deep = screen.getByRole("button", { name: "Deep dive on Zed Quill" });
+  await userEvent.click(await screen.findByRole("tab", { name: "Sor" }));
+  const deep = screen.getByRole("button", { name: "Zed Quill hakkında derin analiz" });
   expect(deep).toHaveAttribute("title", EXPLORE.askCostDeep);
   await userEvent.click(deep);
-  expect(p.onAsk).toHaveBeenLastCalledWith("Deep dive on Zed Quill", "deep");
-  const change = screen.getByRole("button", { name: "How does Zed Quill change across the story?" });
+  expect(p.onAsk).toHaveBeenLastCalledWith("Zed Quill hakkında derin analiz", "deep");
+  const change = screen.getByRole("button", { name: "Zed Quill hikâye boyunca nasıl değişiyor?" });
   expect(change).toHaveAttribute("title", EXPLORE.askCost);
   await userEvent.click(change);
-  expect(p.onAsk).toHaveBeenLastCalledWith("How does Zed Quill change across the story?", undefined);
-  await userEvent.click(screen.getByRole("button", { name: "What role does Zed Quill play?" }));
-  expect(p.onAsk).toHaveBeenLastCalledWith("What role does Zed Quill play?", undefined);
+  expect(p.onAsk).toHaveBeenLastCalledWith("Zed Quill hikâye boyunca nasıl değişiyor?", undefined);
+  await userEvent.click(screen.getByRole("button", { name: "Zed Quill nasıl bir rol oynuyor?" }));
+  expect(p.onAsk).toHaveBeenLastCalledWith("Zed Quill nasıl bir rol oynuyor?", undefined);
 });
 
 test("one-click questions are off while an answer is being written", async () => {
   render(<EntityPanel {...props()} busy />, { wrapper });
-  await userEvent.click(await screen.findByRole("tab", { name: "Ask" }));
-  expect(screen.getByRole("button", { name: "Deep dive on Zed Quill" })).toBeDisabled();
+  await userEvent.click(await screen.findByRole("tab", { name: "Sor" }));
+  expect(screen.getByRole("button", { name: "Zed Quill hakkında derin analiz" })).toBeDisabled();
 });
 
 test("Connect to... picks a second entity through search and hands both to the pane", async () => {
   const p = props();
   m(api.search).mockResolvedValue({ results: [{ id: "a_wick", name: "Wick Orrin", kind: "Character", books: ["ba1"], matched_alias: null }] });
   render(<EntityPanel {...p} />, { wrapper });
-  await userEvent.click(await screen.findByRole("tab", { name: "Relationships" }));
+  await userEvent.click(await screen.findByRole("tab", { name: "İlişkiler" }));
   await userEvent.click(screen.getByRole("button", { name: EXPLORE.connectLabel }));
   typeInto(screen.getByRole("combobox", { name: EXPLORE.connectPick }), "wick");
   await userEvent.click(await screen.findByRole("option", { name: /Wick Orrin/ }));
@@ -172,10 +172,10 @@ test("Escape closes the panel and the tabs are a labelled tablist", async () => 
   const p = props();
   render(<EntityPanel {...p} />, { wrapper });
   expect(await screen.findByRole("tablist", { name: EXPLORE.tabsLabel })).toBeInTheDocument();
-  const tab = screen.getByRole("tab", { name: "Profile" });
+  const tab = screen.getByRole("tab", { name: "Profil" });
   tab.focus();
   await userEvent.keyboard("{ArrowRight}");
-  expect(screen.getByRole("tab", { name: "Timeline" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "Kronoloji" })).toHaveAttribute("aria-selected", "true");
   await userEvent.keyboard("{Escape}");
   expect(p.onClose).toHaveBeenCalled();
   await waitFor(() => expect(api.timeline).toHaveBeenCalled());
@@ -235,9 +235,9 @@ test("aspects show in the order identity, role, nature, abilities, relationships
     .map((aspect) => ({ aspect, statements: [st(`${aspect} line`)] }));
   m(api.profile).mockResolvedValue({ ...profile, aspects });
   render(<EntityPanel {...props()} />, { wrapper });
-  await screen.findByText("Identity");
+  await screen.findByText("Kimlik");
   const headings = screen.getAllByRole("heading", { level: 4 }).map((h) => h.textContent);
-  expect(headings).toEqual(["Identity", "Role", "Nature", "Abilities", "Relationships", "History", "Change"]);
+  expect(headings).toEqual(["Kimlik", "Rol", "Doğası", "Yetenekler", "İlişkiler", "Geçmiş", "Değişim"]);
   // with no position, the whole-story summary leads and no intro is asked for
   expect(screen.getByText(profile.summary)).toBeInTheDocument();
   expect(screen.queryByLabelText(PROFILE.introLabel)).toBeNull();

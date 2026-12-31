@@ -97,8 +97,8 @@ def test_unreachable_gemini_pauses_for_minutes_instead_of_failing(conn, config) 
     assert job.state == jobs.WAITING_QUOTA
     assert job.retries == 1 and job.short_pause and job.auto_resumes
     assert job.resumable_at == NOW + pipeline.FIRST_SHORT_PAUSE
-    assert job.stopped_reason.startswith("Paused: LORE couldn't reach Gemini; it will"
-                                         " retry in about 2 minutes")
+    assert job.stopped_reason.startswith("Duraklatıldı: LORE Gemini sunucusuna ulaşamıyor;"
+                                         " yaklaşık 2 dakika içinde yeniden deneyecek")
     assert "extract: 2/4" in job.stopped_reason
     # Continue is "now" for a short pause.
     assert jobs.can_continue(job, NOW + timedelta(seconds=5)) == (True, "")
@@ -111,7 +111,7 @@ def test_a_stopped_local_server_pauses_and_says_what_to_start(conn, config) -> N
     job = run_book(conn, config, "b1", [Stage(_as_extraction_reports_it(cause))], now=NOW)
     assert job.state == jobs.WAITING_QUOTA and job.auto_resumes
     assert job.stopped_reason.startswith(
-        "Paused: Ollama isn't answering. Start it, then try again. LORE will retry in about 2 minutes")
+        "Duraklatıldı: Ollama isn't answering. Start it, then try again. LORE yaklaşık 2 dakika içinde yeniden deneyecek")
     assert "11434" not in job.stopped_reason  # a hosted reader sees this line
 
 
@@ -129,7 +129,7 @@ def test_a_per_minute_limit_pauses_briefly_not_until_the_reset(conn, config) -> 
     job = run_book(conn, config, "b1", [Stage(_quota_stop(cause))], now=NOW)
     assert job.state == jobs.WAITING_QUOTA and job.retries == 1
     assert job.resumable_at == NOW + pipeline.FIRST_SHORT_PAUSE
-    assert "per-minute limit" in job.stopped_reason and "429" in job.stopped_reason
+    assert "dakikalık sınır" in job.stopped_reason and "429" in job.stopped_reason
 
 
 def test_a_long_retry_after_is_respected(conn, config) -> None:
@@ -137,7 +137,7 @@ def test_a_long_retry_after_is_respected(conn, config) -> None:
                                provider="anthropic", retry_after=900.0)
     job = run_book(conn, config, "b1", [Stage(_quota_stop(cause))], now=NOW)
     assert job.resumable_at == NOW + timedelta(seconds=900)
-    assert job.stopped_reason.startswith("Paused: Claude is limiting")
+    assert job.stopped_reason.startswith("Duraklatıldı: Claude LORE'un istek gönderme hızını sınırlıyor")
 
 
 def test_a_daily_exhaustion_waits_for_the_reset_in_plain_words(conn, config) -> None:
@@ -147,10 +147,10 @@ def test_a_daily_exhaustion_waits_for_the_reset_in_plain_words(conn, config) -> 
     assert job.state == jobs.WAITING_QUOTA and job.retries == 0
     assert job.resumable_at == RESET and job.auto_resumes and not job.short_pause
     assert job.stopped_reason.startswith(
-        "Paused: Gemini's free-tier daily limit is used up. It resets at midnight"
-        " Pacific (≈ 08:00 UTC)")
+        "Duraklatıldı: Gemini'nin ücretsiz katman günlük limiti tükendi. Pasifik gece yarısında"
+        " (≈ 08:00 UTC) yenilenir")
     ok, why = jobs.can_continue(job, NOW + timedelta(hours=1))
-    assert not ok and "resets" in why
+    assert not ok and "yenilenir" in why
 
 
 def test_the_reserve_keeps_its_own_words(conn, config) -> None:
@@ -183,7 +183,7 @@ def test_short_pauses_with_no_progress_grow_then_wait_for_continue(conn, config)
     assert max(waits) == pipeline.LONGEST_SHORT_PAUSE
     job = run_book(conn, config, "b1", [stage], now=now)
     assert job.state == jobs.IDLE and job.resumable_at is None and job.retries == 0
-    assert "after several tries. Press Continue" in job.stopped_reason
+    assert "birkaç denemeden sonra" in job.stopped_reason and "Devam Et'e bas" in job.stopped_reason
     assert not job.auto_resumes
 
 

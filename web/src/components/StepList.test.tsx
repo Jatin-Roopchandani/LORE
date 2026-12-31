@@ -38,8 +38,8 @@ test("lens parts are listed under their interpretive part, other parts as lines 
 test("the list has a small label, and each part's lenses sit under a lens label", () => {
   render_(lensRun);
   expect(screen.getByRole("button", { name: new RegExp(STEPS_DEEP.splitLabel) })).toBeInTheDocument();
-  expect(STEPS_DEEP.splitLabel).toBe("Question split into");
-  expect(STEPS_DEEP.lensLabel).toBe("looked at:");
+  expect(STEPS_DEEP.splitLabel).toBe("Soru ayrıldı");
+  expect(STEPS_DEEP.lensLabel).toBe("incelenen açı:");
   const heading = screen.getByText("Is she a good leader?").closest("li")!;
   expect(within(heading).getByText(STEPS_DEEP.lensLabel)).toBeInTheDocument();
 });
@@ -68,7 +68,7 @@ test("a single part shows no split list", () => {
 test("the split list sits right after the split row", () => {
   const { container } = render_(lensRun);
   const rows = [...container.querySelectorAll("ol.steps > li")];
-  const at = rows.findIndex((li) => li.textContent?.includes("Splitting the question"));
+  const at = rows.findIndex((li) => li.textContent?.includes("Soru parçalara ayrılıyor"));
   expect(rows[at + 1]).toHaveClass("split");
 });
 
@@ -87,7 +87,7 @@ test("in a lens answer each lens line carries its section's status; there are no
 
 test("a topical answer keeps its section rows and does not list the sections again as parts", () => {
   const { container } = render_([...deep.head, { type: "parts", t: 1.1, sub_questions: ["The council", "The guild"] }, ...deep.sec0]);
-  expect(screen.getByText("Section 1: The council")).toBeInTheDocument();
+  expect(screen.getByText("Bölüm 1: The council")).toBeInTheDocument();
   expect(container.querySelector("li.split")).toBeNull();
 });
 
@@ -107,7 +107,7 @@ test("a row's label can be cut with an ellipsis while its timing stays whole", (
   const { container } = render_([...deep.head, ...deep.sec0]);
   const row = container.querySelector("li.section-step")!;
   const label = row.querySelector(".lbl")!;
-  expect(label).toHaveAttribute("title", "Section 1: The council");
+  expect(label).toHaveAttribute("title", "Bölüm 1: The council");
   expect(row.querySelector(".t")?.textContent).toMatch(/2 claims/);
 });
 
@@ -118,24 +118,24 @@ const answered = [...lens.full];
 test("while an answer is running the steps are expanded and there is no toggle", () => {
   const { container } = render_(lensRun);
   expect(container.querySelector("ol.steps")).not.toBeNull();
-  expect(screen.queryByRole("button", { name: /How this was found/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Nasıl bulundu/ })).toBeNull();
 });
 
 test("once the answer arrives the steps collapse into one summary line on a real button", () => {
   const { container } = render_(answered);
   expect(container.querySelector("ol.steps")).toBeNull();
-  const toggle = screen.getByRole("button", { name: /How this was found/ });
+  const toggle = screen.getByRole("button", { name: /Nasıl bulundu/ });
   expect(toggle.tagName).toBe("BUTTON");
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   // parts, sections written and seconds: the answer arrived at t = 10
-  expect(toggle).toHaveTextContent("How this was found · 4 parts · 2 sections · 10 s");
-  expect(STEPS_DEEP.summary(6, 4, 41)).toBe("How this was found · 6 parts · 4 sections · 41 s");
-  expect(STEPS_DEEP.summary(1, 0, 3)).toBe("How this was found · 1 part · 3 s");
+  expect(toggle).toHaveTextContent("Nasıl bulundu · 4 parça · 2 bölüm · 10 sn");
+  expect(STEPS_DEEP.summary(6, 4, 41)).toBe("Nasıl bulundu · 6 parça · 4 bölüm · 41 sn");
+  expect(STEPS_DEEP.summary(1, 0, 3)).toBe("Nasıl bulundu · 1 parça · 3 sn");
 });
 
 test("the button opens the steps and closes them again, and the choice is remembered", () => {
   const { container, unmount } = render_(answered);
-  const toggle = screen.getByRole("button", { name: /How this was found/ });
+  const toggle = screen.getByRole("button", { name: /Nasıl bulundu/ });
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute("aria-expanded", "true");
   expect(container.querySelector("ol.steps")).not.toBeNull();
@@ -143,9 +143,9 @@ test("the button opens the steps and closes them again, and the choice is rememb
   unmount();
   // A later answer, a new mount: still open.
   const again = render_(answered);
-  expect(screen.getByRole("button", { name: /How this was found/ })).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("button", { name: /Nasıl bulundu/ })).toHaveAttribute("aria-expanded", "true");
   expect(again.container.querySelector("ol.steps")).not.toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: /How this was found/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Nasıl bulundu/ }));
   expect(localStorage.getItem(STEPS_KEY)).toBe("closed");
   expect(again.container.querySelector("ol.steps")).toBeNull();
 });
@@ -158,7 +158,7 @@ test("an open choice does not hide the steps of the next running answer, and sto
   Storage.prototype.getItem = () => { throw new Error("no"); };
   try {
     render_(answered);
-    expect(screen.getAllByRole("button", { name: /How this was found/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: /Nasıl bulundu/ }).length).toBeGreaterThan(0);
   } finally { Storage.prototype.getItem = orig; }
 });
 
@@ -167,7 +167,7 @@ test("the split list is collapsible inside the steps, and the choice is remember
   const toggle = screen.getByRole("button", { name: new RegExp(STEPS_DEEP.splitLabel) });
   expect(toggle).toHaveAttribute("aria-expanded", "true");
   expect(screen.getByRole("list", { name: STEPS_DEEP.partsLabel })).toBeInTheDocument();
-  expect(toggle).toHaveTextContent("Question split into · 3 parts");   // the retrieval parts, lenses counted
+  expect(toggle).toHaveTextContent("Soru ayrıldı · 3 parça");   // the retrieval parts, lenses counted
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   expect(screen.queryByRole("list", { name: STEPS_DEEP.partsLabel })).toBeNull();

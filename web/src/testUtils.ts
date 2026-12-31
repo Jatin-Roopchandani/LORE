@@ -4,11 +4,11 @@ import userEvent from "@testing-library/user-event";
 
 /** The scope chip's popover (world, books, spoiler limit), opened if it is not already. */
 export async function scopeMenu() {
-  if (!screen.queryByRole("dialog", { name: /World, books and spoiler limit/ }))
-    await userEvent.click(await screen.findByRole("button", { name: /World, books and spoiler limit/ }));
-  return screen.findByRole("dialog", { name: /World, books and spoiler limit/ });
+  if (!screen.queryByRole("dialog", { name: /Dünya, kitaplar ve spoiler sınırı/ }))
+    await userEvent.click(await screen.findByRole("button", { name: /Dünya, kitaplar ve spoiler sınırı/ }));
+  return screen.findByRole("dialog", { name: /Dünya, kitaplar ve spoiler sınırı/ });
 }
-export const worldSelect = async () => { await scopeMenu(); return screen.findByRole("combobox", { name: "World" }); };
+export const worldSelect = async () => { await scopeMenu(); return screen.findByRole("combobox", { name: "Dünya" }); };
 
 /** Focuses a field and types text into it as one change event. `userEvent.type` presses every key, and each press costs a render and
  *  a pointer and style check: use it only where the key presses are the point. */

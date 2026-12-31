@@ -14,17 +14,17 @@ const chip = (bookId: string, seq: number) => render(
 
 test("a quote chip names the chapter as the reader counts it", () => {
   chip("b1", 5);
-  expect(screen.getByRole("button", { name: "Open the passage from A Study in Scarlet, chapter 1" })).toHaveTextContent("A Study in Scarlet ch.1");
+  expect(screen.getByRole("button", { name: "A Study in Scarlet, 1. bölüm pasajını aç" })).toHaveTextContent("A Study in Scarlet böl.1");
 });
 
 test.each([["front matter", "b1", 2], ["a book that isn't listed", "b2", 5]])("%s gets no chapter, never the raw number", (_what, bookId, seq) => {
   chip(bookId as string, seq as number);
-  expect(screen.getByRole("button")).not.toHaveTextContent(/ch\./);
+  expect(screen.getByRole("button")).not.toHaveTextContent(/böl\./);
 });
 
 test("an answer's citations are numbered the same way", () => {
   const result = { claims: [{ text: "They met.", passage: 1, quote: "q" }],
     passages: [{ n: 1, chunk_id: "b1:6:0", book_id: "b1", book_title: "A Study in Scarlet", chapter_seq: 6, text: "q" }] } as unknown as SearchResult;
   render(<StoryChaptersContext.Provider value={chapters}><Claims result={result} onHoverChunks={() => {}} /></StoryChaptersContext.Provider>);
-  expect(screen.getByRole("button")).toHaveTextContent("Study ch.2 · [1]");
+  expect(screen.getByRole("button")).toHaveTextContent("Study böl.2 · [1]");
 });

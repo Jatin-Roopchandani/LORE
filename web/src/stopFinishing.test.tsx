@@ -49,7 +49,7 @@ test("an answer that has all arrived but is still drawing offers Show answer, wh
   let api: ReturnType<typeof useAsk> | null = null;
   function Harness() { const ask = useAsk(); api = ask; return <ChatPane ask={ask} showInternals={false} onHoverChunks={() => {}} />; }
   render(<Harness />);
-  fireEvent.change(screen.getByLabelText("Question"), { target: { value: "What runs the harbour?" } });
+  fireEvent.change(screen.getByLabelText("Soru"), { target: { value: "What runs the harbour?" } });
   fireEvent.click(screen.getByRole("button", { name: UI.ask }));
   await flush();
   expect(streams).toHaveLength(1);
@@ -75,6 +75,6 @@ test("an answer that has all arrived but is still drawing offers Show answer, wh
   expect(api!.state.status).toBe("done");            // drawn whole, not marked stopped
   expect(screen.queryByText(UI.stoppedNote)).toBeNull();
   expect(screen.getByRole("button", { name: UI.ask })).toBeInTheDocument();
-  expect((screen.getByLabelText("Question") as HTMLInputElement).value).toBe(""); // nothing to ask again
+  expect((screen.getByLabelText("Soru") as HTMLInputElement).value).toBe(""); // nothing to ask again
   vi.useRealTimers();
 });

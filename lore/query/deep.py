@@ -103,10 +103,10 @@ TAIL_REQUESTS = 2
 SHORT_ANSWER_SENTENCES = 5
 SHORT_ANSWER_CLAIMS = 60
 # Said by code when no short answer passed its check.
-NO_SUMMARY_LINE = ("No direct summary could be verified from the evidence found; "
-                   "the sections below give the checked facts.")
+NO_SUMMARY_LINE = ("Bulunan kanıtlardan doğrudan bir özet doğrulanamadı; "
+                   "aşağıdaki bölümler doğrulanmış gerçekleri veriyor.")
 # The closing section of an interpretive answer: the counter-case and the limits.
-CLOSE_HEADING = "Counter-case and limits"
+CLOSE_HEADING = "Karşı görüş ve sınırlar"
 # Facets of one named entity.
 MAX_FACET_RELATIONS = 8
 PERIODS = 3
@@ -173,6 +173,9 @@ Rules:
 - "analytical" is true when the question asks for an analysis, an assessment, an
   explanation of how or why, or the significance of something, and false when it
   only asks what the books state.
+- Language: write "overview", "heading" and "focus" in the language of the
+  question and the books (natural Turkish / Türkçe by default); keep JSON keys
+  and fixed values in English.
 """
 
 

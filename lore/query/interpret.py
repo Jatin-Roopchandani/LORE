@@ -50,11 +50,11 @@ MIN_COUNTER_CLAIMS = 1
 MAX_SUMMARIES_PER_PART = 2
 
 # Said by code, never by the model.
-NO_VERDICT_LINE = "The evidence found isn't strong enough for a clear verdict on this."
+NO_VERDICT_LINE = "Bulunan kanıtlar bu konuda kesin bir yargıya varmak için yeterli değil."
 # Said by code for a part that asked for an analysis and has no reading or summary left.
-NO_ANALYSIS_LINE = "The evidence found isn't enough for a clear analysis of this."
-NO_COUNTER_LINE = "The evidence found doesn't support a strong opposing reading."
-LIMITS_LEAD = "The books don't settle:"
+NO_ANALYSIS_LINE = "Bulunan kanıtlar bu konuda net bir analiz yapmak için yeterli değil."
+NO_COUNTER_LINE = "Bulunan kanıtlar güçlü bir karşıt yorumu desteklemiyor."
+LIMITS_LEAD = "Kitapların açık bıraktığı noktalar:"
 
 # The viewpoint rules (the numbered lines of viewpoint.md) that apply to each test.
 READING_RULES = (1, 2, 4, 5, 7)

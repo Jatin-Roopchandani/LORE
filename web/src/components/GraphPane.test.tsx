@@ -63,7 +63,7 @@ test("all-worlds: the overview's nodes carry their world and the legend names ea
   const props = { hiddenBooks: new Set<string>(), hoverChunks: [], noBooks: false };
   const { getByRole } = render(<GraphPane state={initialState()} overview={overview} world="all" {...props} />);
   expect(views.at(-1)!.nodes.map((n) => n.world?.name)).toEqual(["Alpha Saga", "Beta Realm"]);
-  const legend = getByRole("group", { name: "Worlds" });
+  const legend = getByRole("group", { name: "Dünyalar" });
   expect(legend).toHaveTextContent("Alpha Saga");
   expect(legend).toHaveTextContent("Beta Realm");
 });
@@ -72,7 +72,7 @@ test("one world: no world legend", () => {
   const overview = { truncated: false, depth: 0, edges: [], nodes: [{ id: "a_zed", name: "Zed Quill", kind: "Character", books: ["a1"] }] };
   const props = { hiddenBooks: new Set<string>(), hoverChunks: [], noBooks: false };
   const { queryByRole } = render(<GraphPane state={initialState()} overview={overview} world="1" {...props} />);
-  expect(queryByRole("group", { name: "Worlds" })).toBeNull();
+  expect(queryByRole("group", { name: "Dünyalar" })).toBeNull();
 });
 
 test("the world is passed to the kind lookup", async () => {

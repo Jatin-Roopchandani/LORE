@@ -172,7 +172,7 @@ test("the how panel shows the request count, and models only with internals", ()
   expect(screen.getByText(DEEP.requestCount(11))).toBeInTheDocument();
   unmount();
   view(deep.full, false);
-  expect(screen.queryByText("Models")).toBeNull();
+  expect(screen.queryByText("Modeller")).toBeNull();
 });
 
 test("an answer with no section events still renders its sections from the result", () => {
@@ -188,7 +188,7 @@ test("a deep ask that fell back to the ordinary path renders the ordinary answer
   view([deep.head[0], deep.head[3], { type: "answer", t: 2, result }]);
   expect(screen.queryByRole("navigation", { name: DEEP.contents })).toBeNull();
   expect(document.querySelector("p.prose")).toHaveTextContent("The guild trains the pilots.");
-  expect(screen.getByText(/^Evidence \(/)).toBeInTheDocument();
+  expect(screen.getByText(/^Kanıt \(/)).toBeInTheDocument();
 });
 
 test("a plan whose sections all came back empty, then an ordinary answer, renders the ordinary prose", () => {
@@ -199,7 +199,7 @@ test("a plan whose sections all came back empty, then an ordinary answer, render
   view([...deep.head, ...empties, { type: "answer", t: 2, result }]);
   expect(screen.queryByRole("navigation", { name: DEEP.contents })).toBeNull();
   expect(document.querySelector("p.prose")).toHaveTextContent("The guild trains the pilots.");
-  expect(screen.getByText(/^Evidence \(/)).toBeInTheDocument();
+  expect(screen.getByText(/^Kanıt \(/)).toBeInTheDocument();
 });
 
 test("a plan alone, then an ordinary answer, renders the ordinary prose", () => {
@@ -223,9 +223,9 @@ test("the steps list has a planner row and one row per section", () => {
   view([...deep.head, ...deep.sec0, deep.sec1[0]]);
   const steps = document.querySelector("ol.steps") as HTMLElement;
   expect(within(steps).getByText(STEPS_DEEP.plan)).toBeInTheDocument();
-  expect(within(steps).getByText("Section 1: The council")).toBeInTheDocument();
-  const second = within(steps).getByText("Section 2: The guild").closest("li")!;
+  expect(within(steps).getByText("Bölüm 1: The council")).toBeInTheDocument();
+  const second = within(steps).getByText("Bölüm 2: The guild").closest("li")!;
   expect(second).toHaveClass("now");
-  expect(within(steps).getByText("Section 1: The council").closest("li")).toHaveClass("done");
-  expect(within(steps).queryByText("Searching the graph")).toBeNull();   // rows that never ran are left out
+  expect(within(steps).getByText("Bölüm 1: The council").closest("li")).toHaveClass("done");
+  expect(within(steps).queryByText("Bilgi ağı taranıyor")).toBeNull();   // rows that never ran are left out
 });

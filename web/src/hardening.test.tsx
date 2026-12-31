@@ -73,9 +73,9 @@ test("the admin disables, signs out and deletes a user, and sees the log", async
 
 test("an unknown error quotes the request id; a friendly one is not quoted twice", () => {
   expect(errorMessage({ code: "weird", message: "", request_id: "rid-1" }, { showInternals: false }).text)
-    .toBe("Something went wrong. Reference: rid-1");
-  expect(errorMessage({ code: "internal", message: "Something went wrong. Reference: rid-1", request_id: "rid-1" }, { showInternals: false }).text)
-    .toBe("Something went wrong. Reference: rid-1");
+    .toBe("Bir şeyler ters gitti. Başvuru no: rid-1");
+  expect(errorMessage({ code: "internal", message: "Bir şeyler ters gitti. Başvuru no: rid-1", request_id: "rid-1" }, { showInternals: false }).text)
+    .toBe("Bir şeyler ters gitti. Başvuru no: rid-1");
   expect(errorMessage({ code: "unreachable", message: "" }, { showInternals: false }).text).not.toContain("lore ui");
 });
 

@@ -69,7 +69,7 @@ test("no state is picked for a book nothing was said about: the chip says the sp
   }
   expect(screen.getAllByText(POSITION.unsaid)).toHaveLength(4);
   expect(within(group("A Study in Scarlet")).getAllByRole("radio").map((r) => r.parentElement?.textContent))
-    .toEqual(["Finished", "Reading", "Not started"]);
+    .toEqual(["Bitti", "Okunuyor", "Başlanmadı"]);
   expect(screen.getByText(POSITION.lead)).toBeInTheDocument();
   expect(screen.getByText(POSITION.usesAll)).toBeInTheDocument();
   // no limit switch any more
@@ -88,25 +88,25 @@ test("Reading shows a chapter picker of the book's real chapters, and the line s
   await userEvent.selectOptions(picker, "7 · Heading 7");
   expect(api.setReadingPosition).toHaveBeenLastCalledWith("1", { change: { book_id: "s2", state: "reading", chapter: 8 } });
   expect(await screen.findByText(POSITION.stopAt([{ chapter: 7, title: "The Sign of the Four" }]))).toBeInTheDocument();
-  expect(screen.getByText("Answers, graph and profiles stop at chapter 7 of The Sign of the Four.")).toBeInTheDocument();
-  expect(await button("Ch. 7 · Heading 7 · The Sign of the Four")).toHaveClass("on");
+  expect(screen.getByText("Cevaplar, grafik ve profiller şurada durur: The Sign of the Four (7. bölüm).")).toBeInTheDocument();
+  expect(await button("Böl. 7 · Heading 7 · The Sign of the Four")).toHaveClass("on");
   expect(onChange).toHaveBeenCalledTimes(2);
 });
 
 test("series order fills itself in, and a small note says which books it marked", async () => {
   states["1"] = { s1: { state: "not_started", chapter: 0 }, s2: { state: "not_started", chapter: 0 }, s3: { state: "not_started", chapter: 0 } };
   render(<ReadingProgress world="1" />);
-  await open("1 of 4 read");
+  await open("1 / 4 okundu");
   await userEvent.click(within(group("The Hound")).getByRole("radio", { name: POSITION.states.finished }));
   const note = await screen.findByRole("status");
-  expect(note).toHaveTextContent("Following the series order, also marked A Study in Scarlet and The Sign of the Four as finished.");
+  expect(note).toHaveTextContent("Seri sırasına göre ayrıca işaretlendi: A Study in Scarlet ve The Sign of the Four bitti.");
   expect(within(group("A Study in Scarlet")).getByRole("radio", { name: POSITION.states.finished })).toBeChecked();
   // an earlier book set to Not started marks the later ones too; the standalone is left alone
   await userEvent.click(within(group("The Sign of the Four")).getByRole("radio", { name: POSITION.states.not_started }));
-  expect(await screen.findByRole("status")).toHaveTextContent("also marked The Hound as not started");
+  expect(await screen.findByRole("status")).toHaveTextContent("The Hound başlanmadı");
   for (const radio of within(group("A Standalone")).getAllByRole("radio")) expect(radio).not.toBeChecked();
   expect(screen.getByText(POSITION.leaveOut(["The Sign of the Four", "The Hound"]))).toBeInTheDocument();
-  expect(await button("2 of 4 read")).toBeInTheDocument();
+  expect(await button("2 / 4 okundu")).toBeInTheDocument();
   // no modal: nothing else asks to be confirmed
   expect(screen.getAllByRole("dialog")).toHaveLength(1);
 });
@@ -114,11 +114,11 @@ test("series order fills itself in, and a small note says which books it marked"
 test("the chip: the chapter being read, or how many books are read", async () => {
   states["1"] = { s1: { state: "reading", chapter: 4 } };
   const { unmount } = render(<ReadingProgress world="1" />);
-  expect(await button("Ch. 3 · A Study in Scarlet")).toBeInTheDocument();  // section 4 is story chapter 3
+  expect(await button("Böl. 3 · A Study in Scarlet")).toBeInTheDocument();  // section 4 is story chapter 3
   unmount();
   states["1"] = { x: { state: "not_started", chapter: 0 } };
   render(<ReadingProgress world="1" />);
-  expect(await button("3 of 4 read")).toBeInTheDocument();
+  expect(await button("3 / 4 okundu")).toBeInTheDocument();
 });
 
 test("All worlds: the rows are grouped by world and each change goes to its own world", async () => {
@@ -144,7 +144,7 @@ test("keyboard: arrows move within its group, Escape returns to the button", asy
   await waitFor(() => expect(api.setReadingPosition).toHaveBeenCalledWith("1", { change: { book_id: "s1", state: "reading" } }));
   await userEvent.keyboard("{Escape}");
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(await button("Ch. 1 · A Study in Scarlet")).toHaveFocus();
+  expect(await button("Böl. 1 · A Study in Scarlet")).toHaveFocus();
 });
 
 test("onLimited says whether anything is held back", async () => {
@@ -173,7 +173,7 @@ test("a book linked to KOReader says where the device last was", async () => {
       sync: { status: "linked", percentage: 0.31, device: "Kobo", checked_at: null, synced_at: null } } : b)) };
   });
   render(<ReadingProgress world="1" />);
-  await userEvent.click(await screen.findByRole("button", { name: /spoiler limit/ }));
-  expect(await screen.findByText(KOSYNC.synced("31%", "Kobo"))).toBeInTheDocument();
-  expect(screen.getAllByText(/Synced from KOReader/)).toHaveLength(1);
+  await userEvent.click(await screen.findByRole("button", { name: /spoiler sınırı/ }));
+  expect(await screen.findByText(KOSYNC.synced(KOSYNC.percent(0.31), "Kobo"))).toBeInTheDocument();
+  expect(screen.getAllByText(/KOReader'dan eşitlendi/)).toHaveLength(1);
 });

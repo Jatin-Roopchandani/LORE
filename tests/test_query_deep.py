@@ -216,8 +216,8 @@ async def test_a_deep_answer_opens_with_a_short_answer_a_contents_list_and_secti
     assert answer.short_answer and all(s.kind == "fact" and s.short for s in answer.short_answer)
     assert 2 <= len(answer.short_answer) <= deep.SHORT_ANSWER_SENTENCES
     text = answer.text
-    assert text.startswith("Short answer\n" + answer.short_answer[0].text)
-    assert text.index("Contents\n1. The traveller\n2. The road") > text.index("Short answer")
+    assert text.startswith("Kısa cevap\n" + answer.short_answer[0].text)
+    assert text.index("İçindekiler\n1. The traveller\n2. The road") > text.index("Kısa cevap")
     assert text.index("## The traveller") < text.index("## The road")
     # One planner call, a claims call, a writer and a check per section, then the
     # short answer's writer and check, after the sections.
@@ -251,7 +251,7 @@ async def test_a_short_answer_that_cannot_be_verified_says_so_and_keeps_the_sect
     (line,) = answer.short_answer
     assert line.text == deep.NO_SUMMARY_LINE and line.kind == "limit" and line.short and line.claims == ()
     assert [s.heading for s in answer.sections] == ["The traveller", "The road"]
-    assert answer.text.startswith("Short answer\n" + deep.NO_SUMMARY_LINE)
+    assert answer.text.startswith("Kısa cevap\n" + deep.NO_SUMMARY_LINE)
     (event,) = of(events, "short_answer")
     assert event["text"] == deep.NO_SUMMARY_LINE and [p["text"] for p in event["prose"]] == [deep.NO_SUMMARY_LINE]
 
@@ -736,7 +736,7 @@ async def test_the_mcp_shape_carries_the_sections_and_short_answer(config):
     assert first["entities"] == ["Zed Quill", "Yan Vale"]
     assert "overview" not in out
     assert [p["text"] for p in out["short_answer"]] == [s.text for s in answer.short_answer]
-    assert out["answer"] == answer.text and out["answer"].startswith("Short answer\n")
+    assert out["answer"] == answer.text and out["answer"].startswith("Kısa cevap\n")
     assert first["title"] == TRAVELLER
     assert len(out["claims"]) == len(answer.claims)
     json.dumps(out, allow_nan=False)
@@ -755,7 +755,7 @@ def test_compose_sections_renders_markdown_headings_and_a_contents_list():
     sections = [AnswerSection("Alpha", (), "Alpha text. [1]", 1, 1),
                 AnswerSection("Beta", (), "Beta text. [2]", 2, 2)]
     assert compose_sections(sections, short) == (
-        "Short answer\nIt covers two things. [1]\n\nContents\n1. Alpha\n2. Beta\n\n"
+        "Kısa cevap\nIt covers two things. [1]\n\nİçindekiler\n1. Alpha\n2. Beta\n\n"
         "## Alpha\n\nAlpha text. [1]\n\n## Beta\n\nBeta text. [2]")
     assert compose_sections(sections[:1]) == "## Alpha\n\nAlpha text. [1]"
 

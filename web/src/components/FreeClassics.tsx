@@ -12,7 +12,7 @@ const size = (bytes: number) => bytes < 1024 * 1024 ? `${Math.max(0, Math.round(
   : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
 // A language code as a name ("fr" -> "French"), or the code itself where the browser has no name for it.
-const names = (() => { try { return new Intl.DisplayNames(["en"], { type: "language" }); } catch { return null; } })();
+const names = (() => { try { return new Intl.DisplayNames(["tr-TR"], { type: "language" }); } catch { return null; } })();
 export const languageName = (code: string) => { try { return names?.of(code) ?? code; } catch { return code; } };
 
 // The world a book goes to when the reader leaves "a new world named after the book": its title before any subtitle.

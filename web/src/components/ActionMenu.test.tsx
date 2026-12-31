@@ -9,8 +9,8 @@ async function openAt(menuLeft: number) {
     return { left, right: left + 210 } as DOMRect;
   });
   vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function (this: Element) { return this === document.documentElement ? 1000 : 240; });
-  render(<div style={{ overflowX: "auto" }}><ActionMenu label="More" items={[{ id: "a", label: "Rename", onSelect: () => {} }]} /></div>);
-  await userEvent.click(screen.getByRole("button", { name: "More" }));
+  render(<div style={{ overflowX: "auto" }}><ActionMenu label="Daha fazla" items={[{ id: "a", label: "Yeniden adlandır", onSelect: () => {} }]} /></div>);
+  await userEvent.click(screen.getByRole("button", { name: "Daha fazla" }));
   return screen.getByRole("menu").style.translate;
 }
 afterEach(() => vi.restoreAllMocks());

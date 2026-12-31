@@ -38,7 +38,7 @@ export function TopBar({ books, hiddenBooks, onBooksChange, showInternals, refre
     <header>
       <button className="tbtn icon" type="button" id={SETTINGS_BUTTON_ID} aria-label={nav.open ? SHELL.navClose : SHELL.navOpen} aria-expanded={nav.open}
         onClick={() => nav.setOpen(!nav.open)}><Icon name="menu" /></button>
-      <span className="mark"><LoreMark /><span className="word">LORE</span></span>
+      <span className="mark" aria-label={`LORE sürüm ${__LORE_VERSION__}`}><LoreMark /><span className="word">LORE</span><span className="ver">v{__LORE_VERSION__}</span></span>
       {mode === "read" && !library && <span className="bar-slot" ref={onSlot} />}
       <span className="spacer" />
       <ScopeMenu books={books} hiddenBooks={hiddenBooks} onBooksChange={onBooksChange} worlds={worlds} world={world} onWorldChange={onWorldChange}

@@ -151,7 +151,7 @@ def test_a_switch_to_a_paid_provider_asks_before_the_rest(base, sessions, keys):
     assert (paused.state, paused.outcome) == ("paused", "needs_confirm")
     row = book_job(base, "alice", "b1")
     assert row.state == jobs.IDLE and "Claude" in row.stopped_reason
-    assert "$" in row.stopped_reason and "estimate" in row.stopped_reason
+    assert "$" in row.stopped_reason and "tahmini" in row.stopped_reason
     assert jobs.can_continue(row, NOW)[0]
     enqueue(sessions, "alice", "b1")  # Continue confirms
     stage._after_first = None

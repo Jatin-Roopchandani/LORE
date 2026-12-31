@@ -252,7 +252,7 @@ def test_processing_spend_check_uses_the_cap_not_the_reserve(clean_env):
                                   over_cap=lambda: capped[0])):
         ctl.spend_check()  # Claude: no ledger
         capped[0] = True
-        with pytest.raises(QuotaStop, match="token cap"):
+        with pytest.raises(QuotaStop, match="token sınırı"):
             ctl.spend_check()
     conn.close()
 

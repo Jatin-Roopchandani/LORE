@@ -177,7 +177,7 @@ test("Tab stays inside the dialog: past the last control to the first, and back"
 test("local mode: Usage, AI providers (a local model), Appearance, Reading, MCP connector and Your data; no account tabs", async () => {
   const calls = serve();
   await openAt();
-  expect(tabNames()).toEqual(["Usage", "AI providers", "Appearance", "Reading", "MCP connector", "Your data"]);
+  expect(tabNames()).toEqual(["Kullanım", "Yapay Zeka", "Görünüm", "Okuma", "MCP bağlantısı", "Verilerin"]);
   expect(calls.some((c) => c.url === "/api/me")).toBe(false);
 });
 
@@ -202,16 +202,16 @@ test("multi-user mode: Account and AI providers first; Admin only for admins", a
   markMulti();
   serve();
   await openAt();
-  await waitFor(() => expect(tabNames()).toEqual(["Account", "AI providers", "Usage", "Appearance", "Reading", "MCP connector", "Your data"]));
-  expect(screen.getByRole("tab", { name: "Account" })).toHaveAttribute("aria-selected", "true");
+  await waitFor(() => expect(tabNames()).toEqual(["Hesap", "Yapay Zeka", "Kullanım", "Görünüm", "Okuma", "MCP bağlantısı", "Verilerin"]));
+  expect(screen.getByRole("tab", { name: "Hesap" })).toHaveAttribute("aria-selected", "true");
 });
 
 test("an admin also gets the Admin tab, which links to /admin", async () => {
   markMulti();
   serve({ role: "admin" });
   await openAt("admin");
-  await waitFor(() => expect(tabNames()).toContain("Admin"));
-  expect(screen.getByRole("tab", { name: "Admin" })).toHaveAttribute("aria-selected", "true");
+  await waitFor(() => expect(tabNames()).toContain("Yönetim"));
+  expect(screen.getByRole("tab", { name: "Yönetim" })).toHaveAttribute("aria-selected", "true");
   expect(within(panel()).getByRole("link", { name: SETTINGS.adminLink })).toHaveAttribute("href", "/admin");
 });
 
@@ -222,9 +222,9 @@ test("#settings/<tab> opens that tab, and a change of hash switches tabs", async
   serve();
   history.replaceState(null, "", "#settings/providers");
   setup();
-  expect(await screen.findByRole("tab", { name: "AI providers" })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("tab", { name: "Yapay Zeka" })).toHaveAttribute("aria-selected", "true");
   await act(async () => { history.replaceState(null, "", "#settings/mcp"); window.dispatchEvent(new HashChangeEvent("hashchange")); });
-  expect(screen.getByRole("tab", { name: "MCP connector" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "MCP bağlantısı" })).toHaveAttribute("aria-selected", "true");
   expect(within(panel()).getByText(SETTINGS.mcpWhatHosted)).toBeInTheDocument();
 });
 
@@ -232,32 +232,32 @@ test("a link to a tab that doesn't apply here opens the first tab instead", asyn
   serve();
   history.replaceState(null, "", "#settings/account");
   setup();
-  expect(await screen.findByRole("tab", { name: "Usage" })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("tab", { name: "Kullanım" })).toHaveAttribute("aria-selected", "true");
 });
 
 test("the last tab is remembered for the session", async () => {
   serve();
   const gear = setup();
   await userEvent.click(gear);
-  await userEvent.click(screen.getByRole("tab", { name: "Reading" }));
+  await userEvent.click(screen.getByRole("tab", { name: "Okuma" }));
   expect(window.location.hash).toBe("#settings/reading");
   await userEvent.keyboard("{Escape}");
   expect(sessionStorage.getItem(TAB_KEY)).toBe("reading");
   await userEvent.click(gear);
-  expect(screen.getByRole("tab", { name: "Reading" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "Okuma" })).toHaveAttribute("aria-selected", "true");
 });
 
 test("arrow keys move between tabs", async () => {
   serve();
   await openAt("usage");
   await userEvent.keyboard("{ArrowDown}");
-  expect(screen.getByRole("tab", { name: "AI providers" })).toHaveAttribute("aria-selected", "true");
-  await waitFor(() => expect(screen.getByRole("tab", { name: "AI providers" })).toHaveFocus());
+  expect(screen.getByRole("tab", { name: "Yapay Zeka" })).toHaveAttribute("aria-selected", "true");
+  await waitFor(() => expect(screen.getByRole("tab", { name: "Yapay Zeka" })).toHaveFocus());
   await userEvent.keyboard("{End}");
-  expect(screen.getByRole("tab", { name: "Your data" })).toHaveAttribute("aria-selected", "true");
-  await waitFor(() => expect(screen.getByRole("tab", { name: "Your data" })).toHaveFocus());
+  expect(screen.getByRole("tab", { name: "Verilerin" })).toHaveAttribute("aria-selected", "true");
+  await waitFor(() => expect(screen.getByRole("tab", { name: "Verilerin" })).toHaveFocus());
   await userEvent.keyboard("{ArrowDown}");
-  expect(screen.getByRole("tab", { name: "Usage" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "Kullanım" })).toHaveAttribute("aria-selected", "true");
 });
 
 // ---- Account ------------------------------------------------------------------------------------------------------
@@ -269,7 +269,7 @@ test("Account: name and email, linked sign-in methods, and Connect for the other
   expect(await within(panel()).findByText("me@example.org")).toBeInTheDocument();
   const p = panel();
   expect(within(p).getByText("Ada")).toBeInTheDocument();
-  expect(within(p).getByText("Email link")).toBeInTheDocument();
+  expect(within(p).getByText("E-posta bağlantısı")).toBeInTheDocument();
   expect(within(p).getByText("GitHub")).toBeInTheDocument();
   expect(await within(p).findByRole("link", { name: SETTINGS.connect("Google") })).toHaveAttribute("href", "/auth/google/start");
   expect(within(p).queryByRole("link", { name: SETTINGS.connect("GitHub") })).toBeNull();
@@ -285,7 +285,7 @@ test("Account: signed-in devices, signing one out, and all the others", async ()
   expect(await within(panel()).findByText("Firefox on Linux")).toBeInTheDocument();
   const p = panel();
   expect(within(p).getByText(SETTINGS.thisDevice)).toBeInTheDocument();
-  expect(within(p).getByText(SETTINGS.lastActive("5 minutes ago"))).toBeInTheDocument();
+  expect(within(p).getByText(SETTINGS.lastActive("5 dakika önce"))).toBeInTheDocument();
   expect(within(p).queryByRole("button", { name: SETTINGS.revokeLabel("Firefox on Linux") })).toBeNull();  // not this one
   await userEvent.click(within(p).getByRole("button", { name: SETTINGS.revokeLabel("Safari on iPhone") }));
   expect(calls.some((c) => c.url === "/api/me/sessions/bbbbbbbbbbbbbbbb" && c.method === "DELETE")).toBe(true);
@@ -322,7 +322,7 @@ test("AI providers: Claude's prices say in and out per million tokens, with what
   serve();
   await openAt("providers");
   const picker = await screen.findByLabelText(PROVIDERS.modelLabel);
-  expect(within(picker).getByRole("option", { name: "Claude Sonnet 5.5 ($2 in · $10 out per million tokens)" })).toBeInTheDocument();
+  expect(within(picker).getByRole("option", { name: "Claude Sonnet 5.5 (milyon token başına $2 giriş · $10 çıkış)" })).toBeInTheDocument();
   expect(screen.getByText(PROVIDERS.priceExplain)).toBeInTheDocument();
   expect(screen.queryByText(/\$2 \/ \$10/)).toBeNull();
 });
@@ -419,7 +419,7 @@ test("Usage (multi, Gemini free): the request count and the reset, no tokens or 
   await openAt("usage");
   expect(await screen.findByText(USAGE.requestsToday(960, 1000))).toBeInTheDocument();
   expect(screen.getByText(USAGE.resets)).toBeInTheDocument();
-  expect(screen.queryByText(/Today: 1,500 tokens/)).toBeNull();
+  expect(screen.queryByText(/Bugün: 1.500 token/)).toBeNull();
   expect(screen.queryByLabelText(USAGE.capLabel)).toBeNull();
 });
 
@@ -427,7 +427,7 @@ test("Usage (multi, Gemini paid): tokens, an estimated cost and the cap, no requ
   markMulti();
   serve({ usage: geminiUsage(true) });
   await openAt("usage");
-  expect(await screen.findByText(/Today: 1,500 tokens/)).toBeInTheDocument();
+  expect(await screen.findByText(/Bugün: 1.500 token/)).toBeInTheDocument();
   expect(screen.getByText(new RegExp(USAGE.cost(0.007).replace(/[$().]/g, "\\$&")))).toBeInTheDocument();
   expect(screen.getByLabelText(USAGE.capLabel)).toBeInTheDocument();
   expect(screen.queryByText(USAGE.requestsToday(960, 1000))).toBeNull();
@@ -439,8 +439,8 @@ test("Usage (multi): tokens, an estimated cost, and the daily cap", async () => 
   markMulti();
   const calls = serve({ providers: [claude] });
   await openAt("usage");
-  expect(await screen.findByText(/Today: 1,500 tokens/)).toBeInTheDocument();
-  expect(screen.getByText(/This month: 5,000 tokens/)).toBeInTheDocument();
+  expect(await screen.findByText(/Bugün: 1.500 token/)).toBeInTheDocument();
+  expect(screen.getByText(/Bu ay: 5\.000 token/)).toBeInTheDocument();
   typeInto(screen.getByLabelText(USAGE.capLabel), "5000");
   await userEvent.click(screen.getByRole("button", { name: USAGE.capSave }));
   expect(JSON.parse(calls.find((c) => c.url === "/api/me/token-cap")!.body!)).toEqual({ cap: 5000 });
@@ -475,7 +475,7 @@ test("Appearance: the theme grid sets the theme; Reduce motion marks the page", 
   await openAt("appearance");
   const names = within(screen.getByRole("radiogroup", { name: SETTINGS.theme })).getAllByRole("radio")
     .map((r) => r.querySelector(".theme-name")!.textContent);
-  expect(names.slice(0, 3)).toEqual(["System", "Light", "Dark"]);
+  expect(names.slice(0, 3)).toEqual(["Sistem", "Light", "Dark"]);
   expect(names).toHaveLength(THEMES.length + 1);
   await userEvent.click(screen.getByRole("radio", { name: /Nord/ }));
   expect(document.documentElement.dataset.theme).toBe("nord");
@@ -496,8 +496,8 @@ test("Reading: world, depth, steps and internals", async () => {
   await openAt("reading", { worlds, world: "all", onWorldChange, depth: "auto", onDepth, showInternals: true, onShowInternals });
   await userEvent.selectOptions(screen.getByLabelText(SETTINGS.world), "Beta Realm");
   expect(onWorldChange).toHaveBeenCalledWith("2");
-  expect(screen.getByRole("radio", { name: "Auto" })).toBeChecked();
-  await userEvent.click(screen.getByRole("radio", { name: "Deep on" }));
+  expect(screen.getByRole("radio", { name: "Otomatik" })).toBeChecked();
+  await userEvent.click(screen.getByRole("radio", { name: "Derin açık" }));
   expect(onDepth).toHaveBeenCalledWith("deep");
   await userEvent.click(screen.getByRole("switch", { name: SETTINGS.steps }));
   expect(localStorage.getItem("lore-steps-open-v1")).toBe("open");
@@ -524,7 +524,7 @@ test("Reading (multi): no internals switch", async () => {
   markMulti();
   serve();
   await openAt("reading");
-  await screen.findByRole("tab", { name: "Account" });
+  await screen.findByRole("tab", { name: "Hesap" });
   expect(screen.queryByRole("switch", { name: SETTINGS.internals })).toBeNull();
 });
 
@@ -555,7 +555,7 @@ test("MCP (multi): the server address, the token list and snippets with a placeh
   expect(await within(panel()).findByText("Old laptop")).toBeInTheDocument();
   expect(within(panel()).getByText(SETTINGS.mcpTokenPrefix("lore_ZzZzZzZ"))).toBeInTheDocument();
   expect(within(panel()).getByText(
-    'claude mcp add --transport http lore https://lore.example.org/mcp --header "Authorization: Bearer <your token>"')).toBeInTheDocument();
+    'claude mcp add --transport http lore https://lore.example.org/mcp --header "Authorization: Bearer <anahtarın>"')).toBeInTheDocument();
   expect(panel().textContent).not.toMatch(/coming soon/i);
   expect(within(panel()).getByRole("button", { name: SETTINGS.mcpCheck })).toBeEnabled();
 });
@@ -672,12 +672,12 @@ test("every control of the old ⚙ menu, theme menu and account menu is somewher
   const visit = async (tab: string) => { await userEvent.click(screen.getByRole("tab", { name: tab })); return panel(); };
   expect(await within(panel()).findByText("me@example.org")).toBeInTheDocument();            // the account's email
   expect(within(panel()).getByRole("button", { name: AUTH.signOut })).toBeInTheDocument();   // Sign out
-  await waitFor(() => expect(tabNames()).toContain("Admin"));
-  expect(within(await visit("Admin")).getByRole("link", { name: SETTINGS.adminLink })).toHaveAttribute("href", "/admin");
-  expect(await within(await visit("AI providers")).findByText(PROVIDERS.endingIn("AAAA"))).toBeInTheDocument();  // ProviderSettings
-  expect(await within(await visit("Usage")).findByText(/Today: 1,500 tokens/)).toBeInTheDocument();          // UsagePanel
-  expect(within(await visit("Your data")).getByRole("button", { name: ACCOUNT_DELETE.open })).toBeInTheDocument();
-  const themes = within(await visit("Appearance")).getAllByRole("radio").map((r) => r.getAttribute("data-id"));
+  await waitFor(() => expect(tabNames()).toContain("Yönetim"));
+  expect(within(await visit("Yönetim")).getByRole("link", { name: SETTINGS.adminLink })).toHaveAttribute("href", "/admin");
+  expect(await within(await visit("Yapay Zeka")).findByText(PROVIDERS.endingIn("AAAA"))).toBeInTheDocument();  // ProviderSettings
+  expect(await within(await visit("Kullanım")).findByText(/Bugün: 1.500 token/)).toBeInTheDocument();          // UsagePanel
+  expect(within(await visit("Verilerin")).getByRole("button", { name: ACCOUNT_DELETE.open })).toBeInTheDocument();
+  const themes = within(await visit("Görünüm")).getAllByRole("radio").map((r) => r.getAttribute("data-id"));
   for (const t of ["system", ...THEMES.map((x) => x.id)]) expect(themes).toContain(t);                     // every theme
 });
 

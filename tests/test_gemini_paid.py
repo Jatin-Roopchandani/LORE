@@ -307,14 +307,14 @@ def test_paid_gemini_processing_has_no_reserve_but_the_token_cap(clean_env):
     cfg = _config(clean_env)
     conn = _spend_everything(cfg)
     ctl = JobCtl(StageContext(conn, cfg, "book"))
-    with pytest.raises(QuotaStop, match="reserve"):
+    with pytest.raises(QuotaStop, match="rezerv"):
         ctl.spend_check()
     capped = [False]
     with key_scope.bound(KeyScope("a", FAKE_KEY, paid_tier=True,
                                   over_cap=lambda: capped[0])):
         ctl.spend_check()
         capped[0] = True
-        with pytest.raises(QuotaStop, match="token cap"):
+        with pytest.raises(QuotaStop, match="token sınırı"):
             ctl.spend_check()
     conn.close()
 

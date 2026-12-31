@@ -108,7 +108,7 @@ def test_get_books_job_shape_while_paused(config):
     assert job["stopped_reason"].startswith("allowance spent")
     assert datetime.fromisoformat(job["resumable_at"]) == reset
     assert job["can_continue"] is False
-    assert "resets at" in job["continue_reason"]
+    assert "yenilenir" in job["continue_reason"]
 
 
 def test_get_books_can_continue_after_the_reset(config):
@@ -139,7 +139,7 @@ def test_continue_before_the_reset_is_409_and_leaves_the_row(config):
     r = client.post("/api/books/b1/continue")
     assert r.status_code == 409
     err = r.json()["error"]
-    assert err["code"] == "not_resumable" and "resets at" in err["message"]
+    assert err["code"] == "not_resumable" and "yenilenir" in err["message"]
     assert _job(config).state == jobs.WAITING_QUOTA
 
 

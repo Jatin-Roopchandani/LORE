@@ -1,4 +1,5 @@
 /// <reference types="vitest" />
+import { readFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { themeCss } from "./src/themes";
@@ -29,8 +30,12 @@ const themes: Plugin = {
   },
 };
 
+// The version shown in the app header comes from pyproject.toml (lore/__init__.py's version too).
+const version = /^version\s*=\s*"([^"]+)"/m.exec(readFileSync(new URL("../pyproject.toml", import.meta.url), "utf8"))?.[1] ?? "1.0.0";
+
 export default defineConfig({
   plugins: [react(), themes],
+  define: { __LORE_VERSION__: JSON.stringify(version) },
   // Fonts are never inlined as data: URIs (Vite inlines files under 4 KB), so a CSP of font-src 'self' loads them all.
   // The manifest names each page chunk's CSS, which the pre-rendered public pages link in their head (scripts/prerender.tsx).
   build: { outDir: "../lore/web/static", emptyOutDir: true, manifest: true,
