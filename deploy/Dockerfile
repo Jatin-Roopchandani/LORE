@@ -15,6 +15,8 @@ RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --fetch-ret
 COPY web/ ./
 # The /guide and /self-hosting pages are built from these (web/src/pages/docs).
 COPY docs/guide.md docs/self-hosting.md ../docs/
+# The web build reads the app version from pyproject.toml (web/vite.config.ts).
+COPY pyproject.toml ../pyproject.toml
 # tsc --noEmit, vite build into ../lore/web/static (see web/package.json).
 RUN mkdir -p ../lore/web/static && npm run build
 
